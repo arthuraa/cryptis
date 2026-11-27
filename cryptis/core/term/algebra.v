@@ -314,16 +314,18 @@ Proof. by move=> Nm; apply: laurent_frac_neq0; exact: laurent_atom. Qed.
 
 (** * The group
 
-    [TGMul] is a group operation: its laws follow from the logarithms of the
-    Diffie-Hellman map ([dh_map]).  On elements with Laurent logarithms,
-    [gfactors] is moreover a homomorphism ([gfactors_TGMul]). *)
+    [TGMul] is a group operation: its laws follow from logarithms.  [log k t]
+    is the exponent of the base [k] in the Diffie-Hellman map of [t]
+    ([dh_map]); logarithms turn products into sums and powers into products
+    ([frac_of_log_TGMul], [frac_of_log_TExp]), and they determine a term
+    ([log_inj]).  On elements with Laurent logarithms, [gfactors] is moreover
+    a homomorphism ([gfactors_TGMul]). *)
 
 Definition dh_map t : PreTerm.dhmap := PreTerm.dh_map (unfold_term t).
 
 Section Group.
 
-Add Ring dh_ring : (Frac.frac_ring_theory (T := PreTerm.pre_term)).
-Add Field dh_field : (Frac.frac_field_theory (T := PreTerm.pre_term)).
+Add Field tlog_field : (Frac.frac_field_theory (T := term)).
 
 Lemma dh_map_inj t1 t2 : dh_map t1 = dh_map t2 → t1 = t2.
 Proof.
@@ -348,33 +350,104 @@ by rewrite /dh_map unfold_TExp PreTerm.dh_map_exp // PreTerm.lookup_dh_scale
   unfold_frac_of.
 Qed.
 
-Lemma dh_map_TGMul_empty (k : PreTerm.pre_term) :
-  dh_map (TGMul ∅) !!! k = Frac.zero.
-Proof. by rewrite dh_map_TGMul Frac.ssum_empty. Qed.
+Lemma frac_of_eq0 (u : term) : frac_of u = Frac.zero → u = TSum ∅.
+Proof. by move=> e; apply: frac_of_inj; rewrite e frac_of_TSum_empty. Qed.
 
-Lemma map_unfold_TMul_empty :
-  Frac.map unfold_term (frac_of (TMul ∅)) = Frac.one.
-Proof. by rewrite frac_of_TMul_empty Frac.map_one. Qed.
+(** ** Logarithms *)
+
+#[local] Lemma wf_mod_of_frac_dh_map t (k : PreTerm.pre_term) :
+  PreTerm.wf (PreTerm.mod_of_frac (dh_map t !!! k)).
+Proof.
+case: (decide (dh_map t !!! k = Frac.zero)) => [->|nz].
+  by apply: PreTerm.wf_mod_of_frac; exact: Frac.all_vars_zero.
+have [_ [_ ar]] := PreTerm.wf_dh_map _ (wf_unfold_term t) k nz.
+exact: PreTerm.wf_mod_of_frac.
+Qed.
+
+(** The exponent of the base [k] in [t]. *)
+Definition log k t : term :=
+  fold_term (PreTerm.mod_of_frac (dh_map t !!! unfold_term k)).
+
+Lemma pre_frac_log k t : pre_frac (log k t) = dh_map t !!! unfold_term k.
+Proof.
+rewrite /log fold_termK; last exact: wf_mod_of_frac_dh_map.
+case: (decide (dh_map t !!! unfold_term k = Frac.zero)) => [->|nz].
+  by apply: PreTerm.frac_of_mod_of_frac; exact: Frac.all_vars_zero.
+have [_ [_ ar]] := PreTerm.wf_dh_map _ (wf_unfold_term t) _ nz.
+exact: PreTerm.frac_of_mod_of_frac.
+Qed.
+
+Lemma log_eq k t u : dh_map t !!! unfold_term k = pre_frac u → log k t = u.
+Proof.
+move=> e; apply: unfold_term_inj.
+rewrite -[unfold_term u]PreTerm.mod_of_frac_frac_of; last exact: wf_unfold_term.
+by rewrite -e /log fold_termK //; exact: wf_mod_of_frac_dh_map.
+Qed.
+
+Lemma log_inj t1 t2 : (∀ k, log k t1 = log k t2) → t1 = t2.
+Proof.
+move=> e; apply: dh_map_inj; apply/FMap.fmap_eq => k.
+case: (decide (PreTerm.wf k)) => [wk|nk].
+  by rewrite -(fold_termK _ wk) -!pre_frac_log e.
+have z t : dh_map t !!! k = Frac.zero.
+  case: (decide (dh_map t !!! k = Frac.zero)) => // nz; case: nk.
+  by case: (PreTerm.wf_dh_map _ (wf_unfold_term t) _ nz).
+by rewrite !z.
+Qed.
+
+Lemma frac_of_log_TGMul k s :
+  frac_of (log k (TGMul s)) = Frac.ssum (λ t, frac_of (log k t)) s.
+Proof.
+apply: (Frac.map_inj unfold_term unfold_term_inj).
+rewrite unfold_frac_of pre_frac_log dh_map_TGMul.
+rewrite (Frac.map_ssum _ unfold_term_inj).
+by apply: Frac.ssum_ext => t _; rewrite unfold_frac_of pre_frac_log.
+Qed.
+
+Lemma frac_of_log_TExp k b e :
+  frac_of (log k (TExp b e)) = Frac.mul (frac_of (log k b)) (frac_of e).
+Proof.
+apply: (Frac.map_inj unfold_term unfold_term_inj).
+rewrite (Frac.map_mul _ unfold_term_inj) !unfold_frac_of !pre_frac_log.
+by rewrite dh_map_TExp unfold_frac_of.
+Qed.
+
+Lemma log_TGMul2 k t1 t2 :
+  log k (TGMul {[+ t1; t2 +]}) = TSum {[+ log k t1; log k t2 +]}.
+Proof.
+apply: frac_of_inj; rewrite frac_of_log_TGMul frac_of_TSum.
+by rewrite !Frac.ssum_disj_union !Frac.ssum_singleton.
+Qed.
+
+Lemma log_TExp k t e : log k (TExp t e) = TMul {[+ log k t; e +]}.
+Proof. by apply: frac_of_inj; rewrite frac_of_log_TExp frac_of_TMul2. Qed.
+
+Lemma log_unit k : log k (TGMul ∅) = TSum ∅.
+Proof. by apply: frac_of_eq0; rewrite frac_of_log_TGMul Frac.ssum_empty. Qed.
+
+Lemma log_eq0 t : (∀ k, log k t = TSum ∅) → t = TGMul ∅.
+Proof. by move=> e; apply: log_inj => k; rewrite e log_unit. Qed.
 
 Lemma TGMul_singleton t : TGMul {[+ t +]} = t.
 Proof.
-apply: dh_map_inj; apply/FMap.fmap_eq => k.
-by rewrite dh_map_TGMul Frac.ssum_singleton.
+apply: log_inj => k; apply: frac_of_inj.
+by rewrite frac_of_log_TGMul Frac.ssum_singleton.
 Qed.
 
 Lemma TGMul_disj_union s1 s2 :
   TGMul (s1 ⊎ s2) = TGMul {[+ TGMul s1; TGMul s2 +]}.
 Proof.
-apply: dh_map_inj; apply/FMap.fmap_eq => k.
-rewrite !dh_map_TGMul !Frac.ssum_disj_union !Frac.ssum_singleton.
-by rewrite !dh_map_TGMul.
+apply: log_inj => k; apply: frac_of_inj.
+rewrite !frac_of_log_TGMul !Frac.ssum_disj_union !Frac.ssum_singleton.
+by rewrite !frac_of_log_TGMul.
 Qed.
 
 Lemma TGMul_unit_l t : TGMul {[+ TGMul ∅; t +]} = t.
 Proof.
-apply: dh_map_inj; apply/FMap.fmap_eq => k.
-rewrite dh_map_TGMul Frac.ssum_disj_union !Frac.ssum_singleton.
-by rewrite dh_map_TGMul_empty; move: (dh_map t !!! k) => a; ring.
+apply: log_inj => k; apply: frac_of_inj.
+rewrite frac_of_log_TGMul Frac.ssum_disj_union !Frac.ssum_singleton.
+rewrite frac_of_log_TGMul Frac.ssum_empty.
+by move: (frac_of (log k t)) => a; ring.
 Qed.
 
 Lemma TGMul_unit_r t : TGMul {[+ t; TGMul ∅ +]} = t.
@@ -382,11 +455,11 @@ Proof. by rewrite (comm (⊎)) TGMul_unit_l. Qed.
 
 Lemma TGMul_inv_r t : TGMul {[+ TGInv t; t +]} = TGMul ∅.
 Proof.
-apply: dh_map_inj; apply/FMap.fmap_eq => k.
-rewrite dh_map_TGMul Frac.ssum_disj_union !Frac.ssum_singleton
-  dh_map_TGMul_empty.
-rewrite /TGInv dh_map_TGMul Frac.ssum_inv Frac.ssum_singleton.
-by move: (dh_map t !!! k) => a; ring.
+apply: log_inj => k; apply: frac_of_inj.
+rewrite frac_of_log_TGMul Frac.ssum_disj_union !Frac.ssum_singleton.
+rewrite /TGInv frac_of_log_TGMul Frac.ssum_inv Frac.ssum_singleton.
+rewrite frac_of_log_TGMul Frac.ssum_empty.
+by move: (frac_of (log k t)) => a; ring.
 Qed.
 
 Lemma gfactors_TGMul_empty : gfactors (TGMul ∅) = ∅.
@@ -406,9 +479,9 @@ Proof. by move=> x y e; rewrite -(TGInvK x) e TGInvK. Qed.
 
 Lemma TGInv_TGMul s : TGInv (TGMul s) = TGMul (SMS.inv s).
 Proof.
-apply: dh_map_inj; apply/FMap.fmap_eq => k.
-rewrite /TGInv !dh_map_TGMul Frac.ssum_inv Frac.ssum_singleton dh_map_TGMul.
-by rewrite Frac.ssum_inv.
+apply: log_inj => k; apply: frac_of_inj.
+rewrite /TGInv !frac_of_log_TGMul Frac.ssum_inv Frac.ssum_singleton.
+by rewrite frac_of_log_TGMul Frac.ssum_inv.
 Qed.
 
 Lemma gcount_TGMul t s :
@@ -484,10 +557,9 @@ Qed.
 
 Lemma TExpA b e1 e2 : TExp (TExp b e1) e2 = TExp b (TMul {[+ e1; e2 +]}).
 Proof.
-apply: dh_map_inj; apply/FMap.fmap_eq => k; rewrite !dh_map_TExp frac_of_TMul2.
-rewrite (Frac.map_mul unfold_term unfold_term_inj).
-by move: (dh_map b !!! k) (Frac.map _ (frac_of e1)) (Frac.map _ (frac_of e2))
-  => x y z; ring.
+apply: log_inj => k; apply: frac_of_inj.
+rewrite !frac_of_log_TExp frac_of_TMul2.
+by move: (frac_of (log k b)) (frac_of e1) (frac_of e2) => x y z; ring.
 Qed.
 
 Lemma TExpC g a b : TExp (TExp g a) b = TExp (TExp g b) a.
@@ -495,8 +567,19 @@ Proof. by rewrite !TExpA (comm (⊎)). Qed.
 
 Lemma TExp_unit b : TExp b (TMul ∅) = b.
 Proof.
-apply: dh_map_inj; apply/FMap.fmap_eq => k.
-by rewrite dh_map_TExp map_unfold_TMul_empty; move: (dh_map b !!! k) => a; ring.
+apply: log_inj => k; apply: frac_of_inj.
+rewrite frac_of_log_TExp frac_of_TMul_empty.
+by move: (frac_of (log k b)) => a; ring.
+Qed.
+
+Lemma TExp_TSum2 t a b :
+  TExp t (TSum {[+ a; b +]}) = TGMul {[+ TExp t a; TExp t b +]}.
+Proof.
+apply: log_inj => k; apply: frac_of_inj.
+rewrite frac_of_log_TExp frac_of_log_TGMul Frac.ssum_disj_union.
+rewrite !Frac.ssum_singleton !frac_of_log_TExp frac_of_TSum.
+rewrite Frac.ssum_disj_union !Frac.ssum_singleton.
+by move: (frac_of (log k t)) (frac_of a) (frac_of b) => x y z; ring.
 Qed.
 
 Lemma TExpK u v : frac_of v ≠ Frac.zero → TExp (TExp u v) (TInv v) = u.
@@ -516,9 +599,9 @@ Proof. by move=> ne E; rewrite -(TExpK t1 ne) E TExpK. Qed.
 
 Lemma TExp_TGMul s e : TExp (TGMul s) e = TGMul (SMS.map (λ u, TExp u e) s).
 Proof.
-apply: dh_map_inj; apply/FMap.fmap_eq => k.
-rewrite dh_map_TExp !dh_map_TGMul Frac.ssum_map -Frac.ssum_mul_r.
-by apply: Frac.ssum_ext => u _; rewrite dh_map_TExp.
+apply: log_inj => k; apply: frac_of_inj.
+rewrite frac_of_log_TExp !frac_of_log_TGMul Frac.ssum_map -Frac.ssum_mul_r.
+by apply: Frac.ssum_ext => u _; rewrite frac_of_log_TExp.
 Qed.
 
 Lemma TExp_gfactors b e :
@@ -533,22 +616,26 @@ Proof. by rewrite TExp_TGMul SMS.map_empty. Qed.
 
 Lemma TExp_injr t t1 t2 : t ≠ TGMul ∅ → TExp t t1 = TExp t t2 → t1 = t2.
 Proof.
-move=> nt e.
-have [k nk] : ∃ k : PreTerm.pre_term, dh_map t !!! k ≠ Frac.zero.
-  destruct (FMap.to_list (dh_map t)) as [|[k v] l] eqn:El.
-  - exfalso; apply: nt; apply: dh_map_inj; apply/FMap.fmap_eq => k.
-    by rewrite dh_map_TGMul_empty PreTerm.lookup_to_list El.
-  - have /FMap.elem_of_to_list [ek nv] : (k, v) ∈ FMap.to_list (dh_map t).
-      by rewrite El; left.
-    by exists k; rewrite ek.
-have E : dh_map (TExp t t1) !!! k = dh_map (TExp t t2) !!! k by rewrite e.
-rewrite !dh_map_TExp in E.
-apply: frac_of_inj; apply: (Frac.map_inj unfold_term unfold_term_inj).
-move: (dh_map t !!! k) nk E => l nl.
-move: (Frac.map _ (frac_of t1)) (Frac.map _ (frac_of t2)) => a b E.
-have Ea : a = Frac.mul (Frac.inv l) (Frac.mul l a) by field.
-have Eb : b = Frac.mul (Frac.inv l) (Frac.mul l b) by field.
-by rewrite Ea Eb E.
+move=> nt e; case: (decide (t1 = t2)) => // ne; case: nt.
+apply: log_eq0 => k; apply: frac_of_eq0.
+have ab : frac_of t1 ≠ frac_of t2 by move/frac_of_inj.
+move/(f_equal (λ u, frac_of (log k u))): e; rewrite /= !frac_of_log_TExp.
+move: (frac_of (log k t)) (frac_of t1) (frac_of t2) ab => l a b ab E.
+apply: (Frac.mul_eq0_l _ (Frac.sub a b)).
+  transitivity (Frac.sub (Frac.mul l a) (Frac.mul l b)); first ring.
+  by rewrite E; ring.
+move=> e0; apply: ab.
+transitivity (Frac.add (Frac.sub a b) b); first ring.
+by rewrite e0; ring.
+Qed.
+
+Lemma TExp_unit_inv t e :
+  frac_of e ≠ Frac.zero → TExp t e = TGMul ∅ → t = TGMul ∅.
+Proof.
+move=> ne et; apply: log_eq0 => b; apply: frac_of_eq0.
+move/(f_equal (λ u, frac_of (log b u))): et.
+rewrite /= frac_of_log_TExp frac_of_log_TGMul Frac.ssum_empty => e'.
+exact: Frac.mul_eq0_l _ _ e' ne.
 Qed.
 
 End Group.
@@ -1039,9 +1126,6 @@ by move=> na; rewrite -Frac.varE; apply: PreTerm.frac_of_Nmod;
   rewrite -is_mod_unfold.
 Qed.
 
-Lemma frac_of_eq0 (u : term) : frac_of u = Frac.zero → u = TSum ∅.
-Proof. by move=> e; apply: frac_of_inj; rewrite e frac_of_TSum_empty. Qed.
-
 Lemma expo_frac_Nexp u : negb (is_exp u) → expo_frac u = Frac.one.
 Proof.
 rewrite is_exp_unfold => nE.
@@ -1054,6 +1138,90 @@ Proof.
 rewrite is_gmul_unfold => Nv.
 by rewrite /dh_map (PreTerm.dh_map_Ngmul _ (wf_unfold_term v) Nv) unfold_base.
 Qed.
+
+Lemma log_atom k u :
+  negb (is_exp u) → negb (is_gmul u) →
+  log k u = if bool_decide (u = k) then TMul ∅ else TSum ∅.
+Proof.
+move=> uX uG; apply: log_eq.
+rewrite (dh_map_Ngmul uG) (base_expN uX) (expo_frac_Nexp uX)
+  FMap.lookup_singleton.
+case: (bool_decide_reflect (u = k)) => [->|ne].
+  rewrite bool_decide_eq_true_2 // -unfold_frac_of frac_of_TMul_empty.
+  by rewrite Frac.map_one.
+rewrite bool_decide_eq_false_2; last by move=> /unfold_term_inj e; apply: ne.
+by rewrite -unfold_frac_of frac_of_TSum_empty Frac.map_zero.
+Qed.
+
+Lemma log_TExp_atom k u e :
+  negb (is_exp u) → negb (is_gmul u) →
+  log k (TExp u e) = if bool_decide (u = k) then e else TSum ∅.
+Proof.
+move=> uX uG; rewrite log_TExp log_atom //.
+case: bool_decide; first exact: TMul_unit_l.
+apply: frac_of_inj.
+by rewrite frac_of_TMul2 frac_of_TSum_empty Frac.mul_zero_l.
+Qed.
+
+Section Coefficients.
+
+Add Ring coef_ring : (Frac.frac_ring_theory (T := PreTerm.pre_term)).
+Add Field coef_field : (Frac.frac_field_theory (T := PreTerm.pre_term)).
+
+(** Comparing the coefficients of an atom that the coefficients avoid. *)
+Lemma frac_lin h c0 c1 d0 d1 :
+  negb (is_mod h) →
+  h ∉ atoms c0 → h ∉ atoms c1 → h ∉ atoms d0 → h ∉ atoms d1 →
+  Frac.add (frac_of c0) (Frac.mul (frac_of c1) (frac_of h)) =
+  Frac.add (frac_of d0) (Frac.mul (frac_of d1) (frac_of h)) →
+  c0 = d0 ∧ c1 = d1.
+Proof.
+move=> nh h0 h1 h2 h3.
+set y := unfold_term h.
+have I c : h ∉ atoms c → Frac.all_vars (λ z, z ≠ y) (pre_frac c).
+  move=> hc; apply/Frac.all_vars_iff => z zc ez; apply: hc.
+  apply/elem_of_atoms; exists z; split; last exact: zc.
+  by rewrite ez /y unfold_termK.
+have eH : pre_frac h = Frac.of_poly (Poly.var y).
+  by rewrite -Frac.varE; apply: PreTerm.frac_of_Nmod; rewrite -is_mod_unfold.
+have inj c d : pre_frac c = pre_frac d → c = d.
+  move=> e; apply: frac_of_inj.
+  apply: (Frac.map_inj unfold_term unfold_term_inj).
+  by rewrite !unfold_frac_of.
+move/(f_equal (Frac.map unfold_term)).
+rewrite !(Frac.map_add _ unfold_term_inj) !(Frac.map_mul _ unfold_term_inj).
+rewrite !unfold_frac_of eH.
+set Y := Frac.of_poly (Poly.var y) => E.
+case: (decide (pre_frac c1 = pre_frac d1)) => [e1|n1].
+  split; last exact: inj.
+  apply: inj.
+  transitivity (Frac.sub (Frac.add (pre_frac c0) (Frac.mul (pre_frac c1) Y))
+                         (Frac.mul (pre_frac c1) Y)); first ring.
+  by rewrite E e1; ring.
+exfalso.
+have nz : Frac.sub (pre_frac c1) (pre_frac d1) ≠ Frac.zero.
+  move=> e; apply: n1.
+  transitivity (Frac.add (Frac.sub (pre_frac c1) (pre_frac d1)) (pre_frac d1));
+    first ring.
+  by rewrite e; ring.
+have e2 : Frac.mul (Frac.sub (pre_frac c1) (pre_frac d1)) Y =
+          Frac.sub (pre_frac d0) (pre_frac c0).
+  transitivity (Frac.sub (Frac.add (pre_frac c0) (Frac.mul (pre_frac c1) Y))
+                  (Frac.add (pre_frac c0) (Frac.mul (pre_frac d1) Y)));
+                    first ring.
+  by rewrite E; ring.
+have eY : Y = Frac.div (Frac.sub (pre_frac d0) (pre_frac c0))
+                       (Frac.sub (pre_frac c1) (pre_frac d1)).
+  by rewrite -e2; field.
+have : Frac.all_vars (λ z, z ≠ y) Y.
+  rewrite eY; apply: Frac.all_vars_div; apply: Frac.all_vars_sub;
+    exact: I.
+move=> /(_ {[+ y +]} y) H; apply: H => //.
+- by left; rewrite /Y Frac.car_num_var; apply/SMS.elem_of_singleton.
+- exact/MSet.elem_of_singleton.
+Qed.
+
+End Coefficients.
 
 (** ** Signed atoms of exponents *)
 

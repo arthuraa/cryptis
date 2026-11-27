@@ -37,7 +37,6 @@ cryptis/core/term/base.v
 cryptis/core/term/algebra.v
 cryptis/core/term/tsize.v
 cryptis/core/term/powers.v
-cryptis/core/term/log.v
 cryptis/core/term/repr.v
 cryptis/core/term/nonces.v
 cryptis/core/term/subterms.v
