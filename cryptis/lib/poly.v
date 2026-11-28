@@ -760,7 +760,50 @@ move=> finj e; apply: coeff_inj => m.
 by rewrite -!(coeff_map_inj _ m _ finj) e.
 Qed.
 
+Lemma elem_of_vars_map f p y :
+  (∀ a b, f a = f b → a = b) →
+  y ∈ vars (map f p) ↔ ∃ x, y = f x ∧ x ∈ vars p.
+Proof.
+move=> finj; rewrite elem_of_vars car_map; split.
+- case=> _ [/SMS.elem_of_map [m [-> mp]] /MSet.elem_of_map [x [-> xm]]].
+  by exists x; split=> //; apply/elem_of_vars; exists m.
+- case=> x [-> /elem_of_vars [m [mp xm]]]; exists (MSet.map f m).
+  split; last by apply/MSet.elem_of_map; exists x.
+  apply/SMS.elem_of_count; rewrite SMS.count_map_inj; last first.
+    exact/SMS.elem_of_count.
+  move=> X Y e; apply: MSet.count_inj => z.
+  by rewrite -(MSet.count_map_inj f z X finj) e MSet.count_map_inj.
+Qed.
+
 End Map.
+
+(** Renaming along an injection that preserves [lexico] keeps the sign of
+    the least monomial. *)
+
+Section MapMono.
+
+Context {T U : Type}.
+Context `{EqDecision T, Lexico T}
+  `{!StrictOrder (@lexico T _), !TrichotomyT (@lexico T _)}.
+Context `{EqDecision U, Lexico U}
+  `{!StrictOrder (@lexico U _), !TrichotomyT (@lexico U _)}.
+Context (f : T → U).
+Hypothesis finj : ∀ a b, f a = f b → a = b.
+Hypothesis fmono : ∀ a b, lexico a b → lexico (f a) (f b).
+
+Lemma first_neg_map p : first_neg (map f p) = first_neg p.
+Proof.
+have ginj X Y : MSet.map f X = MSet.map f Y → X = Y.
+  exact: (MSet.map_inj_mono f finj X Y).
+rewrite ![first_neg]unlock car_map.
+have [ep en] := SMS.pos_map_inj (MSet.map f) (car p) ginj.
+rewrite ep en -MSet.map_disj_union.
+rewrite (MSet.elements_map _ _ (MSet.map_le_mono f finj fmono)).
+rewrite (MSet.grlex_min_map f finj fmono).
+by case: (MSet.grlex_min _) => [m|] //=; rewrite coeff_map_inj.
+Qed.
+
+End MapMono.
 
 Lemma map_map {T U V : Type}
     `{EqDecision T, Lexico T, !StrictOrder (@lexico T _),

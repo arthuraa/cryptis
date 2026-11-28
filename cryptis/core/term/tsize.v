@@ -157,7 +157,7 @@ Register Scheme term_ind as ind_dep for term.
     (negatively); removing any of them from the exponent shrinks [t]
     ([tsize_satoms]). *)
 
-Lemma tsize_TInv_le x :
+#[local] Lemma tsize_TInv_le x :
   tsize (TInv x) ≤
   S (PreTerm.poly_size (Frac.num (Frac.inv (PreTerm.frac_of (unfold_term x)))) +
      PreTerm.poly_size (Frac.den (Frac.inv (PreTerm.frac_of (unfold_term x))))).

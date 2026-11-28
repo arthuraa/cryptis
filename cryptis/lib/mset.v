@@ -699,6 +699,75 @@ apply: count_mem_Permutation; transitivity (g <$> (f <$> elements X)).
 - by rewrite -list_fmap_compose.
 Qed.
 
+(** ** Renaming along a monotone injection
+
+    Renaming the elements along an injection [f] that preserves [lexico]
+    preserves the order of lists and of multisets and the graded order, so
+    it commutes with [grlex_min] ([grlex_min_map]). *)
+
+Section MonoMap.
+
+Context {T U : Type}.
+Context `{EqDecision T, Lexico T}
+  `{!StrictOrder (@lexico T _), !TrichotomyT (@lexico T _)}.
+Context `{EqDecision U, Lexico U}
+  `{!StrictOrder (@lexico U _), !TrichotomyT (@lexico U _)}.
+Context (f : T → U).
+Hypothesis finj : ∀ a b, f a = f b → a = b.
+Hypothesis fmono : ∀ a b, lexico a b → lexico (f a) (f b).
+
+Lemma lexico_map_iff a b : lexico (f a) (f b) ↔ lexico a b.
+Proof.
+split; last exact: fmono.
+move=> h; case: (trichotomy lexico a b) => [//|[e|ba]].
+- by subst b; case: (irreflexivity lexico (f a) h).
+- by case: (irreflexivity lexico (f a)); transitivity (f b) => //; exact: fmono.
+Qed.
+
+Lemma lexico_list_map (l1 l2 : list T) :
+  lexico (f <$> l1) (f <$> l2) ↔ lexico l1 l2.
+Proof.
+elim: l1 l2 => [|x l1 IH] [|y l2] //.
+rewrite !fmap_cons !lexico_cons lexico_map_iff IH.
+split=> -[h|[e h]]; [by left|right|by left|right].
+- by split=> //; exact: finj.
+- by rewrite e.
+Qed.
+
+Lemma elements_map_mono X : elements (map f X) = f <$> elements X.
+Proof. apply: elements_map => a b [->|ab]; [by left|right; exact: fmono]. Qed.
+
+Lemma size_map X : size (map f X) = size X.
+Proof. by rewrite !size_elements elements_map_mono length_fmap. Qed.
+
+Lemma lexico_mset_map X Y : lexico (map f X) (map f Y) ↔ lexico X Y.
+Proof.
+change (lexico (elements (map f X)) (elements (map f Y)) ↔
+        lexico (elements X) (elements Y)).
+by rewrite !elements_map_mono lexico_list_map.
+Qed.
+
+Lemma grlex_lt_map X Y : grlex_lt (map f X) (map f Y) ↔ grlex_lt X Y.
+Proof. by rewrite /grlex_lt !size_map lexico_mset_map. Qed.
+
+Lemma grlex_min_map ms : grlex_min (map f <$> ms) = map f <$> grlex_min ms.
+Proof.
+elim: ms => [|X ms IH] //=.
+rewrite IH; case: (grlex_min ms) => [Y|] //=.
+by rewrite (bool_decide_ext _ _ (grlex_lt_map Y X)); case: bool_decide.
+Qed.
+
+Lemma map_inj_mono X Y : map f X = map f Y → X = Y.
+Proof.
+move=> e; apply: count_inj => x.
+by rewrite -(count_map_inj f x X finj) -(count_map_inj f x Y finj) e.
+Qed.
+
+Lemma map_le_mono X Y : le X Y → le (map f X) (map f Y).
+Proof. by move=> [->|h]; [left|right; apply/lexico_mset_map]. Qed.
+
+End MonoMap.
+
 (** ** Evaluation
 
     [eval op u f X] combines [f x] over the elements [x] of [X] with [op].

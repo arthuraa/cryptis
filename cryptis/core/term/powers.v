@@ -13,8 +13,8 @@ Unset Printing Implicit Defensive.
 
 (* Powers and their group factors.
 
-   A power [u] (a term that is not a group product) has a logarithm
-   [expo_frac u] whose numerator is a monomial.  The unit part of its
+   A power [u] (a term that is not a group product) has an exponent
+   [expo u] whose fraction has a monomial numerator.  The unit part of its
    denominator, as an exponent, is [den_unit u], and
    [laurent_part u = TExp u (den_unit u)] is its Laurent part: a power whose
    logarithm is a Laurent monomial ([laurent_part_spec],
@@ -35,24 +35,51 @@ Unset Printing Implicit Defensive.
 Implicit Types (t u v e f : term).
 
 Definition den_unit u : term :=
-  fold_term (PreTerm.mod_of_frac
-    (Frac.of_poly (PolyGcd.unit_part (Frac.den (expo_frac u))))).
+  TFrac (Frac.of_poly (PolyGcd.unit_part (Frac.den (frac_of (expo u))))).
 
 Definition laurent_part u := TExp u (den_unit u).
 
-Lemma expo_frac_atoms u :
+#[local] Lemma expo_frac_pre u : expo_frac u = pre_frac (expo u).
+Proof. by rewrite /expo_frac unfold_expo. Qed.
+
+#[local] Lemma unit_part_expo_frac u :
+  PolyGcd.unit_part (Frac.den (expo_frac u)) =
+  Poly.map unfold_term (PolyGcd.unit_part (Frac.den (frac_of (expo u)))).
+Proof.
+rewrite expo_frac_pre den_pre_frac.
+exact: (PolyGcd.unit_part_map unfold_term unfold_term_inj (λ a b h, h)).
+Qed.
+
+#[local] Lemma unit_part_expo_frac_one u :
+  PolyGcd.unit_part (Frac.den (expo_frac u)) = Poly.one ↔
+  PolyGcd.unit_part (Frac.den (frac_of (expo u))) = Poly.one.
+Proof.
+rewrite unit_part_expo_frac -(Poly.map_one unfold_term).
+split; last by move=> ->.
+exact: (Poly.map_inj _ _ _ unfold_term_inj).
+Qed.
+
+#[local] Lemma den_unit_pre u :
+  den_unit u = fold_term (PreTerm.mod_of_frac
+    (Frac.of_poly (PolyGcd.unit_part (Frac.den (expo_frac u))))).
+Proof.
+by rewrite /den_unit [TFrac]unlock Frac.map_of_poly unit_part_expo_frac.
+Qed.
+
+#[local] Lemma expo_frac_atoms u :
   PreTerm.wf_frac (expo_frac u).
 Proof.
 exact: PreTerm.frac_of_atoms (PreTerm.wf_expo _ (wf_unfold_term u)).
 Qed.
 
-Lemma expo_frac_mono_num u : negb (is_gmul u) → Frac.mono_num (expo_frac u).
+#[local] Lemma expo_frac_mono_num u :
+  negb (is_gmul u) → Frac.mono_num (expo_frac u).
 Proof.
 rewrite is_gmul_unfold => Nu.
 exact: PreTerm.mono_num_expo (wf_unfold_term u) Nu.
 Qed.
 
-Lemma expo_frac_TExp u e :
+#[local] Lemma expo_frac_TExp u e :
   negb (is_gmul u) → Frac.mono_num (Frac.mul (expo_frac u) (pre_frac e)) →
   negb (is_gmul (TExp u e)) ∧ base (TExp u e) = base u ∧
   expo_frac (TExp u e) = Frac.mul (expo_frac u) (pre_frac e).
@@ -79,7 +106,7 @@ split.
 by rewrite /expo_frac E X; apply: PreTerm.frac_of_mod_of_frac.
 Qed.
 
-Lemma count_expo u y M :
+#[local] Lemma count_expo u y M :
   Frac.num (expo_frac u) = Poly.mono M →
   count y (expo u) =
   (Z.of_nat (MSet.count (unfold_term y) M) -
@@ -91,7 +118,7 @@ move=> eM; rewrite count_unfold unfold_expo (PreTerm.factors_mono_num _ _ eM).
 exact: SMS.count_make.
 Qed.
 
-Lemma atoms_unit_part u :
+#[local] Lemma atoms_unit_part u :
   PreTerm.wf_frac
     (Frac.of_poly (PolyGcd.unit_part (Frac.den (expo_frac u)))).
 Proof.
@@ -102,11 +129,11 @@ have [m' [m'D xm']] := PolyGcd.elem_of_unit_part x _ m mU xm.
 exact: expo_frac_atoms m' x (or_intror m'D) xm'.
 Qed.
 
-Lemma pre_frac_den_unit u :
+#[local] Lemma pre_frac_den_unit u :
   pre_frac (den_unit u) = Frac.of_poly
     (PolyGcd.unit_part (Frac.den (expo_frac u))).
 Proof.
-rewrite /den_unit fold_termK;
+rewrite den_unit_pre fold_termK;
   last exact: PreTerm.wf_mod_of_frac (@atoms_unit_part u).
 exact: PreTerm.frac_of_mod_of_frac (@atoms_unit_part u).
 Qed.
@@ -118,16 +145,24 @@ move=> /(f_equal Frac.num); rewrite Frac.num_zero Frac.num_of_poly => E.
 by apply: (PolyGcd.unit_part_neq0 _ (Frac.den_neq0 (expo_frac u))); rewrite -E.
 Qed.
 
-Lemma den_unit_one u :
-  PolyGcd.unit_part (Frac.den (expo_frac u)) = Poly.one → den_unit u = TMul ∅.
+Lemma frac_of_den_unit u :
+  frac_of (den_unit u) =
+  Frac.of_poly (PolyGcd.unit_part (Frac.den (frac_of (expo u)))).
 Proof.
-move=> E; apply: frac_of_inj.
 apply: (Frac.map_inj unfold_term unfold_term_inj).
-by rewrite !unfold_frac_of pre_frac_den_unit E -Frac.oneE -unfold_frac_of
-  frac_of_TMul_empty Frac.map_one.
+by rewrite unfold_frac_of pre_frac_den_unit unit_part_expo_frac
+  Frac.map_of_poly.
 Qed.
 
-Lemma den_unit_neg u :
+Lemma den_unit_one u :
+  PolyGcd.unit_part (Frac.den (frac_of (expo u))) = Poly.one →
+  den_unit u = TMul ∅.
+Proof.
+move=> E; apply: frac_of_inj.
+by rewrite frac_of_den_unit E -Frac.oneE frac_of_TMul_empty.
+Qed.
+
+#[local] Lemma den_unit_neg_pre u :
   negb (is_gmul u) → PolyGcd.unit_part (Frac.den (expo_frac u)) ≠ Poly.one →
   is_exp u ∧ den_unit u ∈ SMS.neg (exps u) ∧ is_mod (den_unit u).
 Proof.
@@ -136,7 +171,7 @@ have [M eM] := expo_frac_mono_num Nu.
 have uU : unfold_term (den_unit u) ∈ PreTerm.unit_factors
   (Frac.den (expo_frac u)).
   rewrite /PreTerm.unit_factors bool_decide_eq_false_2 //.
-  rewrite /den_unit fold_termK;
+  rewrite den_unit_pre fold_termK;
     last exact: PreTerm.wf_mod_of_frac (@atoms_unit_part u).
   exact/MSet.elem_of_singleton.
 have Mu : is_mod (den_unit u)
@@ -160,7 +195,16 @@ have c1 : 0 < MSet.count (unfold_term (den_unit u))
 lia.
 Qed.
 
-Lemma count_unit_factors_den_unit u y :
+
+Lemma den_unit_neg u :
+  negb (is_gmul u) →
+  PolyGcd.unit_part (Frac.den (frac_of (expo u))) ≠ Poly.one →
+  is_exp u ∧ den_unit u ∈ SMS.neg (exps u) ∧ is_mod (den_unit u).
+Proof.
+by move=> Nu U1; apply: (den_unit_neg_pre Nu) => /unit_part_expo_frac_one.
+Qed.
+
+#[local] Lemma count_unit_factors_den_unit u y :
   y ≠ den_unit u →
   MSet.count (unfold_term y) (PreTerm.unit_factors (Frac.den (expo_frac u))) =
     0.
@@ -168,11 +212,11 @@ Proof.
 move=> ne; apply/MSet.not_elem_of_count; rewrite /PreTerm.unit_factors.
 case: bool_decide_reflect => _; first exact: MSet.not_elem_of_empty.
 move=> /MSet.elem_of_singleton e; apply: ne; apply: unfold_term_inj.
-rewrite e /den_unit fold_termK //.
+rewrite e den_unit_pre fold_termK //.
 exact: PreTerm.wf_mod_of_frac (@atoms_unit_part u).
 Qed.
 
-Lemma laurent_part_spec u :
+#[local] Lemma laurent_part_spec_pre u :
   negb (is_gmul u) →
   negb (is_gmul (laurent_part u)) ∧ base (laurent_part u) = base u ∧
   Frac.num (expo_frac (laurent_part u)) = Frac.num (expo_frac u) ∧
@@ -188,10 +232,26 @@ rewrite /laurent_part L pre_frac_den_unit en ed eM.
 by do !split.
 Qed.
 
+
+Lemma laurent_part_spec u :
+  negb (is_gmul u) →
+  negb (is_gmul (laurent_part u)) ∧ base (laurent_part u) = base u ∧
+  Frac.num (frac_of (expo (laurent_part u))) = Frac.num (frac_of (expo u)) ∧
+  Frac.den (frac_of (expo (laurent_part u))) =
+    Poly.mono (PolyGcd.content (Frac.den (frac_of (expo u)))).
+Proof.
+move=> Nu; have [Nl [Bl [en ed]]] := laurent_part_spec_pre Nu.
+rewrite !expo_frac_pre !num_pre_frac in en.
+rewrite !expo_frac_pre den_pre_frac content_den_pre_frac -Poly.map_mono in ed.
+split=> //; split=> //; split.
+- exact: (Poly.map_inj _ _ _ unfold_term_inj en).
+- exact: (Poly.map_inj _ _ _ unfold_term_inj ed).
+Qed.
+
 Lemma laurent_expo_laurent_part u :
   negb (is_gmul u) → laurent (expo (laurent_part u)).
 Proof.
-move=> Nu; have [_ [_ [en ed]]] := laurent_part_spec Nu.
+move=> Nu; have [_ [_ [en ed]]] := laurent_part_spec_pre Nu.
 have [M eM] := expo_frac_mono_num Nu.
 apply/laurent_unfold; rewrite unfold_expo.
 apply/(PreTerm.laurent_frac_of _ (PreTerm.wf_expo _ (wf_unfold_term _))).
@@ -199,7 +259,7 @@ rewrite -/(expo_frac (laurent_part u)).
 by exists M, (PolyGcd.content (Frac.den (expo_frac u))); rewrite en ed eM.
 Qed.
 
-Lemma count_expo_laurent_part u y :
+#[local] Lemma count_expo_laurent_part u y :
   negb (is_gmul u) →
   count y (expo (laurent_part u)) =
   (count y (expo u) +
@@ -207,7 +267,7 @@ Lemma count_expo_laurent_part u y :
                (PreTerm.unit_factors (Frac.den (expo_frac u)))))%Z.
 Proof.
 move=> Nu; have [M eM] := expo_frac_mono_num Nu.
-have [_ [_ [en ed]]] := laurent_part_spec Nu.
+have [_ [_ [en ed]]] := laurent_part_spec_pre Nu.
 rewrite (count_expo _ eM) (@count_expo (laurent_part u) y M);
   last by rewrite en.
 rewrite ed PolyGcd.content_mono PreTerm.unit_factors_mono (right_id ∅ (⊎)).
@@ -239,7 +299,7 @@ Qed.
 Lemma laurent_partK u : TExp (laurent_part u) (TInv (den_unit u)) = u.
 Proof. rewrite /laurent_part; apply: TExpK; exact: den_unit_frac_neq0. Qed.
 
-Lemma strip_den_unit u f :
+#[local] Lemma strip_den_unit_pre u f :
   negb (is_gmul u) → f ∈ satoms (exps u) → f ≠ TInv (den_unit u) →
   negb (is_gmul (TExp u (TInv f))) ∧
   PolyGcd.unit_part (Frac.den (expo_frac (TExp u (TInv f)))) =
@@ -289,6 +349,18 @@ case=> [h|[x [-> h]]] nf.
   by rewrite PolyGcd.unit_part_mono (left_id Poly.one Poly.mul).
 Qed.
 
+
+Lemma strip_den_unit u f :
+  negb (is_gmul u) → f ∈ satoms (exps u) → f ≠ TInv (den_unit u) →
+  negb (is_gmul (TExp u (TInv f))) ∧
+  PolyGcd.unit_part (Frac.den (frac_of (expo (TExp u (TInv f))))) =
+  PolyGcd.unit_part (Frac.den (frac_of (expo u))).
+Proof.
+move=> Nu fu nf; have [N E] := strip_den_unit_pre Nu fu nf.
+split=> //; rewrite !unit_part_expo_frac in E.
+exact: (Poly.map_inj _ _ _ unfold_term_inj E).
+Qed.
+
 Lemma TInv_den_unit_Nnonce u (a : nonce) : TInv (den_unit u) ≠ TNonce a.
 Proof.
 have nU := PolyGcd.unit_part_neq0 _ (Frac.den_neq0 (expo_frac u)).
@@ -309,21 +381,19 @@ Qed.
 
 Add Ring poly_ring_P : (Poly.poly_ring_theory (T := PreTerm.pre_term)).
 
-(** The power [k ^ (ν / D)] of a group factor, for a monomial [ν] of the
-    numerator of the logarithm at [k] and its denominator [D]. *)
-Definition gfactor_of t u k ν :=
+#[local] Definition gfactor_of_pre t u k ν :=
   ν ∈ Poly.car (Frac.num (dh_map t !!! k)) ∧
   unfold_term u =
   PreTerm.mk_exp k (Frac.make (Poly.mono ν) (Frac.den (dh_map t !!! k))).
 
-Lemma elem_of_gfactors_log t u :
-  u ∈ gfactors t → ∃ k ν, gfactor_of t u k ν.
+#[local] Lemma elem_of_gfactors_log_pre t u :
+  u ∈ gfactors t → ∃ k ν, gfactor_of_pre t u k ν.
 Proof.
 move=> /elem_of_gfactors_unfold.
 rewrite (PreTerm.gfactors_dh _ (wf_unfold_term t)) -/(dh_map t).
 move=> /PreTerm.elem_of_dh_factors [k [r [ν [kr [νr ue]]]]].
 have /FMap.elem_of_to_list [mk nr] := kr.
-exists k, ν; rewrite /gfactor_of mk; split=> //.
+exists k, ν; rewrite /gfactor_of_pre mk; split=> //.
 have nD := Frac.den_neq0 r.
 have [r' [n' [-> [Er' Hr']]]] := PreTerm.elem_of_exp_factor k _ ν _ nD ue.
 have [h [_ [en _]]] := Frac.make_mono_canon ν _ nD (Frac.den_first_neg r).
@@ -334,7 +404,7 @@ have e' := Poly.mono_pm_inj n' (ν ∖ h) (or_intror (eq_sym e)).
 by apply: (Poly.mono_neq_opp n'); rewrite -{1}e e'.
 Qed.
 
-Lemma exp_factor_canon k (D : Poly.poly PreTerm.pre_term) ν :
+#[local] Lemma exp_factor_canon k (D : Poly.poly PreTerm.pre_term) ν :
   D ≠ Poly.zero → Poly.first_neg D = false →
   PreTerm.exp_factor k D ν =
   {[+ PreTerm.mk_exp k (Frac.make (Poly.mono ν) D) +]}.
@@ -343,8 +413,8 @@ move=> nD fD; have [h [_ [en _]]] := Frac.make_mono_canon ν _ nD fD.
 by rewrite /PreTerm.exp_factor; cbv zeta; rewrite en Poly.first_neg_mono.
 Qed.
 
-Lemma gfactor_of_spec t u k ν :
-  gfactor_of t u k ν →
+#[local] Lemma gfactor_of_spec_pre t u k ν :
+  gfactor_of_pre t u k ν →
   negb (is_gmul u) ∧
   dh_map u = {[k := Frac.make (Poly.mono ν) (Frac.den (dh_map t !!! k))]} ∧
   pre_frac (den_unit u) =
@@ -376,7 +446,7 @@ split=> //; split.
   by rewrite /dh_map eu
     (PreTerm.dh_map_mk_exp _ _ gk ar' nr').
 split; first by rewrite pre_frac_den_unit lu UD.
-have [Nl [Bl [nl dl]]] := laurent_part_spec Nu.
+have [Nl [Bl [nl dl]]] := laurent_part_spec_pre Nu.
 rewrite (dh_map_Ngmul Nl) Bl unfold_base eu Bk; congr {[_ := _]}.
 rewrite -(Frac.make_num_den (expo_frac (laurent_part u))) nl dl lu en.
 apply: Frac.make_eq; try exact: PolyGcd.mono_neq0.
@@ -390,9 +460,9 @@ rewrite !MSet.count_disj_union MSet.count_difference.
 have := proj1 (MSet.subseteq_count _ _) hν x; lia.
 Qed.
 
-Lemma gfactors_of_log t k ν :
+#[local] Lemma gfactors_of_log_pre t k ν :
   ν ∈ Poly.car (Frac.num (dh_map t !!! k)) →
-  ∃ u, u ∈ gfactors t ∧ gfactor_of t u k ν.
+  ∃ u, u ∈ gfactors t ∧ gfactor_of_pre t u k ν.
 Proof.
 move=> νr; have nr := Frac.num_car_neq0 _ _ νr.
 have wd := PreTerm.wf_dh_map _ (wf_unfold_term t).
@@ -410,7 +480,7 @@ have wz : PreTerm.wf (PreTerm.mk_exp k r').
   exact: PreTerm.wf_mk_exp wk gk nr' ar'.
 have ez := fold_termK _ wz.
 exists (fold_term (PreTerm.mk_exp k r')).
-split; last by rewrite /gfactor_of ez; do !split.
+split; last by rewrite /gfactor_of_pre ez; do !split.
 apply/elem_of_gfactors_unfold.
 rewrite ez (PreTerm.gfactors_dh _ (wf_unfold_term t)) -/(dh_map t).
 apply/SMS.elem_of_count.
@@ -439,8 +509,8 @@ have : SMS.count ν (Poly.car (Frac.num r)) ≠ 0%Z by apply/SMS.elem_of_count.
 change (Z.b2z true) with 1%Z; lia.
 Qed.
 
-Lemma expo_frac_gfactor t u k ν :
-  gfactor_of t u k ν →
+#[local] Lemma expo_frac_gfactor t u k ν :
+  gfactor_of_pre t u k ν →
   expo_frac u = Frac.make (Poly.mono ν) (Frac.den (dh_map t !!! k)).
 Proof.
 case=> νr eu; have nr := Frac.num_car_neq0 _ _ νr.
@@ -456,8 +526,8 @@ have [_ [_ Xk]] :=
 by rewrite /expo_frac eu Xk; apply: PreTerm.frac_of_mod_of_frac.
 Qed.
 
-Lemma gfactor_content_neg t u k ν a :
-  gfactor_of t u k ν → a ∈ PolyGcd.content (Frac.den (dh_map t !!! k)) →
+#[local] Lemma gfactor_content_neg_pre t u k ν a :
+  gfactor_of_pre t u k ν → a ∈ PolyGcd.content (Frac.den (dh_map t !!! k)) →
   a ∉ ν →
   fold_term a ∈ SMS.neg (exps u) ∧ negb (is_mod (fold_term a)) ∧
   unfold_term (fold_term a) = a.
@@ -491,7 +561,7 @@ Qed.
 
 Lemma is_mod_den_unit u : is_mod (den_unit u).
 Proof.
-rewrite is_mod_unfold /den_unit fold_termK; last first.
+rewrite is_mod_unfold den_unit_pre fold_termK; last first.
   exact: PreTerm.wf_mod_of_frac (@atoms_unit_part u).
 set Z := PolyGcd.unit_part (Frac.den (expo_frac u)).
 case E: (PreTerm.is_mod (PreTerm.mod_of_frac (Frac.of_poly Z))) => //.
@@ -581,82 +651,8 @@ case=> [h|[x [-> h]]] yf.
     rewrite CD UU !MSet.count_disj_union; lia.
 Qed.
 
-Lemma atoms_make_monos (P : PreTerm.pre_term → Prop)
-    (X Y : MSet.mset PreTerm.pre_term) :
-  (∀ y, y ∈ X ∨ y ∈ Y → P y) →
-  Frac.all_vars P (Frac.make (Poly.mono X) (Poly.mono Y)).
-Proof.
-move=> h; apply: (Frac.all_vars_over _ (elements (X ⊎ Y))).
-  apply: Frac.over_make; apply: PolyGcd.over_intro => m x;
-    rewrite Poly.car_mono => /SMS.elem_of_singleton -> xm;
-    apply/MSet.elem_of_elements/MSet.elem_of_disj_union; by [left|right].
-by move=> x /MSet.elem_of_elements /MSet.elem_of_disj_union; exact: h.
-Qed.
-
-Lemma laurent_shift v w k (μ ν C C' : MSet.mset PreTerm.pre_term)
-    (pub : PreTerm.pre_term → bool) :
-  dh_map v = {[k := Frac.make (Poly.mono μ) (Poly.mono C)]} →
-  dh_map w = {[k := Frac.make (Poly.mono ν) (Poly.mono C')]} →
-  PolyRestrict.secret_part pub μ = PolyRestrict.secret_part pub ν →
-  (∀ y, y ∈ μ ∨ y ∈ ν ∨ y ∈ C ∨ y ∈ C' →
-        PreTerm.wf y && negb (PreTerm.is_mod y)) →
-  ∃ π, laurent π ∧
-       (∀ y, y ∈ atoms π → ∃ a, y = fold_term a ∧
-             (a ∈ C ∨ a ∈ C' ∨ pub a)) ∧
-       w = TExp v π.
-Proof.
-move=> ev ew es hw.
-set X := PolyRestrict.public_part pub ν ⊎ C.
-set Y := PolyRestrict.public_part pub μ ⊎ C'.
-have pp z m : z ∈ PolyRestrict.public_part pub m → z ∈ m.
-  move=> /MSet.elem_of_count; rewrite PolyRestrict.count_public_part.
-  by case: (pub z) => h; [apply/MSet.elem_of_count|lia].
-have AW : PreTerm.wf_frac
-            (Frac.make (Poly.mono X) (Poly.mono Y)).
-  apply: atoms_make_monos => y.
-  case=> /MSet.elem_of_disj_union [/pp yp|yc]; apply: hw; tauto.
-have wπ := PreTerm.wf_mod_of_frac _ AW.
-set π := fold_term
-  (PreTerm.mod_of_frac (Frac.make (Poly.mono X) (Poly.mono Y))).
-have eπ : pre_frac π = Frac.make (Poly.mono X) (Poly.mono Y).
-  by rewrite /π fold_termK // PreTerm.frac_of_mod_of_frac.
-exists π; split.
-  apply/laurent_unfold.
-  apply/(PreTerm.laurent_frac_of _ (wf_unfold_term _)); rewrite eπ.
-  exact: Frac.laurent_make_mono.
-split.
-  move=> y /elem_of_atoms [a [-> ap]]; exists a; split=> //.
-  move: ap; rewrite /PreTerm.atoms eπ => ap.
-  have oXY : Frac.over (elements (X ⊎ Y))
-               (Frac.make (Poly.mono X) (Poly.mono Y)).
-    apply: Frac.over_make; apply: PolyGcd.over_intro => m x;
-      rewrite Poly.car_mono => /SMS.elem_of_singleton -> xm;
-      apply/MSet.elem_of_elements/MSet.elem_of_disj_union; by [left|right].
-  move: ap; rewrite /Frac.vars elem_of_app !Poly.elem_of_vars.
-  case=> -[m [mr am]];
-    have := Frac.over_elem _ _ m a oXY ltac:(tauto) am;
-    move=> /MSet.elem_of_elements /MSet.elem_of_disj_union [];
-    move=> /MSet.elem_of_disj_union [ap|ac]; try tauto;
-    right; right; move/MSet.elem_of_count: ap;
-      rewrite PolyRestrict.count_public_part;
-    by case: (pub a) => //; lia.
-apply: dh_map_inj; apply/FMap.fmap_eq => k'.
-rewrite dh_map_TExp unfold_frac_of eπ ev ew !FMap.lookup_singleton.
-case: bool_decide; last by rewrite Frac.mul_zero_l.
-rewrite Frac.mul_make; try exact: PolyGcd.mono_neq0.
-apply: Frac.make_eq; try exact: PolyGcd.mul_neq0 (PolyGcd.mono_neq0 _)
-  (PolyGcd.mono_neq0 _).
-  exact: PolyGcd.mono_neq0.
-rewrite !Poly.mul_mono; congr Poly.mono.
-apply: MSet.count_inj => z; rewrite /X /Y !MSet.count_disj_union.
-have Eμ := f_equal (MSet.count z) (PolyRestrict.secret_part_public_part pub μ).
-have Eν := f_equal (MSet.count z) (PolyRestrict.secret_part_public_part pub ν).
-have Es := f_equal (MSet.count z) es.
-rewrite !MSet.count_disj_union in Eμ Eν; lia.
-Qed.
-
-Lemma count_expo_gfactor t u k ν y :
-  gfactor_of t u k ν → negb (is_mod y) →
+#[local] Lemma count_expo_gfactor_pre t u k ν y :
+  gfactor_of_pre t u k ν → negb (is_mod y) →
   count y (expo u) =
   (Z.of_nat (MSet.count (unfold_term y) ν) -
    Z.of_nat (MSet.count (unfold_term y)
@@ -681,6 +677,225 @@ have -> : MSet.count (unfold_term y)
   apply/MSet.not_elem_of_count => /PreTerm.unit_factors_mod.
   by rewrite -is_mod_unfold; move: ny; case: (is_mod y).
 have := proj1 (MSet.subseteq_count _ _) hν (unfold_term y); lia.
+Qed.
+
+(** ** Group factors
+
+    The power [k ^ (ν / D)] of a group factor, for a monomial [ν] of the
+    numerator of the logarithm at [k] and its denominator [D]. *)
+Definition gfactor_of t u (k : term) (ν : MSet.mset term) :=
+  ν ∈ Poly.car (Frac.num (frac_of (log k t))) ∧
+  u = TExp k (TFrac (Frac.make (Poly.mono ν) (Frac.den (frac_of (log k t))))).
+
+#[local] Lemma map_unfold_gfactor t k (ν : MSet.mset term) :
+  Frac.map unfold_term
+    (Frac.make (Poly.mono ν) (Frac.den (frac_of (log k t)))) =
+  Frac.make (Poly.mono (MSet.map unfold_term ν))
+    (Frac.den (dh_map t !!! unfold_term k)).
+Proof.
+by rewrite (Frac.map_make _ unfold_term_inj) Poly.map_mono -pre_frac_log
+  den_pre_frac.
+Qed.
+
+#[local] Lemma num_log_neq0 t k (ν : MSet.mset term) :
+  ν ∈ Poly.car (Frac.num (frac_of (log k t))) →
+  dh_map t !!! unfold_term k ≠ Frac.zero.
+Proof.
+move=> νr; rewrite -pre_frac_log -unfold_frac_of -(Frac.map_zero unfold_term).
+by move=> /(Frac.map_inj _ unfold_term_inj); exact: Frac.num_car_neq0 _ _ νr.
+Qed.
+
+#[local] Lemma dh_map_TExp_TFrac k r :
+  negb (PreTerm.is_dh (unfold_term k)) →
+  Frac.all_vars (λ x, negb (is_mod x)) r →
+  dh_map (TExp k (TFrac r)) = {[unfold_term k := Frac.map unfold_term r]}.
+Proof.
+move=> gk A; apply/FMap.fmap_eq => k'.
+have Ek : dh_map k = {[unfold_term k := Frac.one]}.
+  exact: PreTerm.dh_map_Ndh _ gk.
+rewrite dh_map_TExp (frac_of_TFrac _ A) Ek !FMap.lookup_singleton.
+case: bool_decide; first exact: (left_id Frac.one Frac.mul).
+exact: Frac.mul_zero_l.
+Qed.
+
+#[local] Lemma TExp_gfactor t k (ν : MSet.mset term) :
+  ν ∈ Poly.car (Frac.num (frac_of (log k t))) →
+  PreTerm.wf (PreTerm.mk_exp (unfold_term k)
+    (Frac.make (Poly.mono (MSet.map unfold_term ν))
+       (Frac.den (dh_map t !!! unfold_term k)))) ∧
+  TExp k (TFrac (Frac.make (Poly.mono ν) (Frac.den (frac_of (log k t))))) =
+  fold_term (PreTerm.mk_exp (unfold_term k)
+    (Frac.make (Poly.mono (MSet.map unfold_term ν))
+       (Frac.den (dh_map t !!! unfold_term k)))).
+Proof.
+move=> νr; have nr := num_log_neq0 νr.
+have νR : MSet.map unfold_term ν ∈
+    Poly.car (Frac.num (dh_map t !!! unfold_term k)).
+  by rewrite -pre_frac_log elem_of_num_pre_frac.
+have A := Frac.all_vars_make_mono _ _ _ νr (all_vars_frac_of (log k t)).
+have E := map_unfold_gfactor t k ν.
+set r' := Frac.make _ (Frac.den (frac_of _)) in A E *.
+set R := dh_map t !!! unfold_term k in nr νR E *.
+set R' := Frac.make _ (Frac.den R) in E *.
+have [wk [gk ar]] := PreTerm.wf_dh_map _ (wf_unfold_term t) _ nr.
+have nD : Frac.den R ≠ Poly.zero := Frac.den_neq0 R.
+have [h [hν [en eD]]] :=
+  Frac.make_mono_canon (MSet.map unfold_term ν) _ nD (Frac.den_first_neg R).
+have mr : Frac.mono_num R' by exists (MSet.map unfold_term ν ∖ h).
+have nR' : R' ≠ Frac.zero := Frac.mono_num_neq0 _ mr.
+have ar' := Frac.all_vars_make_mono _ _ _ νR ar.
+have wz := PreTerm.wf_mk_exp _ _ wk gk nR' ar'.
+split=> //; apply: dh_map_inj.
+rewrite (dh_map_TExp_TFrac gk A) E /dh_map fold_termK //.
+by rewrite PreTerm.dh_map_mk_exp.
+Qed.
+
+#[local] Lemma gfactor_ofP t u k ν :
+  gfactor_of t u k ν ↔
+  gfactor_of_pre t u (unfold_term k) (MSet.map unfold_term ν).
+Proof.
+rewrite /gfactor_of /gfactor_of_pre -pre_frac_log elem_of_num_pre_frac.
+rewrite pre_frac_log.
+split=> -[νr eu]; have [W E] := TExp_gfactor νr; split=> //.
+- by rewrite eu E fold_termK.
+- by apply: unfold_term_inj; rewrite eu E fold_termK.
+Qed.
+
+Lemma elem_of_gfactors_log t u :
+  u ∈ gfactors t → ∃ k ν, gfactor_of t u k ν.
+Proof.
+move=> /elem_of_gfactors_log_pre [k' [ν' G]].
+have [νr _] := G; have nr := Frac.num_car_neq0 _ _ νr.
+have [wk _] := PreTerm.wf_dh_map _ (wf_unfold_term t) k' nr.
+move: G νr; rewrite -(fold_termK _ wk) => G.
+rewrite -pre_frac_log num_pre_frac Poly.car_map.
+move=> /SMS.elem_of_map [ν [eν _]].
+by exists (fold_term k'), ν; apply/gfactor_ofP; rewrite -eν.
+Qed.
+
+Lemma gfactors_of_log t k ν :
+  ν ∈ Poly.car (Frac.num (frac_of (log k t))) →
+  ∃ u, u ∈ gfactors t ∧ gfactor_of t u k ν.
+Proof.
+move=> νr; have νR : MSet.map unfold_term ν ∈
+    Poly.car (Frac.num (dh_map t !!! unfold_term k)).
+  by rewrite -pre_frac_log elem_of_num_pre_frac.
+have [u [ut G]] := gfactors_of_log_pre νR.
+by exists u; split=> //; apply/gfactor_ofP.
+Qed.
+
+Lemma gfactor_of_spec t u k ν :
+  gfactor_of t u k ν →
+  negb (is_gmul u) ∧
+  frac_of (den_unit u) =
+    Frac.of_poly (PolyGcd.unit_part (Frac.den (frac_of (log k t)))) ∧
+  laurent_part u =
+    TExp k (TFrac (Frac.make (Poly.mono ν)
+      (Poly.mono (PolyGcd.content (Frac.den (frac_of (log k t))))))).
+Proof.
+move=> G; have [νr _] := G; have nr := num_log_neq0 νr.
+have [_ [gk _]] := PreTerm.wf_dh_map _ (wf_unfold_term t) _ nr.
+have [Nu [_ [Eu El]]] := gfactor_of_spec_pre (proj1 (gfactor_ofP _ _ _ _) G).
+split=> //; split.
+  apply: (Frac.map_inj _ unfold_term_inj).
+  rewrite unfold_frac_of Eu Frac.map_of_poly -pre_frac_log den_pre_frac.
+  by rewrite (PolyGcd.unit_part_map unfold_term unfold_term_inj (λ a b h, h)).
+have A : Frac.all_vars (λ x, negb (is_mod x))
+    (Frac.make (Poly.mono ν)
+       (Poly.mono (PolyGcd.content (Frac.den (frac_of (log k t)))))).
+  apply: Frac.all_vars_make_monos => y [yν|yC].
+    exact: all_vars_frac_of (log k t) ν y (or_introl νr) yν.
+  have [m [mD ym]] := PolyGcd.elem_of_content _ _ yC.
+  exact: all_vars_frac_of (log k t) m y (or_intror mD) ym.
+apply: dh_map_inj; rewrite El (dh_map_TExp_TFrac gk A).
+rewrite (Frac.map_make _ unfold_term_inj) !Poly.map_mono.
+by rewrite -content_den_pre_frac pre_frac_log.
+Qed.
+
+Lemma gfactor_content_neg t u k ν a :
+  gfactor_of t u k ν →
+  a ∈ PolyGcd.content (Frac.den (frac_of (log k t))) → a ∉ ν →
+  a ∈ SMS.neg (exps u) ∧ negb (is_mod a).
+Proof.
+move=> /gfactor_ofP G aC aν.
+have aC' : unfold_term a ∈
+    PolyGcd.content (Frac.den (dh_map t !!! unfold_term k)).
+  by rewrite -pre_frac_log content_den_pre_frac; apply/MSet.elem_of_map;
+    exists a.
+have aν' : unfold_term a ∉ MSet.map unfold_term ν.
+  move=> /MSet.elem_of_map [b [/unfold_term_inj eb bν]].
+  by apply: aν; rewrite eb.
+have [an [na _]] := gfactor_content_neg_pre G aC' aν'.
+by rewrite unfold_termK in an na.
+Qed.
+
+Lemma count_expo_gfactor t u k ν y :
+  gfactor_of t u k ν → negb (is_mod y) →
+  count y (expo u) =
+  (Z.of_nat (MSet.count y ν) -
+   Z.of_nat (MSet.count y (PolyGcd.content (Frac.den (frac_of (log k t))))))%Z.
+Proof.
+move=> /gfactor_ofP G ny; rewrite (count_expo_gfactor_pre G ny).
+rewrite -pre_frac_log content_den_pre_frac !MSet.count_map_inj //;
+  exact: unfold_term_inj.
+Qed.
+
+Lemma laurent_shift v w k (μ ν C C' : MSet.mset term) (pub : term → bool) :
+  v = TExp k (TFrac (Frac.make (Poly.mono μ) (Poly.mono C))) →
+  w = TExp k (TFrac (Frac.make (Poly.mono ν) (Poly.mono C'))) →
+  PolyRestrict.secret_part pub μ = PolyRestrict.secret_part pub ν →
+  (∀ y, y ∈ μ ∨ y ∈ ν ∨ y ∈ C ∨ y ∈ C' → negb (is_mod y)) →
+  ∃ π, laurent π ∧ (∀ y, y ∈ atoms π → y ∈ C ∨ y ∈ C' ∨ pub y) ∧
+       w = TExp v π.
+Proof.
+move=> ev ew es hw.
+set X := PolyRestrict.public_part pub ν ⊎ C.
+set Y := PolyRestrict.public_part pub μ ⊎ C'.
+have pp z m : z ∈ PolyRestrict.public_part pub m → z ∈ m.
+  move=> /MSet.elem_of_count; rewrite PolyRestrict.count_public_part.
+  by case: (pub z) => h; [apply/MSet.elem_of_count|lia].
+have AW : Frac.all_vars (λ x, negb (is_mod x))
+            (Frac.make (Poly.mono X) (Poly.mono Y)).
+  apply: Frac.all_vars_make_monos => y.
+  case=> /MSet.elem_of_disj_union [/pp yp|yc]; apply: hw; tauto.
+have Aμ : Frac.all_vars (λ x, negb (is_mod x))
+            (Frac.make (Poly.mono μ) (Poly.mono C)).
+  by apply: Frac.all_vars_make_monos => y yμ; apply: hw; tauto.
+have Aν : Frac.all_vars (λ x, negb (is_mod x))
+            (Frac.make (Poly.mono ν) (Poly.mono C')).
+  by apply: Frac.all_vars_make_monos => y yν; apply: hw; tauto.
+set π := TFrac (Frac.make (Poly.mono X) (Poly.mono Y)).
+have eπ : frac_of π = Frac.make (Poly.mono X) (Poly.mono Y).
+  exact: frac_of_TFrac.
+exists π; split.
+  by apply/laurent_frac; rewrite eπ; exact: Frac.laurent_make_mono.
+split.
+  move=> y /elem_of_atoms_frac; rewrite eπ => yp.
+  have oXY : Frac.over (elements (X ⊎ Y))
+               (Frac.make (Poly.mono X) (Poly.mono Y)).
+    apply: Frac.over_make; apply: PolyGcd.over_intro => m x;
+      rewrite Poly.car_mono => /SMS.elem_of_singleton -> xm;
+      apply/MSet.elem_of_elements/MSet.elem_of_disj_union; by [left|right].
+  move: yp; rewrite /Frac.vars elem_of_app !Poly.elem_of_vars.
+  case=> -[m [mr ym]];
+    have := Frac.over_elem _ _ m y oXY ltac:(tauto) ym;
+    move=> /MSet.elem_of_elements /MSet.elem_of_disj_union [];
+    move=> /MSet.elem_of_disj_union [yp|yc]; try tauto;
+    right; right; move/MSet.elem_of_count: yp;
+      rewrite PolyRestrict.count_public_part;
+    by case: (pub y) => //; lia.
+rewrite ew ev TExpA; congr TExp.
+apply: frac_of_inj; rewrite frac_of_TMul2 eπ !frac_of_TFrac //.
+rewrite Frac.mul_make; try exact: PolyGcd.mono_neq0.
+apply: Frac.make_eq; try exact: PolyGcd.mul_neq0 (PolyGcd.mono_neq0 _)
+  (PolyGcd.mono_neq0 _).
+  exact: PolyGcd.mono_neq0.
+rewrite !Poly.mul_mono; congr Poly.mono.
+apply: MSet.count_inj => z; rewrite /X /Y !MSet.count_disj_union.
+have Eμ := f_equal (MSet.count z) (PolyRestrict.secret_part_public_part pub μ).
+have Eν := f_equal (MSet.count z) (PolyRestrict.secret_part_public_part pub ν).
+have Es := f_equal (MSet.count z) es.
+rewrite !MSet.count_disj_union in Eμ Eν; lia.
 Qed.
 
 (** ** Logarithms *)

@@ -1066,7 +1066,8 @@ Qed.
     owner, so a public power was raised to it by the attacker. *)
 
 Lemma public_den_unit_aux u :
-  negb (is_gmul u) → PolyGcd.unit_part (Frac.den (expo_frac u)) ≠ Poly.one →
+  negb (is_gmul u) →
+  PolyGcd.unit_part (Frac.den (frac_of (expo u))) ≠ Poly.one →
   public u -∗ public (den_unit u).
 Proof.
 move=> + +; move: u; elim/term_lt_ind => u IH Nu U1; iIntros "#pu".
@@ -1096,7 +1097,8 @@ Lemma public_den_unit_elim u :
   negb (is_gmul u) → public u ⊢ public (den_unit u) ∧ public (laurent_part u).
 Proof.
 move=> Nu; iIntros "#pu".
-case: (decide (PolyGcd.unit_part (Frac.den (expo_frac u)) = Poly.one)) => U1.
+case: (decide (PolyGcd.unit_part (Frac.den (frac_of (expo u))) = Poly.one))
+  => U1.
   rewrite /laurent_part (den_unit_one U1) TExp_unit; iSplit => //.
   by iApply public_TMul0.
 iPoseProof (public_den_unit_aux Nu U1 with "pu") as "#pw".
@@ -1116,7 +1118,8 @@ Proof.
 move=> Nu; move: {2}(tsize (laurent_part u)) (eq_refl (tsize (laurent_part u)))
   => n.
 elim/lt_wf_ind: n u Nu => n IH u Nu En; iIntros "#pw #pl".
-case: (decide (PolyGcd.unit_part (Frac.den (expo_frac u)) = Poly.one)) => U1.
+case: (decide (PolyGcd.unit_part (Frac.den (frac_of (expo u))) = Poly.one))
+  => U1.
   by iEval (rewrite /laurent_part (den_unit_one U1) TExp_unit) in "pl".
 have [xu [Wn Wm]] := den_unit_neg Nu U1.
 have [Nl _] := laurent_part_spec Nu.
@@ -1183,69 +1186,64 @@ by iApply (public_den_unit_intro with "pw pl"); exact: Ngmul_gfactors ut.
 Qed.
 
 Lemma public_den_vars t k y :
-  y ∈ Poly.vars (Frac.den (dh_map t !!! k)) →
-  public t -∗ public (fold_term y).
+  y ∈ Poly.vars (Frac.den (frac_of (log k t))) → public t -∗ public y.
 Proof.
 move=> yD; have nr := Frac.den_vars_neq0 _ _ yD.
-set r := dh_map t !!! k in nr yD *.
+set r := frac_of (log k t) in nr yD *.
 iIntros "#pt".
 have [ν νN] := Frac.num_car_exists _ nr.
 case: (PolyGcd.vars_split _ _ yD) => [yC|yU].
 - have [ν' [ν'N yν']] := Frac.content_den_missing _ _ nr yC.
   have [u [ut G]] := gfactors_of_log ν'N.
-  have [yn [ny ey]] := gfactor_content_neg G yC yν'.
+  have [yn ny] := gfactor_content_neg G yC yν'.
   have [Nu _] := gfactor_of_spec G.
   iDestruct (public_gfactor_parts ut with "pt") as "[_ pl]".
-  have sat : TInv (fold_term y) ∈ satoms (exps u).
+  have sat : TInv y ∈ satoms (exps u).
     rewrite /satoms elem_of_app list_elem_of_fmap; right.
-    by exists (fold_term y); split=> //; apply/MSet.elem_of_elements.
-  have ne : TInv (fold_term y) ≠ TInv (den_unit u).
+    by exists y; split=> //; apply/MSet.elem_of_elements.
+  have ne : TInv y ≠ TInv (den_unit u).
     move=> /(inj TInv) e; move: ny; rewrite e.
     by move: (is_mod_den_unit u); case: (is_mod (den_unit u)).
   have Ll := laurent_expo_laurent_part Nu.
-  have yl : fold_term y ∈ SMS.neg (exps (laurent_part u)).
+  have yl : y ∈ SMS.neg (exps (laurent_part u)).
     by rewrite /exps -elem_of_satoms_TInv //; exact: satoms_laurent_part.
   by iApply (public_exps_neg Ll yl with "pl").
 - have [u [ut G]] := gfactors_of_log νN.
-  have [Nu [_ [Eu _]]] := gfactor_of_spec G.
+  have [Nu [Eu _]] := gfactor_of_spec G.
   iDestruct (public_gfactor_parts ut with "pt") as "[pw _]".
   iEval (rewrite public_atoms_iff) in "pw".
   iApply (big_sepL_elem_of with "pw").
-  apply/elem_of_atoms; exists y; split=> //.
-  rewrite /PreTerm.atoms Eu /Frac.vars Frac.num_of_poly.
+  apply/elem_of_atoms_frac; rewrite Eu /Frac.vars Frac.num_of_poly.
   by apply/elem_of_app; left.
 Qed.
 
-Lemma public_laurent_part_shift t' k μ v ν C (A : list PreTerm.pre_term) :
+Lemma public_laurent_part_shift t' k μ v ν C (A : list term) :
   let pub y := bool_decide (y ∈ A) in
-  μ ∈ Poly.car (Frac.num (dh_map t' !!! k)) →
-  dh_map v = {[k := Frac.make (Poly.mono ν) (Poly.mono C)]} →
+  μ ∈ Poly.car (Frac.num (frac_of (log k t'))) →
+  v = TExp k (TFrac (Frac.make (Poly.mono ν) (Poly.mono C))) →
   PolyRestrict.secret_part pub μ = PolyRestrict.secret_part pub ν →
-  (∀ y, y ∈ Poly.vars (Frac.den (dh_map t' !!! k)) → y ∈ A) →
+  (∀ y, y ∈ Poly.vars (Frac.den (frac_of (log k t'))) → y ∈ A) →
   (∀ y, y ∈ C → y ∈ A) →
-  (∀ y, y ∈ ν ∨ y ∈ C → PreTerm.wf y && negb (PreTerm.is_mod y)) →
-  public t' -∗ □ (∀ y, ⌜y ∈ A⌝ → public (fold_term y)) -∗ public v.
+  (∀ y, y ∈ ν ∨ y ∈ C → negb (is_mod y)) →
+  public t' -∗ □ (∀ y, ⌜y ∈ A⌝ → public y) -∗ public v.
 Proof.
 move=> pub μr ev es hD hC hw; iIntros "#pt #pA".
-have nr := Frac.num_car_neq0 _ _ μr.
 have [w [wt G]] := gfactors_of_log μr.
-have [Nw [_ [_ Elw]]] := gfactor_of_spec G.
+have [Nw [_ Elw]] := gfactor_of_spec G.
 iDestruct (public_gfactor_parts wt with "pt") as "[_ pl]".
-set r := dh_map t' !!! k in nr μr hD Elw.
-have [wk [gk ar]] := PreTerm.wf_dh_map _ (wf_unfold_term t') k nr.
+set r := frac_of (log k t') in μr hD Elw.
 have hw' y : y ∈ μ ∨ y ∈ ν ∨ y ∈ PolyGcd.content (Frac.den r) ∨ y ∈ C →
-    PreTerm.wf y && negb (PreTerm.is_mod y).
+    negb (is_mod y).
   case=> [yμ|[yν|[yC1|yC]]]; try by apply: hw; tauto.
-  - by apply: (ar μ y) => //; left.
+  - exact: all_vars_frac_of _ μ y (or_introl μr) yμ.
   - have [m [mD ym]] := PolyGcd.elem_of_content _ _ yC1.
-    by apply: (ar m y) => //; right.
+    exact: all_vars_frac_of _ m y (or_intror mD) ym.
 have [π [Lπ [Aπ ->]]] := laurent_shift Elw ev es hw'.
 have [Nl _] := laurent_part_spec Nw.
 iApply (public_TExp_laurent Nl (laurent_expo_laurent_part Nw) Lπ with "pl").
 iApply big_sepL_forall; iIntros (? y y_π%list_elem_of_lookup_2).
-have [a [-> ha]] := Aπ y y_π.
 iApply "pA"; iPureIntro.
-case: ha => [aC1|[aC|pa]].
+case: (Aπ y y_π) => [aC1|[aC|pa]].
 - by apply: hD; apply: PolyGcd.content_vars.
 - exact: hC.
 - exact: bool_decide_unpack pa.
@@ -1260,18 +1258,17 @@ iIntros "#p1 #p2"; iApply public_dh_intro.
   by iApply all_minted_TGMul2; iSplit; iApply public_minted.
 iIntros "!> %u %ut".
 have [k [ν G]] := elem_of_gfactors_log ut.
-have [Nu [_ [Eu El]]] := gfactor_of_spec G.
+have [Nu [Eu El]] := gfactor_of_spec G.
 have [νr _] := G; have nr := Frac.num_car_neq0 _ _ νr.
-set r := dh_map (TGMul {[+ t1; t2 +]}) !!! k in nr νr Eu El.
-set r1 := dh_map t1 !!! k; set r2 := dh_map t2 !!! k.
-have Er : r = Frac.add r1 r2.
-  by rewrite /r dh_map_TGMul Frac.ssum_disj_union !Frac.ssum_singleton.
+set r := frac_of (log k (TGMul {[+ t1; t2 +]})) in nr νr Eu El.
+set r1 := frac_of (log k t1); set r2 := frac_of (log k t2).
+have Er : r = Frac.add r1 r2 by rewrite /r log_TGMul2 frac_of_TSum2.
 set A := Poly.vars (Frac.den r1) ++ Poly.vars (Frac.den r2).
 have vD y : y ∈ Poly.vars (Frac.den r) → y ∈ A.
   rewrite Er => yD.
   by case: (Frac.vars_den_add _ _ _ yD) => ?;
     apply/elem_of_app; [left|right].
-iAssert (□ ∀ y, ⌜y ∈ A⌝ → public (fold_term y))%I as "#pA".
+iAssert (□ ∀ y, ⌜y ∈ A⌝ → public y)%I as "#pA".
 { iIntros "!> %y %yA"; case/elem_of_app: yA => yA.
   - by iApply (public_den_vars yA with "p1").
   - by iApply (public_den_vars yA with "p2"). }
@@ -1279,13 +1276,12 @@ set pub := λ y, bool_decide (y ∈ A).
 have opub D : (∀ y, y ∈ Poly.vars D → y ∈ A) → PolyRestrict.over_pub pub D.
   move=> h; apply: PolyRestrict.over_pub_vars => y /h yA.
   exact: bool_decide_pack.
-have [wk [gk ar]] := PreTerm.wf_dh_map _ (wf_unfold_term _) k nr.
 iSplit.
 - iEval (rewrite public_atoms_iff); iApply big_sepL_forall.
   iIntros (? z z_u%list_elem_of_lookup_2).
-  move: z_u => /elem_of_atoms [a [-> au]].
-  move: au; rewrite /PreTerm.atoms Eu /Frac.vars Frac.num_of_poly.
-  rewrite Frac.den_of_poly => /elem_of_app [aZ|/(Poly.vars_one a) []].
+  move: z_u => /elem_of_atoms_frac.
+  rewrite Eu /Frac.vars Frac.num_of_poly Frac.den_of_poly.
+  move=> /elem_of_app [aZ|/(Poly.vars_one z) []].
   iApply "pA"; iPureIntro; apply: vD; exact: PolyGcd.unit_part_vars.
 - have res : PolyRestrict.restrict pub (PolyRestrict.secret_part pub ν)
                (Frac.num r) ≠ Poly.zero.
@@ -1298,10 +1294,11 @@ iSplit.
   have hC : ∀ y, y ∈ PolyGcd.content (Frac.den r) → y ∈ A.
     by move=> y /(PolyGcd.content_vars _ y); exact: vD.
   have hw : ∀ y, y ∈ ν ∨ y ∈ PolyGcd.content (Frac.den r) →
-      PreTerm.wf y && negb (PreTerm.is_mod y).
-    move=> y; case=> [yν|yC]; first by apply: (ar ν y) => //; left.
+      negb (is_mod y).
+    move=> y; case=> [yν|yC].
+      exact: all_vars_frac_of _ ν y (or_introl νr) yν.
     have [m [mD ym]] := PolyGcd.elem_of_content _ _ yC.
-    by apply: (ar m y) => //; right.
+    exact: all_vars_frac_of _ m y (or_intror mD) ym.
   have hD1 : ∀ y, y ∈ Poly.vars (Frac.den r1) → y ∈ A.
     by move=> y yD; apply/elem_of_app; left.
   have hD2 : ∀ y, y ∈ Poly.vars (Frac.den r2) → y ∈ A.
@@ -1320,34 +1317,33 @@ iIntros "#p1 #p2"; iApply public_dh_intro.
   by iApply all_minted_TExp; iSplit; iApply public_minted.
 iIntros "!> %u %ut".
 have [k [ν G]] := elem_of_gfactors_log ut.
-have [Nu [_ [Eu El]]] := gfactor_of_spec G.
+have [Nu [Eu El]] := gfactor_of_spec G.
 have [νr _] := G; have nr := Frac.num_car_neq0 _ _ νr.
-set r := dh_map (TExp t1 t2) !!! k in nr νr Eu El.
-set r1 := dh_map t1 !!! k; set ε := pre_frac t2.
-have Er : r = Frac.mul r1 ε by rewrite /r dh_map_TExp unfold_frac_of.
+set r := frac_of (log k (TExp t1 t2)) in nr νr Eu El.
+set r1 := frac_of (log k t1); set ε := frac_of t2.
+have Er : r = Frac.mul r1 ε by rewrite /r frac_of_log_TExp.
 set A := Poly.vars (Frac.den r1) ++ Frac.vars ε.
 have vD y : y ∈ Poly.vars (Frac.den r) → y ∈ A.
   rewrite Er => yD.
   case: (Frac.vars_den_mul _ _ _ yD) => ?; apply/elem_of_app;
     [left|right] => //.
   by rewrite /Frac.vars; apply/elem_of_app; right.
-iAssert (□ ∀ y, ⌜y ∈ A⌝ → public (fold_term y))%I as "#pA".
+iAssert (□ ∀ y, ⌜y ∈ A⌝ → public y)%I as "#pA".
 { iIntros "!> %y %yA"; case/elem_of_app: yA => yA.
   - by iApply (public_den_vars yA with "p1").
   - iEval (rewrite public_atoms_iff) in "p2".
     iApply (big_sepL_elem_of with "p2").
-    by apply/elem_of_atoms; exists y. }
+    by apply/elem_of_atoms_frac. }
 set pub := λ y, bool_decide (y ∈ A).
 have opub D : (∀ y, y ∈ Poly.vars D → y ∈ A) → PolyRestrict.over_pub pub D.
   move=> h; apply: PolyRestrict.over_pub_vars => y /h yA.
   exact: bool_decide_pack.
-have [wk [gk ar]] := PreTerm.wf_dh_map _ (wf_unfold_term _) k nr.
 iSplit.
 - iEval (rewrite public_atoms_iff); iApply big_sepL_forall.
   iIntros (? z z_u%list_elem_of_lookup_2).
-  move: z_u => /elem_of_atoms [a [-> au]].
-  move: au; rewrite /PreTerm.atoms Eu /Frac.vars Frac.num_of_poly.
-  rewrite Frac.den_of_poly => /elem_of_app [aZ|/(Poly.vars_one a) []].
+  move: z_u => /elem_of_atoms_frac.
+  rewrite Eu /Frac.vars Frac.num_of_poly Frac.den_of_poly.
+  move=> /elem_of_app [aZ|/(Poly.vars_one z) []].
   iApply "pA"; iPureIntro; apply: vD; exact: PolyGcd.unit_part_vars.
 - have res : PolyRestrict.restrict pub (PolyRestrict.secret_part pub ν)
                (Frac.num r) ≠ Poly.zero.
@@ -1364,10 +1360,11 @@ iSplit.
   have hC : ∀ y, y ∈ PolyGcd.content (Frac.den r) → y ∈ A.
     by move=> y /(PolyGcd.content_vars _ y); exact: vD.
   have hw : ∀ y, y ∈ ν ∨ y ∈ PolyGcd.content (Frac.den r) →
-      PreTerm.wf y && negb (PreTerm.is_mod y).
-    move=> y; case=> [yν|yC]; first by apply: (ar ν y) => //; left.
+      negb (is_mod y).
+    move=> y; case=> [yν|yC].
+      exact: all_vars_frac_of _ ν y (or_introl νr) yν.
     have [m [mD ym]] := PolyGcd.elem_of_content _ _ yC.
-    by apply: (ar m y) => //; right.
+    exact: all_vars_frac_of _ m y (or_intror mD) ym.
   have hD1 : ∀ y, y ∈ Poly.vars (Frac.den r1) → y ∈ A.
     by move=> y yD; apply/elem_of_app; left.
   move: (PolyRestrict.restrict_mul_frac _ _ _ _ o1 on od res).
@@ -1389,30 +1386,27 @@ move=> Nm2; iIntros "#m2 #c #p1"; iApply public_dh_intro.
   by iApply all_minted_TExp; iSplit => //; iApply public_minted.
 iIntros "!> %u %ut".
 have [k [ν G]] := elem_of_gfactors_log ut.
-have [Nu [_ [Eu El]]] := gfactor_of_spec G.
+have [Nu [Eu El]] := gfactor_of_spec G.
 have [νr _] := G; have nr := Frac.num_car_neq0 _ _ νr.
-set r := dh_map (TExp t1 t2) !!! k in nr νr Eu El.
-set r1 := dh_map t1 !!! k; set x := unfold_term t2.
-have ex : pre_frac t2 = Frac.var x.
-  by apply: PreTerm.frac_of_Nmod; rewrite -is_mod_unfold.
-have Er : r = Frac.mul r1 (Frac.var x)
-  by rewrite /r dh_map_TExp unfold_frac_of ex.
+set r := frac_of (log k (TExp t1 t2)) in nr νr Eu El.
+set r1 := frac_of (log k t1).
+have ex : frac_of t2 = Frac.var t2 := frac_of_Nmod _ Nm2.
+have Er : r = Frac.mul r1 (Frac.var t2) by rewrite /r frac_of_log_TExp ex.
 set A := Poly.vars (Frac.den r1).
 have vD y : y ∈ Poly.vars (Frac.den r) → y ∈ A.
   rewrite Er => yD.
   case: (Frac.vars_den_mul _ _ _ yD) => // yx.
   by move: yx; rewrite Frac.varE Frac.den_of_poly => /(Poly.vars_one y).
-iAssert (□ ∀ y, ⌜y ∈ A⌝ → public (fold_term y))%I as "#pA".
+iAssert (□ ∀ y, ⌜y ∈ A⌝ → public y)%I as "#pA".
 { iIntros "!> %y %yA".
   by iApply (public_den_vars yA with "p1"). }
 set pub := λ y, bool_decide (y ∈ A).
-have [wk [gk ar]] := PreTerm.wf_dh_map _ (wf_unfold_term _) k nr.
 iSplit.
   iEval (rewrite public_atoms_iff); iApply big_sepL_forall.
   iIntros (? z z_u%list_elem_of_lookup_2).
-  move: z_u => /elem_of_atoms [a [-> au]].
-  move: au; rewrite /PreTerm.atoms Eu /Frac.vars Frac.num_of_poly.
-  rewrite Frac.den_of_poly => /elem_of_app [aZ|/(Poly.vars_one a) []].
+  move: z_u => /elem_of_atoms_frac.
+  rewrite Eu /Frac.vars Frac.num_of_poly Frac.den_of_poly.
+  move=> /elem_of_app [aZ|/(Poly.vars_one z) []].
   iApply "pA"; iPureIntro; apply: vD; exact: PolyGcd.unit_part_vars.
 have res : PolyRestrict.restrict pub (PolyRestrict.secret_part pub ν)
              (Frac.num r) ≠ Poly.zero.
@@ -1420,15 +1414,14 @@ have res : PolyRestrict.restrict pub (PolyRestrict.secret_part pub ν)
 rewrite Er in res.
 have o1 : PolyRestrict.over_pub pub (Frac.den r1).
   apply: PolyRestrict.over_pub_vars => y yD; exact: bool_decide_pack.
-have od : PolyRestrict.over_pub pub (Frac.den (Frac.var x)).
+have od : PolyRestrict.over_pub pub (Frac.den (Frac.var t2)).
   apply: PolyRestrict.over_pub_vars => y.
   by rewrite Frac.varE Frac.den_of_poly => /(Poly.vars_one y).
 move: (PolyRestrict.restrict_mul_frac_num _ _ _ _ o1 od res).
 rewrite Frac.varE Frac.num_of_poly Poly.varE (comm Poly.mul).
 move=> /PolyRestrict.restrict_mul_mono [μ [μN eμ]].
-have nr1 : r1 ≠ Frac.zero := Frac.num_car_neq0 _ _ μN.
 have [w [wt Gw]] := gfactors_of_log μN.
-have [Nw [_ [_ Elw]]] := gfactor_of_spec Gw.
+have [Nw [_ Elw]] := gfactor_of_spec Gw.
 iDestruct (public_gfactor_parts wt with "p1") as "[_ pl]".
 have [Nl [Bl _]] := laurent_part_spec Nw.
 have Ll := laurent_expo_laurent_part Nw.
@@ -1442,11 +1435,29 @@ iAssert (public (TExp (laurent_part w) t2)) as "#pe".
     rewrite bt Bl list_elem_of_fmap.
     by exists w; split => //; apply/SMS.elem_of_elements. }
 set C1 := PolyGcd.content (Frac.den r1).
-have Ev : dh_map (TExp (laurent_part w) t2) =
-          {[k := Frac.make (Poly.mono (μ ⊎ {[+ x +]})) (Poly.mono C1)]}.
-  apply/FMap.fmap_eq => k'.
-  rewrite dh_map_TExp unfold_frac_of ex Elw !FMap.lookup_singleton.
-  case: bool_decide; last by rewrite Frac.mul_zero_l.
+have hw' y : y ∈ μ ⊎ {[+ t2 +]} ∨ y ∈ ν ∨ y ∈ C1 ∨
+             y ∈ PolyGcd.content (Frac.den r) → negb (is_mod y).
+  case=> [/MSet.elem_of_disj_union [yμ|/MSet.elem_of_singleton ->]|
+          [yν|[yC1|yC]]] //.
+  - exact: all_vars_frac_of _ μ y (or_introl μN) yμ.
+  - exact: all_vars_frac_of _ ν y (or_introl νr) yν.
+  - have [m [mD ym]] := PolyGcd.elem_of_content _ _ yC1.
+    exact: all_vars_frac_of _ m y (or_intror mD) ym.
+  - have [m [mD ym]] := PolyGcd.elem_of_content _ _ yC.
+    exact: all_vars_frac_of _ m y (or_intror mD) ym.
+have Ev : TExp (laurent_part w) t2 =
+          TExp k (TFrac (Frac.make (Poly.mono (μ ⊎ {[+ t2 +]}))
+                                   (Poly.mono C1))).
+  have A1 : Frac.all_vars (λ x, negb (is_mod x))
+              (Frac.make (Poly.mono μ) (Poly.mono C1)).
+    apply: Frac.all_vars_make_monos => y [yμ|yC1]; apply: hw'.
+    - by left; apply/MSet.elem_of_disj_union; left.
+    - by right; right; left.
+  have A2 : Frac.all_vars (λ x, negb (is_mod x))
+              (Frac.make (Poly.mono (μ ⊎ {[+ t2 +]})) (Poly.mono C1)).
+    by apply: Frac.all_vars_make_monos => y [yμ|yC1]; apply: hw'; tauto.
+  rewrite Elw TExpA; congr TExp; apply: frac_of_inj.
+  rewrite frac_of_TMul2 (frac_of_TFrac _ A1) (frac_of_TFrac _ A2) ex.
   rewrite Frac.varE -Frac.of_poly_make.
   rewrite (Frac.mul_make _ _ _ _ (PolyGcd.mono_neq0 _) Poly.one_neq0).
   apply: Frac.make_eq.
@@ -1454,31 +1465,16 @@ have Ev : dh_map (TExp (laurent_part w) t2) =
   - exact: PolyGcd.mono_neq0.
   - rewrite Poly.varE !Poly.mul_mono (right_id Poly.one Poly.mul).
     by rewrite Poly.mul_mono.
-have es : PolyRestrict.secret_part pub (μ ⊎ {[+ x +]}) =
+have es : PolyRestrict.secret_part pub (μ ⊎ {[+ t2 +]}) =
   PolyRestrict.secret_part pub ν.
   rewrite PolyRestrict.secret_part_disj_union -eμ.
   by apply: MSet.count_inj => z; rewrite !MSet.count_disj_union; lia.
-have wx : PreTerm.wf x && negb (PreTerm.is_mod x).
-  by apply/andb_True; split; [exact: wf_unfold_term|rewrite -is_mod_unfold].
-have hw' y : y ∈ μ ⊎ {[+ x +]} ∨ y ∈ ν ∨ y ∈ C1 ∨
-             y ∈ PolyGcd.content (Frac.den r) →
-    PreTerm.wf y && negb (PreTerm.is_mod y).
-  have [_ [_ ar1]] := PreTerm.wf_dh_map _ (wf_unfold_term t1) k nr1.
-  case=> [/MSet.elem_of_disj_union [yμ|/MSet.elem_of_singleton ->]|
-          [yν|[yC1|yC]]] //.
-  - by apply: (ar1 μ y) => //; left.
-  - by apply: (ar ν y) => //; left.
-  - have [m [mD ym]] := PolyGcd.elem_of_content _ _ yC1.
-    by apply: (ar1 m y) => //; right.
-  - have [m [mD ym]] := PolyGcd.elem_of_content _ _ yC.
-    by apply: (ar m y) => //; right.
 have [π [Lπ [Aπ ->]]] := laurent_shift Ev El es hw'.
 have [Ne [Le _]] := laurent_TExp_satom Nl Ll (or_introl Nm2).
 iApply (public_TExp_laurent Ne Le Lπ with "pe").
 iApply big_sepL_forall; iIntros (? y y_π%list_elem_of_lookup_2).
-have [a [-> ha]] := Aπ y y_π.
 iApply "pA"; iPureIntro.
-case: ha => [aC1|[aC|pa]].
+case: (Aπ y y_π) => [aC1|[aC|pa]].
 - exact: PolyGcd.content_vars _ _ aC1.
 - by apply: vD; apply: PolyGcd.content_vars.
 - exact: bool_decide_unpack pa.

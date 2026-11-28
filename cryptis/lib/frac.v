@@ -836,6 +836,16 @@ apply: over_make.
   by apply/elem_of_app; right.
 Qed.
 
+Lemma all_vars_make_monos (P : T → Prop) (X Y : MSet.mset T) :
+  (∀ y, y ∈ X ∨ y ∈ Y → P y) → all_vars P (make (Poly.mono X) (Poly.mono Y)).
+Proof.
+move=> h; apply: (all_vars_over _ (elements (X ⊎ Y))).
+  apply: over_make; apply: PolyGcd.over_intro => m x;
+    rewrite Poly.car_mono => /SMS.elem_of_singleton -> xm;
+    apply/MSet.elem_of_elements/MSet.elem_of_disj_union; by [left|right].
+by move=> x /MSet.elem_of_elements /MSet.elem_of_disj_union; exact: h.
+Qed.
+
 Lemma num_car_neq0 f m : m ∈ Poly.car (num f) → f ≠ zero.
 Proof.
 move=> mf e; move: mf; rewrite e num_zero Poly.car_zero.
@@ -1093,6 +1103,19 @@ Proof. by rewrite !oneE map_of_poly Poly.map_one. Qed.
 Lemma map_var f x : map f (var x) = var (f x).
 Proof. by rewrite !varE map_of_poly Poly.map_var. Qed.
 
+Lemma all_vars_map (P : T → Prop) (Q : U → Prop) f r :
+  all_vars P r → (∀ x, P x → Q (f x)) → all_vars Q (map f r).
+Proof.
+move=> /all_vars_iff A PQ; rewrite mapE.
+apply: (all_vars_over _ (f <$> vars r)).
+  apply: over_make; apply: PolyGcd.over_intro => m y;
+    rewrite Poly.car_map => /SMS.elem_of_map [n [-> nr]];
+    move=> /MSet.elem_of_map [x [-> xn]]; apply: list_elem_of_fmap_2;
+    rewrite /vars elem_of_app Poly.elem_of_vars Poly.elem_of_vars;
+    by [left; exists n|right; exists n].
+by move=> y /list_elem_of_fmap [x [-> /A]]; exact: PQ.
+Qed.
+
 (** Renaming by an injective function is a field morphism. *)
 Section Inj.
 
@@ -1196,6 +1219,60 @@ by rewrite -Qp -Qq Ep Eq !Poly.map_mul; ring.
 Qed.
 
 End MapCancel.
+
+(** Renaming along an injection that preserves [lexico], with a left inverse,
+    keeps fractions in canonical form. *)
+
+Section MapMono.
+
+Context {T U : Type}.
+Context `{EqDecision T, Lexico T}
+  `{!StrictOrder (@lexico T _), !TrichotomyT (@lexico T _)}.
+Context `{EqDecision U, Lexico U}
+  `{!StrictOrder (@lexico U _), !TrichotomyT (@lexico U _)}.
+Context (f : T → U) (g : U → T).
+Hypothesis gf : ∀ x, g (f x) = x.
+Hypothesis fmono : ∀ a b, lexico a b → lexico (f a) (f b).
+
+#[local] Lemma finj a b : f a = f b → a = b.
+Proof. by move=> e; rewrite -(gf a) e gf. Qed.
+
+#[local] Lemma map_gf p : Poly.map g (Poly.map f p) = p.
+Proof.
+by rewrite Poly.map_map; apply: Poly.map_id_ext => m x _ _; exact: gf.
+Qed.
+
+Lemma num_den_map r :
+  num (map f r) = Poly.map f (num r) ∧ den (map f r) = Poly.map f (den r).
+Proof.
+have nD : Poly.map f (den r) ≠ Poly.zero.
+  by move=> e; apply: (den_neq0 r); rewrite -(map_gf (den r)) e Poly.map_zero.
+rewrite mapE; apply: make_coprime => //; last first.
+  by rewrite (Poly.first_neg_map f finj fmono) den_first_neg.
+move=> u hn hd.
+have ou : PolyGcd.over (Poly.vars (Poly.map f (den r))) u.
+  exact: PolyGcd.dvd_over (PolyGcd.over_vars _) nD hd.
+have fu : Poly.map f (Poly.map g u) = u.
+  rewrite Poly.map_map; apply: Poly.map_id_ext => m x mu xu.
+  have /Poly.elem_of_vars [m' [m'd xm']] := PolyGcd.over_elem _ _ _ _ ou mu xu.
+  move: m'd; rewrite Poly.car_map => /SMS.elem_of_map [m0 [em _]].
+  move: xm'; rewrite em => /MSet.elem_of_map [x0 [-> _]].
+  by rewrite gf.
+have dvd_g q : PolyGcd.dvd u (Poly.map f q) → PolyGcd.dvd (Poly.map g u) q.
+  move=> [c e]; exists (Poly.map g c).
+  by rewrite -[q in LHS]map_gf e Poly.map_mul.
+have [c e] := num_den_coprime r _ (dvd_g _ hn) (dvd_g _ hd).
+exists (Poly.map f c).
+by rewrite -[u in RHS]fu -Poly.map_mul -e Poly.map_one.
+Qed.
+
+Lemma num_map r : num (map f r) = Poly.map f (num r).
+Proof. exact: (proj1 (num_den_map r)). Qed.
+
+Lemma den_map r : den (map f r) = Poly.map f (den r).
+Proof. exact: (proj2 (num_den_map r)). Qed.
+
+End MapMono.
 
 Lemma map_id {T : Type} `{EqDecision T, Lexico T}
     `{!StrictOrder (@lexico T _), !TrichotomyT (@lexico T _)} (r : frac T) :
@@ -1332,19 +1409,9 @@ rewrite hx; transitivity (rmul (rmul c w) (rmul b v)); first by ring.
 by rewrite hb; ring.
 Qed.
 
-#[local] Lemma over_elem_poly vs p m x :
-  PolyGcd.over vs p → m ∈ Poly.car p → x ∈ m → x ∈ vs.
-Proof.
-move=> o mp xm; case: (decide (x ∈ vs)) => // nx; exfalso.
-have cx : 0 < MSet.count x m by apply/MSet.elem_of_count.
-move: mp => /(proj2 (Poly.coeff_neq0_elem _ _)) mp.
-have := PolyGcd.count_le_deg x m p mp.
-by rewrite (o x nx); lia.
-Qed.
-
 #[local] Lemma Pv_over vs p :
   PolyGcd.over vs p → (∀ x, x ∈ vs → P x) → Pv p.
-Proof. by move=> o h m x mp xm; apply: h; exact: over_elem_poly o mp xm. Qed.
+Proof. by move=> o h m x mp xm; apply: h; exact: PolyGcd.over_elem o mp xm. Qed.
 
 #[local] Lemma Pv_num r : all_vars P r → Pv (num r).
 Proof. by move=> h m x mr xm; apply: (h m x) => //; left. Qed.

@@ -785,12 +785,11 @@ Qed.
     numerator, and gives a group factor with [x_a] (or [p_a]) and [p_b] in
     its exponent. *)
 
-Add Ring kf_ring : (Frac.frac_ring_theory (T := PreTerm.pre_term)).
-Add Field kf_field : (Frac.frac_field_theory (T := PreTerm.pre_term)).
-Add Ring kf_pring : (Poly.poly_ring_theory (T := PreTerm.pre_term)).
+Add Ring kf_ring : (Frac.frac_ring_theory (T := term)).
+Add Field kf_field : (Frac.frac_field_theory (T := term)).
+Add Ring kf_pring : (Poly.poly_ring_theory (T := term)).
 
-#[local] Lemma lin_parts (r A : Frac.frac PreTerm.pre_term)
-    (Q S : Poly.poly PreTerm.pre_term) y :
+#[local] Lemma lin_parts (r A : tfrac) (Q S : Poly.poly term) y :
   Frac.all_vars (λ z, z ≠ y) A →
   (∀ m, m ∈ Poly.car Q → y ∉ m) → (∀ m, m ∈ Poly.car S → y ∉ m) →
   r = Frac.mul (Frac.add A (Frac.mul (Frac.of_poly Q)
@@ -857,7 +856,7 @@ rewrite eNP Poly.coeff_add (Poly.coeff_mono_mul_out {[+ y +]} ρ _ y) ?Z.add_0_r
 - exact: P0free.
 Qed.
 
-#[local] Lemma car_scalar (x m p : PreTerm.pre_term) n :
+#[local] Lemma car_scalar (x m p : term) n :
   n ∈ Poly.car (Poly.var x + Poly.var m * Poly.var p)%P →
   n = {[+ x +]} ∨ n = {[+ m +]} ⊎ {[+ p +]}.
 Proof.
@@ -865,12 +864,12 @@ rewrite Poly.car_add !Poly.varE Poly.mul_mono !Poly.car_mono.
 by case/SMS.elem_of_disj_union => /SMS.elem_of_singleton; tauto.
 Qed.
 
-#[local] Lemma coeff_scalar (x m p : PreTerm.pre_term) n :
+#[local] Lemma coeff_scalar (x m p : term) n :
   x ≠ m → (n = {[+ x +]} ∨ n = {[+ m +]} ⊎ {[+ p +]}) →
   Poly.coeff n (Poly.var x + Poly.var m * Poly.var p)%P ≠ 0%Z.
 Proof.
 move=> xm hn.
-have ne : ({[+ x +]} : MSet.mset PreTerm.pre_term) ≠ {[+ m +]} ⊎ {[+ p +]}.
+have ne : ({[+ x +]} : MSet.mset term) ≠ {[+ m +]} ⊎ {[+ p +]}.
   move/(f_equal (MSet.count m)); rewrite MSet.count_disj_union.
   rewrite !MSet.count_singleton bool_decide_eq_false_2 1?bool_decide_eq_true_2;
     [lia|done|exact: not_eq_sym].
@@ -890,32 +889,29 @@ move=> gNX gNm tab ha.
 set K := hmqv_K t_a t_b p_a x_a P_a X_a (TExp g p_b) X_b.
 set mA := hmqv_m t_a X_a (TExp g p_b).
 set mB := hmqv_m t_b X_b P_a.
-set y := unfold_term mB.
-set ux := unfold_term (TNonce x_a); set up := unfold_term (TNonce p_a).
-set ub := unfold_term (TNonce p_b); set ua := unfold_term (TNonce a).
-set um := unfold_term mA.
+set y := mB.
+set ux := TNonce x_a; set up := TNonce p_a.
+set ub := TNonce p_b; set ua := TNonce a.
+set um := mA.
 set sp := (Poly.var ux + Poly.var um * Poly.var up)%P.
-set r := dh_map K !!! unfold_term g.
-have hash_nonce (n : nonce) t X P : unfold_term (hmqv_m t X P) ≠
-                                    unfold_term (TNonce n).
-  by move/unfold_term_inj.
+set r := frac_of (log g K).
+have hash_nonce (n : nonce) t X P : hmqv_m t X P ≠ TNonce n by [].
 have yum : y ≠ um.
-  by move/unfold_term_inj/hmqv_m_inj => [] e _; apply: tab.
-have er : r = Frac.mul (Frac.add (pre_frac (log g X_b))
+  by move/hmqv_m_inj => [] e _; apply: tab.
+have er : r = Frac.mul (Frac.add (frac_of (log g X_b))
                          (Frac.mul (Frac.of_poly (Poly.var ub))
                                    (Frac.of_poly (Poly.var y))))
                        (Frac.of_poly sp).
-  rewrite /r -pre_frac_log /K log_hmqv_K log_hmqv_Y log_TExp_g //.
-  rewrite pre_frac_TMul2 pre_frac_TSum2 pre_frac_TMul2 /hmqv_s pre_frac_TSum2
-    pre_frac_TMul2.
-  rewrite (pre_frac_atom (a := TNonce p_b)) // (pre_frac_atom (a := mB));
+  rewrite /r /K log_hmqv_K log_hmqv_Y log_TExp_g //.
+  rewrite frac_of_TMul2 frac_of_TSum2 frac_of_TMul2 /hmqv_s frac_of_TSum2
+    frac_of_TMul2.
+  rewrite (frac_of_Nmod (TNonce p_b)) // (frac_of_Nmod mB);
     last exact: hmqv_m_Nmod.
-  rewrite (pre_frac_atom (a := TNonce x_a)) // (pre_frac_atom (a := TNonce p_a))
-    //.
-  rewrite (pre_frac_atom (a := mA)); last exact: hmqv_m_Nmod.
-  by rewrite /sp Frac.of_poly_add Frac.of_poly_mul.
-have hA : Frac.all_vars (λ z, z ≠ y) (pre_frac (log g X_b)).
-  by apply: not_elem_of_atoms_pre_frac; apply: log_small;
+  rewrite (frac_of_Nmod (TNonce x_a)) // (frac_of_Nmod (TNonce p_a)) //.
+  rewrite (frac_of_Nmod mA); last exact: hmqv_m_Nmod.
+  by rewrite !Frac.varE /sp Frac.of_poly_add Frac.of_poly_mul.
+have hA : Frac.all_vars (λ z, z ≠ y) (frac_of (log g X_b)).
+  by apply: not_elem_of_atoms_frac; apply: log_small;
     exact: tsize_hmqv_m_lt.
 have hQ : ∀ m, m ∈ Poly.car (Poly.var ub) → y ∉ m.
   move=> m; rewrite Poly.varE Poly.car_mono => /SMS.elem_of_singleton ->.
@@ -975,11 +971,7 @@ have cSD := proj1 (MSet.subseteq_count _ _)
 rewrite (PolyGcd.content_mul _ _ nsp nD) MSet.count_disj_union in cSD.
 apply: pos_exps_two.
 - rewrite ca (cy _ ya) MSet.count_disj_union MSet.count_singleton.
-  case: (bool_decide_reflect (TNonce a = TNonce p_b)) => [e|ne].
-    rewrite bool_decide_eq_true_2; last by rewrite /ua /ub e.
-    lia.
-  rewrite bool_decide_eq_false_2; last by move=> /unfold_term_inj.
-  lia.
+  case: bool_decide => /=; lia.
 - rewrite cb (cy _ yb) MSet.count_disj_union MSet.count_singleton.
   rewrite bool_decide_eq_true_2 //; lia.
 Qed.
@@ -1008,28 +1000,25 @@ move=> gNX gNm.
 set K := hmqv_K t_a t_b p_a x_a P_a X_a (TExp g p_b) (TExp g x_b).
 set mA := hmqv_m t_a X_a (TExp g p_b).
 set mB := hmqv_m t_b (TExp g x_b) P_a.
-set y := unfold_term mB.
-set ux := unfold_term (TNonce x_a); set up := unfold_term (TNonce p_a).
-set ub := unfold_term (TNonce p_b); set uxb := unfold_term (TNonce x_b).
-set um := unfold_term mA.
+set y := mB.
+set ux := TNonce x_a; set up := TNonce p_a.
+set ub := TNonce p_b; set uxb := TNonce x_b.
+set um := mA.
 set sp := (Poly.var ux + Poly.var um * Poly.var up)%P.
-set r := dh_map K !!! unfold_term g.
-have hash_nonce (n : nonce) t X P : unfold_term (hmqv_m t X P) ≠
-                                    unfold_term (TNonce n).
-  by move/unfold_term_inj.
+set r := frac_of (log g K).
+have hash_nonce (n : nonce) t X P : hmqv_m t X P ≠ TNonce n by [].
 have er : r = Frac.of_poly
                 ((Poly.var uxb + Poly.var ub * Poly.var y) * sp)%P.
-  rewrite /r -pre_frac_log /K log_hmqv_K log_hmqv_Y !log_TExp_g //.
-  rewrite pre_frac_TMul2 pre_frac_TSum2 pre_frac_TMul2 /hmqv_s pre_frac_TSum2
-    pre_frac_TMul2.
-  rewrite (pre_frac_atom (a := TNonce x_b)) // (pre_frac_atom (a := TNonce p_b))
-    //.
-  rewrite (pre_frac_atom (a := mB)); last exact: hmqv_m_Nmod.
-  rewrite (pre_frac_atom (a := TNonce x_a)) // (pre_frac_atom (a := TNonce p_a))
-    //.
-  rewrite (pre_frac_atom (a := mA)); last exact: hmqv_m_Nmod.
-  by rewrite /sp !Frac.of_poly_mul !Frac.of_poly_add !Frac.of_poly_mul.
-pose (ν := ({[+ uxb +]} ⊎ {[+ ux +]} : MSet.mset PreTerm.pre_term)).
+  rewrite /r /K log_hmqv_K log_hmqv_Y !log_TExp_g //.
+  rewrite frac_of_TMul2 frac_of_TSum2 frac_of_TMul2 /hmqv_s frac_of_TSum2
+    frac_of_TMul2.
+  rewrite (frac_of_Nmod (TNonce x_b)) // (frac_of_Nmod (TNonce p_b)) //.
+  rewrite (frac_of_Nmod mB); last exact: hmqv_m_Nmod.
+  rewrite (frac_of_Nmod (TNonce x_a)) // (frac_of_Nmod (TNonce p_a)) //.
+  rewrite (frac_of_Nmod mA); last exact: hmqv_m_Nmod.
+  by rewrite !Frac.varE /sp !Frac.of_poly_mul !Frac.of_poly_add
+    !Frac.of_poly_mul.
+pose (ν := ({[+ uxb +]} ⊎ {[+ ux +]} : MSet.mset term)).
 have uxm : ux ≠ um.
   by move=> e; exact: (hash_nonce x_a t_a X_a (TExp g p_b) (eq_sym e)).
 assert (νN : ν ∈ Poly.car (Frac.num r)).
@@ -1054,10 +1043,7 @@ have ca := count_expo_gfactor G (y := TNonce x_a) I.
 have cb := count_expo_gfactor G (y := TNonce x_b) I.
 rewrite -/r c0 /ν MSet.count_disj_union !MSet.count_singleton -/ux in ca.
 rewrite -/r c0 /ν MSet.count_disj_union !MSet.count_singleton -/uxb in cb.
-have exb : bool_decide (ux = uxb) = bool_decide (TNonce x_a = TNonce x_b).
-  apply: bool_decide_ext; split=> [/unfold_term_inj //|e].
-  by rewrite /ux /uxb e.
-rewrite (bool_decide_eq_true_2 (ux = ux)) // exb in ca.
+rewrite (bool_decide_eq_true_2 (ux = ux)) // in ca.
 rewrite (bool_decide_eq_true_2 (uxb = uxb)) // in cb.
 apply: pos_exps_two; rewrite ?ca ?cb; case: bool_decide => /=; lia.
 Qed.

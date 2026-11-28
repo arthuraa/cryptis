@@ -38,7 +38,7 @@ Proof.
 by rewrite [nonces_of_term]unlock; case: t => //=.
 Qed.
 
-Lemma nonces_of_term_fold pt :
+#[local] Lemma nonces_of_term_fold pt :
   PreTerm.wf pt -> nonces_of_term (fold_term pt) = nonces_of_pre_term pt.
 Proof. move => wf. by rewrite [nonces_of_term]unlock (@fold_termK pt wf). Qed.
 
@@ -47,7 +47,7 @@ Proof. move => wf. by rewrite [nonces_of_term]unlock (@fold_termK pt wf). Qed.
 (* The nonces of a pre-term are those of the leaves of its field ([fall]) or
    group ([gall]) structure; for a normal form, these leaves are the atoms of
    its reading. *)
-Lemma fall_nonces_sub (N : gset nonce) pt :
+#[local] Lemma fall_nonces_sub (N : gset nonce) pt :
   nonces_of_pre_term pt ⊆ N →
   PreTerm.fall (λ y, nonces_of_pre_term y ⊆ N) pt.
 Proof.
@@ -58,7 +58,7 @@ elim: pt => [o|o t IH|o t1 IH1 t2 IH2] h.
     by split; [apply: IH1|apply: IH2]; set_solver.
 Qed.
 
-Lemma fall_nonces (N : gset nonce) pt :
+#[local] Lemma fall_nonces (N : gset nonce) pt :
   PreTerm.fall (λ y, nonces_of_pre_term y ⊆ N) pt →
   nonces_of_pre_term pt ⊆ N.
 Proof.
@@ -68,7 +68,7 @@ elim: pt => [o|o t IH|o t1 IH1 t2 IH2].
 - by case: o => //= [[/IH1 h1 /IH2 h2]|[/IH1 h1 /IH2 h2]]; set_solver.
 Qed.
 
-Lemma gall_nonces_sub (N : gset nonce) pt :
+#[local] Lemma gall_nonces_sub (N : gset nonce) pt :
   nonces_of_pre_term pt ⊆ N →
   PreTerm.gall (λ y, nonces_of_pre_term y ⊆ N)
     (λ y, nonces_of_pre_term y ⊆ N) pt.
@@ -83,7 +83,7 @@ elim: pt => [o|o t IH|o t1 IH1 t2 IH2] h.
   + by apply: fall_nonces_sub; set_solver.
 Qed.
 
-Lemma gall_nonces (N : gset nonce) pt :
+#[local] Lemma gall_nonces (N : gset nonce) pt :
   PreTerm.gall (λ y, nonces_of_pre_term y ⊆ N)
     (λ y, nonces_of_pre_term y ⊆ N) pt →
   nonces_of_pre_term pt ⊆ N.
@@ -96,7 +96,7 @@ elim: pt => [o|o t IH|o t1 IH1 t2 IH2].
   + by case=> /IH1 h1 /fall_nonces h2; set_solver.
 Qed.
 
-Lemma nonces_of_pre_term_atoms pt :
+#[local] Lemma nonces_of_pre_term_atoms pt :
   PreTerm.wf pt →
   nonces_of_pre_term pt ≡
   ⋃ map nonces_of_pre_term (Frac.vars (PreTerm.frac_of pt)).
@@ -138,12 +138,12 @@ Qed.
 
 (** ** Diffie-Hellman maps *)
 
-Definition dh_nonces (m : PreTerm.dhmap) : gset nonce :=
+#[local] Definition dh_nonces (m : PreTerm.dhmap) : gset nonce :=
   ⋃ ((λ p, nonces_of_pre_term p.1 ∪
            ⋃ (nonces_of_pre_term <$> Frac.vars p.2))
        <$> FMap.to_list m).
 
-Lemma elem_of_dh_nonces m x :
+#[local] Lemma elem_of_dh_nonces m x :
   x ∈ dh_nonces m ↔
   ∃ k : PreTerm.pre_term, m !!! k ≠ Frac.zero ∧
        (x ∈ nonces_of_pre_term k ∨
@@ -173,7 +173,7 @@ rewrite /dh_nonces elem_of_union_list; split.
   exact: list_elem_of_fmap_2.
 Qed.
 
-Lemma dh_nonces_atom b x :
+#[local] Lemma dh_nonces_atom b x :
   x ∈ dh_nonces {[b := Frac.one]} ↔ x ∈ nonces_of_pre_term b.
 Proof.
 rewrite elem_of_dh_nonces; split.
@@ -184,7 +184,7 @@ rewrite elem_of_dh_nonces; split.
   by split; [exact: Frac.one_neq0|left].
 Qed.
 
-Lemma nonces_of_pre_term_dh pt x :
+#[local] Lemma nonces_of_pre_term_dh pt x :
   PreTerm.wf pt →
   x ∈ nonces_of_pre_term pt ↔ x ∈ dh_nonces (PreTerm.dh_map pt).
 Proof.
@@ -213,7 +213,7 @@ apply: gall_nonces; apply: PreTerm.gall_dh_of.
   by move=> /andb_True [_ /PreTerm.Is_true_negb].
 Qed.
 
-Lemma nonces_of_term_dh t x :
+#[local] Lemma nonces_of_term_dh t x :
   x ∈ nonces_of_term t ↔ x ∈ dh_nonces (dh_map t).
 Proof.
 rewrite [nonces_of_term]unlock /dh_map.
@@ -245,7 +245,7 @@ case=> [xk|[y [/(Frac.vars_ssum _ s y) [u [us yu]] xy]]].
   by right; exists y.
 Qed.
 
-Lemma nonces_of_frac_var t y x :
+#[local] Lemma nonces_of_frac_var t y x :
   y ∈ Frac.vars (PreTerm.frac_of (unfold_term t)) →
   x ∈ nonces_of_pre_term y → x ∈ nonces_of_term t.
 Proof.
