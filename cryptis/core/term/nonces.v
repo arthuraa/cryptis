@@ -260,29 +260,24 @@ Lemma nonces_of_term_TMul_subseteq s :
   nonces_of_term (TMul s) ⊆ ⋃ map nonces_of_term (elements s).
 Proof.
 move=> x; rewrite nonces_of_term_atoms => /elem_of_union_list.
-case=> X [/list_elem_of_fmap [z [-> /elem_of_atoms [y [-> yt]]]] xz].
-have [wy _] := PreTerm.atoms_wf _ _ (wf_unfold_term _) yt.
-move: yt xz; rewrite /PreTerm.atoms pre_frac_TMul (nonces_of_term_fold wy).
-move=> /(Frac.vars_sprod _ s y) [u [us yu]] xy.
+case=> X [/list_elem_of_fmap [z [-> zt]] xz].
+move: zt; rewrite elem_of_atoms_frac frac_of_TMul.
+move=> /(Frac.vars_sprod _ s z) [u [us zu]].
 apply: (elem_of_union_list_nonces (u := u)); first exact/SMS.elem_of_elements.
-exact: nonces_of_frac_var yu xy.
+rewrite nonces_of_term_atoms; apply: (elem_of_union_list_nonces (u := z)) => //.
+exact/elem_of_atoms_frac.
 Qed.
 
 Lemma nonces_of_term_TSum_subseteq s :
   nonces_of_term (TSum s) ⊆ ⋃ map nonces_of_term (elements s).
 Proof.
 move=> x; rewrite nonces_of_term_atoms => /elem_of_union_list.
-case=> X [/list_elem_of_fmap [z [-> /elem_of_atoms [y [-> yt]]]] xz].
-have [wy _] := PreTerm.atoms_wf _ _ (wf_unfold_term _) yt.
-have E : PreTerm.frac_of (unfold_term (TSum s)) =
-         Frac.ssum (λ u, PreTerm.frac_of (unfold_term u)) s.
-  rewrite -unfold_frac_of frac_of_TSum.
-  rewrite (Frac.map_ssum unfold_term unfold_term_inj).
-  by apply: Frac.ssum_ext => u _; rewrite unfold_frac_of.
-move: yt xz; rewrite /PreTerm.atoms E (nonces_of_term_fold wy).
-move=> /(Frac.vars_ssum _ s y) [u [us yu]] xy.
+case=> X [/list_elem_of_fmap [z [-> zt]] xz].
+move: zt; rewrite elem_of_atoms_frac frac_of_TSum.
+move=> /(Frac.vars_ssum _ s z) [u [us zu]].
 apply: (elem_of_union_list_nonces (u := u)); first exact/SMS.elem_of_elements.
-exact: nonces_of_frac_var yu xy.
+rewrite nonces_of_term_atoms; apply: (elem_of_union_list_nonces (u := z)) => //.
+exact/elem_of_atoms_frac.
 Qed.
 
 Lemma nonces_of_term_TExp_subseteq t e :

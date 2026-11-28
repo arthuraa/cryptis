@@ -1575,6 +1575,15 @@ have /MSet.subseteq_count := h n ltac:(by rewrite -SMS.elem_of_elements E).
 by apply.
 Qed.
 
+Lemma count_content_ge x p k :
+  p ≠ zero → (∀ n, n ∈ car p → k ≤ MSet.count x n) →
+  k ≤ MSet.count x (content p).
+Proof.
+move=> np h; rewrite contentE; case E: (elements (car p)) => [|m0 ms].
+  by case: np; apply: car_inj; rewrite car_zero; exact: SMS.elements_empty_inv.
+by apply: foldr_meet_ge => n hn; apply: h; rewrite -SMS.elem_of_elements E.
+Qed.
+
 Lemma unmonoK m p : (∀ n, n ∈ car p → m ⊆ n) → (mono m * div_mono m p)%P = p.
 Proof.
 move=> h; apply: car_inj.
@@ -1814,8 +1823,8 @@ Qed.
 
 End Gcd.
 
-(** The content and the unit part commute with renaming along an injection
-    that preserves [lexico]. *)
+(** The content and the unit part commute with renaming along an
+    injection. *)
 
 Section ContentMap.
 
@@ -1826,7 +1835,6 @@ Context `{EqDecision U, Lexico U}
   `{!StrictOrder (@lexico U _), !TrichotomyT (@lexico U _)}.
 Context (f : T → U).
 Hypothesis finj : ∀ a b, f a = f b → a = b.
-Hypothesis fmono : ∀ a b, lexico a b → lexico (f a) (f b).
 
 #[local] Lemma map_difference m n :
   MSet.map f (m ∖ n) = MSet.map f m ∖ MSet.map f n.
@@ -1850,26 +1858,40 @@ have smn : m ∖ n ⊆ m ⊎ n.
 by rewrite (Z _ sm) (Z _ sn) (Z _ smn).
 Qed.
 
-#[local] Lemma map_meet m n :
-  meet (MSet.map f m) (MSet.map f n) = MSet.map f (meet m n).
-Proof. by rewrite /meet !map_difference. Qed.
-
 Lemma content_map p : content (Poly.map f p) = MSet.map f (content p).
 Proof.
 have ginj X Y : MSet.map f X = MSet.map f Y → X = Y.
-  exact: (MSet.map_inj_mono f finj X Y).
-have [ep en] := SMS.pos_map_inj (MSet.map f) (Poly.car p) ginj.
-have E : elements (Poly.car (Poly.map f p)) =
-         MSet.map f <$> elements (Poly.car p).
-  rewrite Poly.car_map; change (elements (SMS.pos (SMS.map (MSet.map f)
-    (Poly.car p))) ++ elements (SMS.neg (SMS.map (MSet.map f) (Poly.car p))) =
-    MSet.map f <$> (elements (SMS.pos (Poly.car p)) ++
-                    elements (SMS.neg (Poly.car p)))).
-  rewrite ep en !(MSet.elements_map _ _ (MSet.map_le_mono f finj fmono)).
-  by rewrite fmap_app.
-rewrite !contentE E; case: (elements (Poly.car p)) => [|m ms] /=.
-  by rewrite MSet.map_empty.
-by elim: ms m => [|m' ms IH] m //=; rewrite IH map_meet.
+  exact: MSet.map_inj.
+case: (decide (p = zero)) => [->|np].
+  by rewrite Poly.map_zero !content_zero MSet.map_empty.
+have np' : Poly.map f p ≠ zero.
+  move=> e; apply: np; apply: (Poly.map_inj f _ _ finj).
+  by rewrite e Poly.map_zero.
+have mem n : n ∈ car p → MSet.map f n ∈ car (Poly.map f p).
+  by rewrite Poly.car_map !SMS.elem_of_count (SMS.count_map_inj _ _ _ ginj).
+assert (∃ n0, n0 ∈ car p) as [n0 n0p].
+  destruct (elements (car p)) as [|n0 ns] eqn:E.
+    by case: np; apply: car_inj; rewrite car_zero;
+      exact: SMS.elements_empty_inv.
+  by exists n0; rewrite -SMS.elem_of_elements E; left.
+apply: MSet.count_inj => y; apply: Nat.le_antisymm.
+- case: (decide (y ∈ f <$> elements n0)) => [|ny].
+    move=> /list_elem_of_fmap [x [-> _]].
+    rewrite MSet.count_map_inj //; apply: (count_content_ge _ _ _ np) => n nr.
+    rewrite -(MSet.count_map_inj f x n finj).
+    by have /MSet.subseteq_count := content_sub _ _ (mem n nr); apply.
+  have z : MSet.count y (MSet.map f n0) = 0.
+    apply/MSet.not_elem_of_count => /MSet.elem_of_map [x [ex xn]].
+    by apply: ny; apply/list_elem_of_fmap; exists x.
+  by have /MSet.subseteq_count /(_ y) := content_sub _ _ (mem n0 n0p); lia.
+- apply: (count_content_ge _ _ _ np') => n'.
+  rewrite Poly.car_map => /SMS.elem_of_map [n [-> nr]].
+  have sub := content_sub _ _ nr.
+  have -> : n = content p ⊎ (n ∖ content p).
+    apply: MSet.count_inj => z.
+    rewrite MSet.count_disj_union MSet.count_difference.
+    by have /MSet.subseteq_count /(_ z) := sub; lia.
+  rewrite MSet.map_disj_union MSet.count_disj_union; lia.
 Qed.
 
 Lemma div_mono_map m p :

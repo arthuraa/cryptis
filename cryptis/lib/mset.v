@@ -699,6 +699,18 @@ apply: count_mem_Permutation; transitivity (g <$> (f <$> elements X)).
 - by rewrite -list_fmap_compose.
 Qed.
 
+Lemma map_inj {T U : Type}
+    `{EqDecision T, Lexico T, !StrictOrder (@lexico T _),
+      !TrichotomyT (@lexico T _)}
+    `{EqDecision U, Lexico U, !StrictOrder (@lexico U _),
+      !TrichotomyT (@lexico U _)}
+    (f : T → U) (X Y : mset T) :
+  (∀ a b, f a = f b → a = b) → map f X = map f Y → X = Y.
+Proof.
+move=> finj e; apply: count_inj => x.
+by rewrite -(count_map_inj f x X finj) -(count_map_inj f x Y finj) e.
+Qed.
+
 (** ** Renaming along a monotone injection
 
     Renaming the elements along an injection [f] that preserves [lexico]
@@ -755,12 +767,6 @@ Proof.
 elim: ms => [|X ms IH] //=.
 rewrite IH; case: (grlex_min ms) => [Y|] //=.
 by rewrite (bool_decide_ext _ _ (grlex_lt_map Y X)); case: bool_decide.
-Qed.
-
-Lemma map_inj_mono X Y : map f X = map f Y → X = Y.
-Proof.
-move=> e; apply: count_inj => x.
-by rewrite -(count_map_inj f x X finj) -(count_map_inj f x Y finj) e.
 Qed.
 
 Lemma map_le_mono X Y : le X Y → le (map f X) (map f Y).

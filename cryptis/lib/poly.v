@@ -794,7 +794,7 @@ Hypothesis fmono : ∀ a b, lexico a b → lexico (f a) (f b).
 Lemma first_neg_map p : first_neg (map f p) = first_neg p.
 Proof.
 have ginj X Y : MSet.map f X = MSet.map f Y → X = Y.
-  exact: (MSet.map_inj_mono f finj X Y).
+  exact: (MSet.map_inj f X Y finj).
 rewrite ![first_neg]unlock car_map.
 have [ep en] := SMS.pos_map_inj (MSet.map f) (car p) ginj.
 rewrite ep en -MSet.map_disj_union.

@@ -171,19 +171,18 @@ Qed.
 
 Lemma subterm_log x k t : x ∈ atoms (log k t) → subterm x t.
 Proof.
-move=> /elem_of_atoms [y [-> yl]].
-move: yl; rewrite /PreTerm.atoms pre_frac_log.
-have -> : dh_map t !!! unfold_term k =
-          Frac.ssum (λ u, dh_map u !!! unfold_term k) (gfactors t).
-  by rewrite -dh_map_TGMul gfactorsK.
-move=> /(Frac.vars_ssum _ (gfactors t) y) [u [ut yu]].
+move=> /elem_of_atoms_frac.
+have -> : frac_of (log k t) = Frac.ssum (λ u, frac_of (log k u)) (gfactors t).
+  by rewrite -frac_of_log_TGMul gfactorsK.
+move=> /(Frac.vars_ssum _ (gfactors t) x) [u [ut xu]].
 have Nu := Ngmul_gfactors _ _ ut.
-move: yu; rewrite (dh_map_Ngmul Nu) FMap.lookup_singleton.
-case: bool_decide; last by move=> yz; case: (Frac.vars_zero y yz).
-move=> yu; apply: (@STGFactor _ _ u ut).
-apply: (@STExpo _ _ (fold_term y)); last exact: STRefl.
-apply/elem_of_atoms; exists y; split=> //.
-by rewrite /PreTerm.atoms unfold_expo.
+have bX : negb (is_exp (base u)) := base_Nexp u.
+have bG : negb (is_gmul (base u)) by rewrite is_gmul_base.
+move: xu; rewrite -[u in log k u](TExp_base_expo u) log_TExp_atom //.
+case: bool_decide => [xe|]; last first.
+  by rewrite frac_of_TSum_empty => /(Frac.vars_zero x).
+apply: (@STGFactor _ _ u ut); apply: (@STExpo _ _ x); last exact: STRefl.
+exact/elem_of_atoms_frac.
 Qed.
 
 Lemma log_small h k t : tsize t < tsize h → h ∉ atoms (log k t).

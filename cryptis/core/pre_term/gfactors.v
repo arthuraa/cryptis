@@ -772,6 +772,78 @@ split.
   by rewrite frac_of_mod_of_frac.
 Qed.
 
+(** The group factors of [pt] are the powers [k ^ (ν / D)] for the monomials
+    [ν] of the numerator of the logarithm at [k], whose denominator is [D]. *)
+Lemma exp_factor_canon k (D : poly) ν :
+  D ≠ Poly.zero → Poly.first_neg D = false →
+  exp_factor k D ν = {[+ mk_exp k (Frac.make (Poly.mono ν) D) +]}.
+Proof.
+move=> nD fD; have [h [_ [en _]]] := Frac.make_mono_canon ν _ nD fD.
+by rewrite /exp_factor; cbv zeta; rewrite en Poly.first_neg_mono.
+Qed.
+
+Lemma elem_of_gfactors_mk_exp pt u :
+  wf pt → u ∈ gfactors pt →
+  ∃ k ν, ν ∈ Poly.car (Frac.num (dh_map pt !!! k)) ∧
+         u = mk_exp k (Frac.make (Poly.mono ν) (Frac.den (dh_map pt !!! k))).
+Proof.
+move=> wpt; rewrite (gfactors_dh _ wpt).
+move=> /elem_of_dh_factors [k [r [ν [kr [νr ue]]]]].
+have /FMap.elem_of_to_list [mk nr] := kr.
+exists k, ν; rewrite mk; split=> //.
+have nD := Frac.den_neq0 r.
+have [r' [n' [-> [Er' Hr']]]] := elem_of_exp_factor k _ ν _ nD ue.
+have [h [_ [en _]]] := Frac.make_mono_canon ν _ nD (Frac.den_first_neg r).
+case: Hr' => Er; first by rewrite Er.
+exfalso.
+move: Er'; rewrite Er Frac.num_opp en => e.
+have e' := Poly.mono_pm_inj n' (ν ∖ h) (or_intror (eq_sym e)).
+by apply: (Poly.mono_neq_opp n'); rewrite -{1}e e'.
+Qed.
+
+Lemma mk_exp_elem_of_gfactors pt k ν :
+  wf pt → ν ∈ Poly.car (Frac.num (dh_map pt !!! k)) →
+  wf (mk_exp k (Frac.make (Poly.mono ν) (Frac.den (dh_map pt !!! k)))) ∧
+  mk_exp k (Frac.make (Poly.mono ν) (Frac.den (dh_map pt !!! k))) ∈
+    gfactors pt.
+Proof.
+move=> wpt νr; have nr := Frac.num_car_neq0 _ _ νr.
+have wd := wf_dh_map _ wpt.
+have [wk [gk ar]] := wd k nr.
+set r := dh_map pt !!! k in nr νr ar *.
+set D := Frac.den r.
+have nD : D ≠ Poly.zero := Frac.den_neq0 r.
+have fD : Poly.first_neg D = false := Frac.den_first_neg r.
+set r' := Frac.make (Poly.mono ν) D.
+have [h [hν [en eD]]] := Frac.make_mono_canon ν _ nD fD.
+have mr : Frac.mono_num r' by exists (ν ∖ h).
+have nr' : r' ≠ Frac.zero := Frac.mono_num_neq0 _ mr.
+have ar' := Frac.all_vars_make_mono _ _ _ νr ar.
+split; first exact: wf_mk_exp wk gk nr' ar'.
+rewrite (gfactors_dh _ wpt); apply/SMS.elem_of_count.
+have [Nk [Bk Xk]] := mk_exp_mono_num _ _ gk ar' mr.
+rewrite (count_dh_factors _ _ wd) Bk -/r /entry_factors.
+have Z0 : ∀ ν', ν' ∈ Poly.car (Frac.num r) → ν' ≠ ν →
+    SMS.count (mk_exp k r') (exp_factor k D ν') = 0%Z.
+  move=> ν' ν'r ne; rewrite (exp_factor_canon _ _ _ nD fD) SMS.count_singleton.
+  rewrite bool_decide_eq_false_2 // => e.
+  have [h' [_ [en' _]]] := Frac.make_mono_canon ν' _ nD fD.
+  have mr'' : Frac.mono_num (Frac.make (Poly.mono ν') D) by exists (ν' ∖ h').
+  have ar'' := Frac.all_vars_make_mono _ _ _ ν'r ar.
+  have [_ [_ X'']] := mk_exp_mono_num _ _ gk ar'' mr''.
+  have e' : r' = Frac.make (Poly.mono ν') D.
+    have := f_equal (λ pt, frac_of (expo pt)) e; cbv beta.
+    rewrite Xk X'' (frac_of_mod_of_frac _ ar').
+    by rewrite (frac_of_mod_of_frac _ ar'').
+  have := Frac.make_cross _ _ _ _ nD nD e'.
+  rewrite ![(_ * D)%P](comm Poly.mul) => /(PolyGcd.mul_cancel_l _ _ _ nD) em.
+  by apply: ne; apply: (Poly.mono_pm_inj ν' ν); left; rewrite em.
+rewrite (SMS.count_bind_single _ _ _ ν Z0) (exp_factor_canon _ _ _ nD fD).
+rewrite SMS.count_singleton bool_decide_eq_true_2 //.
+have : SMS.count ν (Poly.car (Frac.num r)) ≠ 0%Z by apply/SMS.elem_of_count.
+change (Z.b2z true) with 1%Z; lia.
+Qed.
+
 End GFactors.
 
 End PreTerm.

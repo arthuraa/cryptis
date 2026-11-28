@@ -1103,6 +1103,12 @@ Proof. by rewrite !oneE map_of_poly Poly.map_one. Qed.
 Lemma map_var f x : map f (var x) = var (f x).
 Proof. by rewrite !varE map_of_poly Poly.map_var. Qed.
 
+Lemma laurent_map f r : laurent r → laurent (map f r).
+Proof.
+case=> n [Q [en eQ]]; rewrite mapE en eQ !Poly.map_mono.
+exact: laurent_make_mono.
+Qed.
+
 Lemma all_vars_map (P : T → Prop) (Q : U → Prop) f r :
   all_vars P r → (∀ x, P x → Q (f x)) → all_vars Q (map f r).
 Proof.

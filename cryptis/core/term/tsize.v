@@ -157,13 +157,21 @@ Register Scheme term_ind as ind_dep for term.
     (negatively); removing any of them from the exponent shrinks [t]
     ([tsize_satoms]). *)
 
+#[local] Lemma unfold_frac_of_TInv x :
+  PreTerm.frac_of (unfold_term (TInv x)) =
+  Frac.inv (PreTerm.frac_of (unfold_term x)).
+Proof.
+rewrite -!unfold_frac_of frac_of_TInv.
+exact: (Frac.map_inv unfold_term unfold_term_inj).
+Qed.
+
 #[local] Lemma tsize_TInv_le x :
   tsize (TInv x) ≤
   S (PreTerm.poly_size (Frac.num (Frac.inv (PreTerm.frac_of (unfold_term x)))) +
      PreTerm.poly_size (Frac.den (Frac.inv (PreTerm.frac_of (unfold_term x))))).
 Proof.
 rewrite /tsize -(PreTerm.mod_of_frac_frac_of _ (wf_unfold_term (TInv x))).
-rewrite pre_frac_TInv; apply: PreTerm.tsize_mod_of_frac_le.
+rewrite unfold_frac_of_TInv; apply: PreTerm.tsize_mod_of_frac_le.
 apply: Frac.all_vars_inv; exact: PreTerm.frac_of_atoms.
 Qed.
 
@@ -235,7 +243,7 @@ case=> [/MSet.elem_of_elements fp|[x [-> /MSet.elem_of_elements xn]]].
   split; first lia.
   have ef : PreTerm.frac_of (unfold_term (TInv f)) =
             Frac.inv (Frac.var (unfold_term f)).
-    by rewrite pre_frac_TInv PreTerm.frac_of_Nmod.
+    by rewrite unfold_frac_of_TInv PreTerm.frac_of_Nmod.
   have [en ed] := Frac.mul_inv_var_canon r M (unfold_term f) eM fM.
   have en' : Frac.num (Frac.mul r (PreTerm.frac_of (unfold_term (TInv f)))) =
              Poly.mono (M ∖ {[+ unfold_term f +]}) by rewrite ef en.
