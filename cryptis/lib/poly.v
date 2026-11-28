@@ -14,7 +14,11 @@
     [- p] denote the ring operations in [poly_scope], delimited by [%P].
     [mono m] is the monomial [m] with coefficient [1], [const z] is the
     constant [z], and [poly_ind] builds a polynomial by adding or subtracting
-    one monomial at a time.  [map f p] renames the variables of [p].
+    one monomial at a time.  [map f p] renames the variables of [p], and
+    [is_mono p] recognizes monomials.  [eval radd rO ropp rmul rI f p]
+    evaluates [p] in any commutative ring, sending [var x] to [f x] on the
+    nose; up to an equivalence it is a ring morphism ([eval_add],
+    [eval_mul]).
 
     [gcd p q] computes a greatest common divisor one variable at a time, and
     [div] computes exact quotients.  [cancel p q] divides [p] and [q] by
@@ -28,8 +32,8 @@
 From elpi.apps Require Import locker.
 From mathcomp Require Import ssreflect.
 From stdpp Require Import list numbers.
-From Stdlib Require Import ZArith Lia Ring.
-From cryptis.lib Require Import mset sms.
+From Stdlib Require Import ZArith Lia Ring Setoid Morphisms.
+From cryptis.lib Require Import fold mset sms.
 
 Module Poly.
 
@@ -784,6 +788,280 @@ rewrite -[RHS]MSet.of_list_elements [MSet.map]unlock; congr MSet.of_list.
 rewrite -[RHS]list_fmap_id; apply: list_fmap_ext => i x hx.
 apply: (fp m x m_s); rewrite -MSet.elem_of_elements.
 exact: list_elem_of_lookup_2 hx.
+Qed.
+
+(** ** Monomials *)
+
+Section IsMono.
+
+Context {T : Type} `{EqDecision T, Lexico T}
+  `{!StrictOrder (@lexico T _), !TrichotomyT (@lexico T _)}.
+
+Definition is_mono (p : poly T) : bool :=
+  match elements (SMS.pos (car p)), elements (SMS.neg (car p)) with
+  | [_], [] => true
+  | _, _ => false
+  end.
+
+Lemma is_mono_mono n : is_mono (mono n) = true.
+Proof.
+rewrite /is_mono car_mono SMS.pos_singleton SMS.neg_singleton.
+by rewrite MSet.elements_singleton MSet.elements_empty.
+Qed.
+
+Lemma is_monoP p : is_mono p ↔ ∃ n, p = mono n.
+Proof.
+split; last by move=> [n ->]; rewrite is_mono_mono.
+rewrite /is_mono.
+destruct (elements (SMS.pos (car p))) as [|n [|? ?]] eqn:EP;
+  destruct (elements (SMS.neg (car p))) as [|? ?] eqn:EN; try done.
+move=> _; exists n; apply: car_inj; rewrite car_mono.
+apply: SMS.sms_eq.
+  rewrite SMS.pos_singleton -(MSet.of_list_elements (SMS.pos _)) EP.
+  by rewrite MSet.of_list_cons MSet.of_list_nil (right_id ∅ (⊎)).
+by rewrite SMS.neg_singleton (MSet.elements_empty_inv _ EN).
+Qed.
+
+End IsMono.
+
+(** ** Evaluation
+
+    [eval radd rO ropp rmul rI f p] lifts [f] to the free commutative ring:
+    it evaluates every monomial with [rmul] and [rI] ([MSet.eval]) and
+    combines the monomials with [radd], [rO] and [ropp] ([SMS.eval]), so
+    that [eval … f (var x) = f x], [eval … zero = rO] and
+    [eval … one = rI] on the nose.  Up to any equivalence for which the
+    operations form a commutative ring ([IsRing]), it is a ring morphism
+    ([eval_add], [eval_opp], [eval_mul]). *)
+
+Class IsRing {R : Type} (req : relation R) (rO rI : R)
+    (radd rmul : R → R → R) (ropp : R → R) : Prop :=
+  is_ring : ring_theory rO rI radd rmul (λ x y, radd x (ropp y)) ropp req.
+
+Section Eval.
+
+Context {T : Type} `{EqDecision T, Lexico T}
+  `{!StrictOrder (@lexico T _), !TrichotomyT (@lexico T _)}.
+Context {U : Type}.
+
+Implicit Types (x : T) (m n : MSet.mset T) (p q : poly T).
+
+lock Definition eval (radd : U → U → U) (rO : U) (ropp : U → U)
+    (rmul : U → U → U) (rI : U) (f : T → U) p : U :=
+  SMS.eval radd rO ropp (MSet.eval rmul rI f) (car p).
+
+Lemma evalE radd rO ropp rmul rI f p :
+  eval radd rO ropp rmul rI f p =
+  SMS.eval radd rO ropp (MSet.eval rmul rI f) (car p).
+Proof. by rewrite [eval]unlock. Qed.
+
+Lemma eval_mono radd rO ropp rmul rI f m :
+  eval radd rO ropp rmul rI f (mono m) = MSet.eval rmul rI f m.
+Proof. by rewrite evalE car_mono SMS.eval_singleton. Qed.
+
+Lemma eval_var radd rO ropp rmul rI f x :
+  eval radd rO ropp rmul rI f (var x) = f x.
+Proof. by rewrite varE eval_mono MSet.eval_singleton. Qed.
+
+Lemma eval_zero radd rO ropp rmul rI f :
+  eval radd rO ropp rmul rI f zero = rO.
+Proof. by rewrite evalE car_zero SMS.eval_empty. Qed.
+
+Lemma eval_one radd rO ropp rmul rI f :
+  eval radd rO ropp rmul rI f one = rI.
+Proof. by rewrite oneE eval_mono MSet.eval_empty. Qed.
+
+Lemma eval_ind (P : U → Prop) radd rO ropp rmul rI f p :
+  P rO → P rI → (∀ m x, m ∈ car p → x ∈ m → P (f x)) →
+  (∀ a b, P a → P b → P (radd a b)) → (∀ a, P a → P (ropp a)) →
+  (∀ a b, P a → P b → P (rmul a b)) →
+  P (eval radd rO ropp rmul rI f p).
+Proof.
+move=> P0 P1 Pf Padd Popp Pmul; rewrite evalE.
+apply: SMS.eval_ind => // m mp.
+by apply: MSet.eval_ind => // x xm; exact: Pf mp xm.
+Qed.
+
+Section Ring.
+
+Context {R : relation U} `{!Equivalence R}.
+Context {radd : U → U → U} {rO : U} {ropp : U → U}.
+Context {rmul : U → U → U} {rI : U}.
+Context `{!Proper (R ==> R ==> R) radd, !Proper (R ==> R ==> R) rmul}.
+Context `{!Proper (R ==> R) ropp}.
+Context `{RI : !IsRing R rO rI radd rmul ropp}.
+
+Local Infix "≈" := R (at level 70).
+
+Lemma ring_th : ring_theory rO rI radd rmul (λ a b, radd a (ropp b)) ropp R.
+Proof. exact: RI. Qed.
+
+Lemma ring_setoid : Setoid_Theory U R.
+Proof. exact: _. Qed.
+
+Lemma ring_ext : ring_eq_ext radd rmul ropp R.
+Proof. by split; apply _. Qed.
+
+Add Ring U_ring : ring_th (setoid ring_setoid ring_ext).
+
+#[local] Instance radd_assoc : Assoc R radd.
+Proof. by move=> ???; ring. Qed.
+#[local] Instance radd_comm : Comm R radd.
+Proof. by move=> ??; ring. Qed.
+#[local] Instance radd_left_id : LeftId R rO radd.
+Proof. by move=> ?; ring. Qed.
+#[local] Instance radd_right_inv : RightInv R rO ropp radd.
+Proof. by move=> ?; ring. Qed.
+#[local] Instance rmul_assoc : Assoc R rmul.
+Proof. by move=> ???; ring. Qed.
+#[local] Instance rmul_comm : Comm R rmul.
+Proof. by move=> ??; ring. Qed.
+#[local] Instance rmul_left_id : LeftId R rI rmul.
+Proof. by move=> ?; ring. Qed.
+
+Local Abbreviation ev := (eval radd rO ropp rmul rI).
+
+Lemma eval_add f p q : ev f (add p q) ≈ radd (ev f p) (ev f q).
+Proof. by rewrite !evalE car_add SMS.eval_disj_union. Qed.
+
+Lemma eval_opp f p : ev f (opp p) ≈ ropp (ev f p).
+Proof. by rewrite !evalE car_opp SMS.eval_inv. Qed.
+
+Lemma eval_sub f p q : ev f (sub p q) ≈ radd (ev f p) (ropp (ev f q)).
+Proof. by rewrite subE eval_add eval_opp. Qed.
+
+#[local] Lemma eval_mul_l c (g : MSet.mset T → U) s :
+  rmul c (SMS.eval radd rO ropp g s) ≈
+  SMS.eval radd rO ropp (λ m, rmul c (g m)) s.
+Proof.
+elim/(SMS.sms_ind (T := MSet.mset T)): s => [|m s IH|m s IH].
+- by rewrite !SMS.eval_empty; ring.
+- by rewrite !SMS.eval_disj_union !SMS.eval_singleton -IH; ring.
+- by rewrite !SMS.eval_disj_union !SMS.eval_inv !SMS.eval_singleton -IH; ring.
+Qed.
+
+Lemma eval_mul f p q : ev f (mul p q) ≈ rmul (ev f p) (ev f q).
+Proof.
+rewrite !evalE car_mul SMS.eval_bind.
+have E : ∀ m, m ∈ car p →
+    SMS.eval radd rO ropp (MSet.eval rmul rI f) (SMS.map (λ n, m ⊎ n) (car q))
+    ≈ rmul (MSet.eval rmul rI f m)
+          (SMS.eval radd rO ropp (MSet.eval rmul rI f) (car q)).
+  move=> m _; rewrite SMS.eval_map eval_mul_l.
+  by apply: SMS.eval_ext => n _; exact: MSet.eval_disj_union.
+rewrite -> (SMS.eval_ext _ _ _ E); rewrite (comm rmul) eval_mul_l.
+by apply: SMS.eval_ext => m _; exact: (comm rmul).
+Qed.
+
+Lemma eval_ext f g p :
+  (∀ m x, m ∈ car p → x ∈ m → f x ≈ g x) → ev f p ≈ ev g p.
+Proof.
+move=> h; rewrite !evalE; apply: SMS.eval_ext => m mp.
+by apply: MSet.eval_ext => x xm; exact: h mp xm.
+Qed.
+
+End Ring.
+
+End Eval.
+
+Lemma eval_hom {T : Type} `{EqDecision T, Lexico T}
+    `{!StrictOrder (@lexico T _), !TrichotomyT (@lexico T _)}
+    {U U' : Type} (h : U → U') (radd : U → U → U) (rO : U) (ropp : U → U)
+    (rmul : U → U → U) (rI : U) (radd' : U' → U' → U') (ropp' : U' → U')
+    (rmul' : U' → U' → U') (f : T → U) (g : T → U') (p : poly T) :
+  (∀ a b, h (radd a b) = radd' (h a) (h b)) → (∀ a, h (ropp a) = ropp' (h a)) →
+  (∀ a b, h (rmul a b) = rmul' (h a) (h b)) →
+  (∀ m x, m ∈ car p → x ∈ m → h (f x) = g x) →
+  h (eval radd rO ropp rmul rI f p) =
+  eval radd' (h rO) ropp' rmul' (h rI) g p.
+Proof.
+move=> hadd hopp hmul hf; rewrite !evalE.
+apply: SMS.eval_hom => // m mp.
+by apply: MSet.eval_hom => // x xm; exact: hf mp xm.
+Qed.
+
+Section EvalMap.
+
+Context {T U V : Type}.
+Context `{EqDecision T, Lexico T}
+  `{!StrictOrder (@lexico T _), !TrichotomyT (@lexico T _)}.
+Context `{EqDecision U, Lexico U}
+  `{!StrictOrder (@lexico U _), !TrichotomyT (@lexico U _)}.
+Context {R : relation V} `{!Equivalence R}.
+Context {radd : V → V → V} {rO : V} {ropp : V → V}.
+Context {rmul : V → V → V} {rI : V}.
+Context `{!Proper (R ==> R ==> R) radd, !Proper (R ==> R ==> R) rmul}.
+Context `{!Proper (R ==> R) ropp}.
+Context `{RI : !IsRing R rO rI radd rmul ropp}.
+
+Local Infix "≈" := R (at level 70).
+
+Lemma eval_map (f : U → V) (g : T → U) (p : poly T) :
+  eval radd rO ropp rmul rI f (map g p) ≈
+  eval radd rO ropp rmul rI (λ x, f (g x)) p.
+Proof.
+have Haa : Assoc R radd := Radd_assoc RI.
+have Hac : Comm R radd := Radd_comm RI.
+have Hai : LeftId R rO radd := Radd_0_l RI.
+have Han : RightInv R rO ropp radd := Ropp_def RI.
+have Hma : Assoc R rmul := Rmul_assoc RI.
+have Hmc : Comm R rmul := Rmul_comm RI.
+have Hmi : LeftId R rI rmul := Rmul_1_l RI.
+rewrite !evalE car_map SMS.eval_map; apply: SMS.eval_ext => m _.
+exact: MSet.eval_map.
+Qed.
+
+End EvalMap.
+
+(** Evaluating in polynomials themselves, sending each variable to a
+    variable, renames the variables; in particular, sending each variable to
+    itself is the identity. *)
+
+#[global] Instance poly_is_ring {T : Type} `{EqDecision T, Lexico T}
+    `{!StrictOrder (@lexico T _), !TrichotomyT (@lexico T _)} :
+  IsRing (=@{poly T}) zero one add mul opp.
+Proof.
+rewrite /IsRing; pose proof (poly_ring_theory (T := T)) as rt.
+split; [exact: (Radd_0_l rt)|exact: (Radd_comm rt)|exact: (Radd_assoc rt)
+       |exact: (Rmul_1_l rt)|exact: (Rmul_comm rt)|exact: (Rmul_assoc rt)
+       |exact: (Rdistr_l rt)|by []|exact: (Ropp_def rt)].
+Qed.
+
+Section EvalVar.
+
+Context {T U : Type}.
+Context `{EqDecision T, Lexico T}
+  `{!StrictOrder (@lexico T _), !TrichotomyT (@lexico T _)}.
+Context `{EqDecision U, Lexico U}
+  `{!StrictOrder (@lexico U _), !TrichotomyT (@lexico U _)}.
+
+Lemma eval_var_mono (f : T → U) (m : MSet.mset T) :
+  MSet.eval mul one (λ x, var (f x)) m = mono (MSet.map f m).
+Proof.
+elim/(MSet.mset_ind (T := T)): m => [|x m IH].
+  by rewrite MSet.eval_empty MSet.map_empty oneE.
+rewrite MSet.eval_disj_union MSet.eval_singleton IH.
+by rewrite MSet.map_disj_union MSet.map_singleton varE mul_mono.
+Qed.
+
+Lemma eval_var_map (f : T → U) (p : poly T) :
+  eval add zero opp mul one (λ x, var (f x)) p = map f p.
+Proof.
+elim/(poly_ind (T := T)): p => [|m p IH|m p IH].
+- by rewrite eval_zero map_zero.
+- by rewrite eval_add eval_mono eval_var_mono IH map_add map_mono.
+- rewrite eval_add eval_opp eval_mono eval_var_mono IH.
+  by rewrite map_add map_opp map_mono.
+Qed.
+
+End EvalVar.
+
+Lemma eval_var_id {T : Type} `{EqDecision T, Lexico T}
+    `{!StrictOrder (@lexico T _), !TrichotomyT (@lexico T _)} (p : poly T) :
+  eval add zero opp mul one var p = p.
+Proof.
+rewrite (_ : var = λ x, var ((λ y, y) x)) //.
+by rewrite eval_var_map map_id_ext.
 Qed.
 
 End Poly.

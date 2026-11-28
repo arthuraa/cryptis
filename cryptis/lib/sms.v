@@ -5,6 +5,8 @@
     is the signed multiplicity of [x] in [s], and equality is Leibniz
     ([count_inj]) and decidable.  [bind] substitutes signed multisets for
     elements, and [filter] keeps the elements that satisfy a predicate.
+    [eval op u i f s] lifts [f] to any abelian group, sending [{[+ x +]}]
+    to [f x] on the nose.
     [sms_ind] is the induction principle: a signed multiset is built from [∅]
     by adding or removing one element at a time.  A signed multiset of pairs
     is a finite map ([FMap.fmap]) from first components to signed multisets
@@ -23,7 +25,8 @@ From elpi.apps Require Import locker.
 From mathcomp Require Import ssreflect.
 From stdpp Require Import list numbers proof_irrel sorting.
 From Stdlib Require Import ZArith Lia.
-From cryptis.lib Require Import list_sort fmap mset.
+From Stdlib Require Import Setoid Morphisms.
+From cryptis.lib Require Import list_sort fold fmap mset.
 
 Module SMS.
 
@@ -731,6 +734,186 @@ elim/(sms_ind (T := T)): s => [|x s IH|x s IH].
   rewrite -bind_inv_l -bind_disj_union_l; apply: bind_ext => y _.
   by rewrite bind_disj_union bind_inv bind_singleton.
 Qed.
+
+(** ** Evaluation
+
+    [eval op u i f s] lifts [f] to the free abelian group: it combines [f x]
+    over the positive elements of [s] and the inverse of their combination
+    over the negative ones, so that [eval op u i f ∅ = u] and
+    [eval op u i f {[+ x +]} = f x] on the nose ([eval_empty],
+    [eval_singleton]).  It tests the negative side first and leaves out an
+    empty side, which is the shape [normalize] gives to polynomials.  Up to
+    any equivalence for which [op], [u] and [i] form an abelian group, it is
+    a homomorphism ([eval_disj_union], [eval_inv]). *)
+
+Section Eval.
+
+Context {T : Type} `{EqDecision T, Lexico T}
+  `{!StrictOrder (@lexico T _), !TrichotomyT (@lexico T _)}.
+Context {U : Type}.
+
+Implicit Types (x : T) (X Y : MSet.mset T) (s : sms T).
+
+lock Definition eval (op : U → U → U) (u : U) (i : U → U) (f : T → U) s : U :=
+  match elements (neg s), elements (pos s) with
+  | [], _ => MSet.eval op u f (pos s)
+  | _, [] => i (MSet.eval op u f (neg s))
+  | _, _ => op (MSet.eval op u f (pos s)) (i (MSet.eval op u f (neg s)))
+  end.
+
+Lemma evalE op u i f s : eval op u i f s =
+  match elements (neg s), elements (pos s) with
+  | [], _ => MSet.eval op u f (pos s)
+  | _, [] => i (MSet.eval op u f (neg s))
+  | _, _ => op (MSet.eval op u f (pos s)) (i (MSet.eval op u f (neg s)))
+  end.
+Proof. by rewrite [eval]unlock. Qed.
+
+Lemma eval_empty op u i f : eval op u i f ∅ = u.
+Proof.
+rewrite evalE neg_empty MSet.elements_empty /=.
+by rewrite pos_empty MSet.eval_empty.
+Qed.
+
+Lemma eval_singleton op u i f x : eval op u i f {[+ x +]} = f x.
+Proof.
+rewrite evalE neg_singleton MSet.elements_empty /=.
+by rewrite pos_singleton MSet.eval_singleton.
+Qed.
+
+Lemma eval_ind (P : U → Prop) op u i f s :
+  P u → (∀ x, x ∈ s → P (f x)) → (∀ a b, P a → P b → P (op a b)) →
+  (∀ a, P a → P (i a)) →
+  P (eval op u i f s).
+Proof.
+move=> Pu Pf Pop Pi.
+have Pp : P (MSet.eval op u f (pos s)).
+  by apply: MSet.eval_ind => // x xs; apply: Pf; exact: elem_of_pos.
+have Pn : P (MSet.eval op u f (neg s)).
+  by apply: MSet.eval_ind => // x xs; apply: Pf; exact: elem_of_neg.
+rewrite evalE; case: (elements (neg s)) => [|n N] //.
+by case: (elements (pos s)) => [|p P']; auto.
+Qed.
+
+Section Group.
+
+Context {R : relation U} `{!Equivalence R}.
+Context {op : U → U → U} {u : U} {i : U → U}.
+Context `{!Proper (R ==> R ==> R) op, !Proper (R ==> R) i}.
+Context `{!Assoc R op, !Comm R op, !LeftId R u op, !RightInv R u i op}.
+
+Local Infix "≈" := R (at level 70).
+
+Lemma eval_pos_neg f s :
+  eval op u i f s ≈
+  op (MSet.eval op u f (pos s)) (i (MSet.eval op u f (neg s))).
+Proof.
+rewrite evalE; case En: (elements (neg s)) => [|n N].
+  have -> : neg s = ∅ by exact: MSet.elements_empty_inv.
+  by rewrite MSet.eval_empty inv_unit group_right_id.
+case Ep: (elements (pos s)) => [|p P]; last reflexivity.
+have -> : pos s = ∅ by exact: MSet.elements_empty_inv.
+by rewrite MSet.eval_empty (left_id u op).
+Qed.
+
+Lemma eval_make f X Y :
+  eval op u i f (make X Y) ≈
+  op (MSet.eval op u f X) (i (MSet.eval op u f Y)).
+Proof.
+rewrite eval_pos_neg pos_make neg_make.
+have EX : X = (X ∖ Y) ⊎ (X ∖ (X ∖ Y)).
+  apply: MSet.count_inj => x.
+  rewrite MSet.count_disj_union !MSet.count_difference; lia.
+have EY : Y = (Y ∖ X) ⊎ (X ∖ (X ∖ Y)).
+  apply: MSet.count_inj => x.
+  rewrite MSet.count_disj_union !MSet.count_difference; lia.
+have -> : MSet.eval op u f X =
+          MSet.eval op u f ((X ∖ Y) ⊎ (X ∖ (X ∖ Y))) by rewrite -EX.
+have -> : MSet.eval op u f Y =
+          MSet.eval op u f ((Y ∖ X) ⊎ (X ∖ (X ∖ Y))) by rewrite -EY.
+by rewrite !MSet.eval_disj_union op_cancel.
+Qed.
+
+Lemma eval_disj_union f s1 s2 :
+  eval op u i f (s1 ⊎ s2) ≈ op (eval op u i f s1) (eval op u i f s2).
+Proof.
+change (s1 ⊎ s2) with (make (pos s1 ⊎ pos s2) (neg s1 ⊎ neg s2)).
+rewrite eval_make !MSet.eval_disj_union !eval_pos_neg inv_op.
+exact: op_interchange.
+Qed.
+
+Lemma eval_inv f s : eval op u i f (inv s) ≈ i (eval op u i f s).
+Proof.
+rewrite !eval_pos_neg pos_inv neg_inv inv_op inv_inv.
+exact: (comm op).
+Qed.
+
+Lemma eval_ext f g s :
+  (∀ x, x ∈ s → f x ≈ g x) → eval op u i f s ≈ eval op u i g s.
+Proof.
+move=> h; rewrite !eval_pos_neg.
+have hp : MSet.eval op u f (pos s) ≈ MSet.eval op u g (pos s).
+  by apply: MSet.eval_ext => x xs; apply: h; exact: elem_of_pos.
+have hn : MSet.eval op u f (neg s) ≈ MSet.eval op u g (neg s).
+  by apply: MSet.eval_ext => x xs; apply: h; exact: elem_of_neg.
+by rewrite hp hn.
+Qed.
+
+End Group.
+
+End Eval.
+
+Lemma eval_hom {T : Type} `{EqDecision T, Lexico T}
+    `{!StrictOrder (@lexico T _), !TrichotomyT (@lexico T _)}
+    {U U' : Type} (h : U → U') (op : U → U → U) (op' : U' → U' → U')
+    (u : U) (i : U → U) (i' : U' → U') (f : T → U) (g : T → U')
+    (s : sms T) :
+  (∀ a b, h (op a b) = op' (h a) (h b)) → (∀ a, h (i a) = i' (h a)) →
+  (∀ x, x ∈ s → h (f x) = g x) →
+  h (eval op u i f s) = eval op' (h u) i' g s.
+Proof.
+move=> hop hi hf; rewrite !evalE.
+have hp : h (MSet.eval op u f (pos s)) = MSet.eval op' (h u) g (pos s).
+  by apply: MSet.eval_hom => // x xs; apply: hf; exact: elem_of_pos.
+have hn : h (MSet.eval op u f (neg s)) = MSet.eval op' (h u) g (neg s).
+  by apply: MSet.eval_hom => // x xs; apply: hf; exact: elem_of_neg.
+case: (elements (neg s)) => [|n N]; first exact: hp.
+by case: (elements (pos s)) => [|p P]; rewrite ?hop hi ?hp hn.
+Qed.
+
+Section EvalBind.
+
+Context {T U V : Type}.
+Context `{EqDecision T, Lexico T}
+  `{!StrictOrder (@lexico T _), !TrichotomyT (@lexico T _)}.
+Context `{EqDecision U, Lexico U}
+  `{!StrictOrder (@lexico U _), !TrichotomyT (@lexico U _)}.
+Context {R : relation V} `{!Equivalence R}.
+Context {op : V → V → V} {u : V} {i : V → V}.
+Context `{!Proper (R ==> R ==> R) op, !Proper (R ==> R) i}.
+Context `{!Assoc R op, !Comm R op, !LeftId R u op, !RightInv R u i op}.
+
+Local Infix "≈" := R (at level 70).
+
+Lemma eval_bind (g : U → V) (f : T → sms U) (s : sms T) :
+  eval op u i g (bind f s) ≈ eval op u i (λ x, eval op u i g (f x)) s.
+Proof.
+elim/(sms_ind (T := T)): s => [|x s IH|x s IH].
+- by rewrite bind_empty !eval_empty.
+- rewrite bind_disj_union bind_singleton !eval_disj_union eval_singleton.
+  by rewrite IH.
+- rewrite bind_disj_union bind_inv bind_singleton !eval_disj_union !eval_inv.
+  by rewrite eval_singleton IH.
+Qed.
+
+Lemma eval_map (g : U → V) (f : T → U) (s : sms T) :
+  eval op u i g (map f s) ≈ eval op u i (λ x, g (f x)) s.
+Proof.
+rewrite [map]unlock eval_bind; apply: eval_ext => x _.
+by rewrite eval_singleton.
+Qed.
+
+End EvalBind.
 
 (** ** Filtering *)
 

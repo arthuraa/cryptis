@@ -9,6 +9,8 @@
     [count x X] is the multiplicity of [x] in [X], and [of_list] sorts a list
     into a multiset.  [mset_solver] proves equations between multisets built
     from [∅], [{[+ x +]}], [⊎], [∖] and [of_list] by comparing counts.
+    [eval op u f X] combines [f x] over [X] with [op], sending [{[+ x +]}]
+    to [f x] on the nose.
     Multisets are themselves ordered by their sorted lists, so they can be
     elements of multisets and signed multisets, as the monomials of
     [Poly.poly] are.  The operations are locked, since computing with them in
@@ -18,7 +20,8 @@ From elpi.apps Require Import locker.
 From mathcomp Require Import ssreflect.
 From stdpp Require Import sorting list numbers proof_irrel lexico.
 From Stdlib Require Import Lia.
-From cryptis.lib Require Import list_sort.
+From Stdlib Require Import Setoid Morphisms.
+From cryptis.lib Require Import list_sort fold.
 
 Module MSet.
 
@@ -695,5 +698,125 @@ apply: count_mem_Permutation; transitivity (g <$> (f <$> elements X)).
 - apply: fmap_Permutation; exact: elements_of_list.
 - by rewrite -list_fmap_compose.
 Qed.
+
+(** ** Evaluation
+
+    [eval op u f X] combines [f x] over the elements [x] of [X] with [op].
+    It lifts [f] to the free commutative monoid: it sends [∅] to [u] and
+    [{[+ x +]}] to [f x] on the nose ([eval_empty], [eval_singleton]), and
+    it is a homomorphism up to any equivalence for which [op] is a
+    commutative monoid operation with unit [u] ([eval_disj_union]). *)
+
+Section Eval.
+
+Context {T : Type} `{EqDecision T, Lexico T}
+  `{!StrictOrder (@lexico T _), !TrichotomyT (@lexico T _)}.
+Context {U : Type}.
+
+Implicit Types (x : T) (X Y : mset T).
+
+lock Definition eval (op : U → U → U) (u : U) (f : T → U) X : U :=
+  fold_tree op u (f <$> elements X).
+
+Lemma evalE op u f X : eval op u f X = fold_tree op u (f <$> elements X).
+Proof. by rewrite [eval]unlock. Qed.
+
+Lemma eval_empty op u f : eval op u f ∅ = u.
+Proof. by rewrite evalE elements_empty. Qed.
+
+Lemma eval_singleton op u f x : eval op u f {[+ x +]} = f x.
+Proof. by rewrite evalE elements_singleton. Qed.
+
+Lemma eval_ind (P : U → Prop) op u f X :
+  P u → (∀ x, x ∈ X → P (f x)) → (∀ a b, P a → P b → P (op a b)) →
+  P (eval op u f X).
+Proof.
+move=> Pu Pf Pop; rewrite evalE; apply: fold_tree_ind => // y.
+by move=> /list_elem_of_fmap [x [-> /elem_of_elements xX]]; exact: Pf.
+Qed.
+
+Section Monoid.
+
+Context {R : relation U} `{!Equivalence R} {op : U → U → U} {u : U}.
+Context `{!Proper (R ==> R ==> R) op}.
+Context `{!Assoc R op, !Comm R op, !LeftId R u op}.
+
+Local Infix "≈" := R (at level 70).
+
+Lemma eval_disj_union f X Y :
+  eval op u f (X ⊎ Y) ≈ op (eval op u f X) (eval op u f Y).
+Proof.
+rewrite !evalE -fold_tree_app -fmap_app.
+apply: fold_tree_perm; apply: fmap_Permutation; exact: elements_disj_union.
+Qed.
+
+Lemma eval_ext f g X :
+  (∀ x, x ∈ X → f x ≈ g x) → eval op u f X ≈ eval op u g X.
+Proof.
+move=> h; rewrite !evalE; apply: fold_tree_ext => x /elem_of_elements.
+exact: h.
+Qed.
+
+Lemma eval_op f g X :
+  eval op u (λ x, op (f x) (g x)) X ≈ op (eval op u f X) (eval op u g X).
+Proof. rewrite !evalE; exact: fold_tree_op. Qed.
+
+Lemma eval_unit f X : (∀ x, x ∈ X → f x ≈ u) → eval op u f X ≈ u.
+Proof.
+move=> h; rewrite evalE; apply: fold_tree_unit => y.
+by move=> /list_elem_of_fmap [x [-> /elem_of_elements xX]]; exact: h.
+Qed.
+
+End Monoid.
+
+End Eval.
+
+Lemma eval_hom {T : Type} `{EqDecision T, Lexico T}
+    `{!StrictOrder (@lexico T _), !TrichotomyT (@lexico T _)}
+    {U U' : Type} (h : U → U') (op : U → U → U) (op' : U' → U' → U')
+    (u : U) (f : T → U) (g : T → U') (X : mset T) :
+  (∀ a b, h (op a b) = op' (h a) (h b)) → (∀ x, x ∈ X → h (f x) = g x) →
+  h (eval op u f X) = eval op' (h u) g X.
+Proof.
+move=> hop hf; rewrite !evalE (fold_tree_hom h op op') // -list_fmap_compose.
+congr fold_tree; apply: list_fmap_ext => i x xi /=; apply: hf.
+by apply/elem_of_elements; exact: list_elem_of_lookup_2 xi.
+Qed.
+
+Section EvalBind.
+
+Context {T U V : Type}.
+Context `{EqDecision T, Lexico T}
+  `{!StrictOrder (@lexico T _), !TrichotomyT (@lexico T _)}.
+Context `{EqDecision U, Lexico U}
+  `{!StrictOrder (@lexico U _), !TrichotomyT (@lexico U _)}.
+Context {R : relation V} `{!Equivalence R} {op : V → V → V} {u : V}.
+Context `{!Proper (R ==> R ==> R) op}.
+Context `{!Assoc R op, !Comm R op, !LeftId R u op}.
+
+Local Infix "≈" := R (at level 70).
+
+Lemma elements_bind_perm (f : T → mset U) X :
+  elements (bind f X) ≡ₚ elements X ≫= λ x, elements (f x).
+Proof. rewrite [bind]unlock; exact: elements_of_list. Qed.
+
+Lemma eval_map (g : U → V) (f : T → U) X :
+  eval op u g (map f X) ≈ eval op u (λ x, g (f x)) X.
+Proof.
+rewrite !evalE (fold_tree_perm _ _ (fmap_Permutation g _ _
+  (elements_map_perm f X))).
+by rewrite -list_fmap_compose.
+Qed.
+
+Lemma eval_bind (g : U → V) (f : T → mset U) X :
+  eval op u g (bind f X) ≈ eval op u (λ x, eval op u g (f x)) X.
+Proof.
+rewrite !evalE (fold_tree_perm _ _ (fmap_Permutation g _ _
+  (elements_bind_perm f X))).
+elim: (elements X) => [|x l IH]; first by simpl; reflexivity.
+by rewrite bind_cons fmap_app fold_tree_app IH fmap_cons fold_tree_cons evalE.
+Qed.
+
+End EvalBind.
 
 End MSet.

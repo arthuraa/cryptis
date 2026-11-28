@@ -5,19 +5,21 @@
     atoms) or as a Diffie-Hellman group element ([dh_map], a map from bases
     to logarithms); every head that a reading does not interpret is an atom,
     or a base.  [mod_of_frac] and [dh_of] write canonical values back as
-    pre-terms, and [normalize] evaluates each operation on the readings of
-    its normalized arguments and writes the result back.  A lone atom is
-    written as itself and a base with logarithm [1] as the base, so that the
-    normal form of an atom does not depend on the reading that produced it.
+    pre-terms, by evaluating fractions and finite linear combinations in
+    pre-term syntax ([Frac.eval], [Vec.eval]), and [normalize] evaluates each
+    operation on the readings of its normalized arguments and writes the
+    result back.  A lone atom is written as itself and a base with logarithm
+    [1] as the base, so that the normal form of an atom does not depend on
+    the reading that produced it.
 
     The exponents are rational functions with integer coefficients over
     atoms ([Frac.frac]), a field with [inv 0 = 0]; the Diffie-Hellman group (a
     symbolic model of a prime-order elliptic-curve group) is the free module
-    over them on the bases.  Writing [1G], [g ^ x], [u ⋅ v] and [u^-1] for its
-    operations, two pre-terms have the same normal form if and only if they
-    are equal according to the field laws for exponents, the group laws for
-    [⋅] and the following equations ([normalize_equiv] in
-    [core/term/presentation.v]):
+    over them on the bases ([Vec.vec]).  Writing [1G], [g ^ x], [u ⋅ v] and
+    [u^-1] for its operations, two pre-terms have the same normal form if
+    and only if they are equal according to the field laws for exponents,
+    the group laws for [⋅] and the following equations ([normalize_equiv]
+    in [core/term/presentation.v]):
 
     - [(g ^ a) ^ b = g ^ (a * b)]
     - [g ^ a ⋅ g ^ b = g ^ (a + b)]
@@ -36,7 +38,8 @@
 
 From stdpp Require Import sorting list numbers.
 From cryptis Require Import lib.
-From cryptis.lib Require Import list_sort fmap mset sms poly poly_gcd frac.
+From cryptis.lib Require Import list_sort fold fmap mset sms poly poly_gcd.
+From cryptis.lib Require Import frac vec.
 From mathcomp Require Import ssreflect.
 From Stdlib Require Import ZArith Lia Ring.
 From cryptis.core.pre_term Require Export base with_stdpp.
@@ -58,7 +61,7 @@ Fixpoint height (pt : pre_term) : nat :=
 
 Implicit Types (t u : pre_term).
 
-Definition dhmap := FMap.fmap pre_term frac Frac.zero.
+Abbreviation dhmap := (Vec.vec pre_term pre_term).
 
 Definition is_mod t : bool :=
   match t with
@@ -84,55 +87,27 @@ Fixpoint frac_of t : frac :=
   | _ => Frac.var t
   end.
 
-Definition dh_add (m1 m2 : dhmap) : dhmap :=
-  FMap.cast (left_id Frac.zero Frac.add Frac.zero) (FMap.merge Frac.add m1 m2).
-
-Definition dh_opp (m : dhmap) : dhmap :=
-  FMap.cast Frac.opp_zero (FMap.map Frac.opp m).
-
-Definition dh_scale (r : frac) (m : dhmap) : dhmap :=
-  FMap.cast (Frac.mul_zero_l r) (FMap.map (λ f, Frac.mul f r) m).
-
 Fixpoint dh_map t : dhmap :=
   match t with
   | PT0 O0GOne => ∅
-  | PT1 O1GInv t1 => dh_opp (dh_map t1)
-  | PT2 O2GMul t1 t2 => dh_add (dh_map t1) (dh_map t2)
-  | PT2 O2Exp t1 t2 => dh_scale (frac_of t2) (dh_map t1)
+  | PT1 O1GInv t1 => Vec.opp (dh_map t1)
+  | PT2 O2GMul t1 t2 => Vec.add (dh_map t1) (dh_map t2)
+  | PT2 O2Exp t1 t2 => Vec.scale (frac_of t2) (dh_map t1)
   | _ => {[t := Frac.one]}
   end.
 
-(** ** Writing values back *)
+(** ** Writing values back
 
-Fixpoint fold_tree_ne (op : pre_term → pre_term → pre_term) t
-    (l : list pre_term) : pre_term :=
-  if l is u :: l then op t (fold_tree_ne op u l) else t.
-
-Definition fold_tree (op : pre_term → pre_term → pre_term) (unit : pre_term)
-    (l : list pre_term) : pre_term :=
-  if l is t :: l then fold_tree_ne op t l else unit.
-
-Definition encode_mono (M : MSet.mset pre_term) : pre_term :=
-  fold_tree (PT2 O2Mul) (PT0 O0One) (elements M).
-
-Definition encode_sum (Ms : list (MSet.mset pre_term)) : pre_term :=
-  fold_tree (PT2 O2Add) (PT0 O0Zero) (encode_mono <$> Ms).
-
-Definition encode_signed (P N : list (MSet.mset pre_term)) : pre_term :=
-  match N, P with
-  | [], _ => encode_sum P
-  | _, [] => PT1 O1Opp (encode_sum N)
-  | _, _ => PT2 O2Add (encode_sum P) (PT1 O1Opp (encode_sum N))
-  end.
+    The write-backs evaluate the free structures in pre-term syntax, with
+    each atom or base standing for itself ([Poly.eval], [Frac.eval],
+    [Vec.eval]). *)
 
 Definition encode_poly (p : Poly.poly pre_term) : pre_term :=
-  encode_signed (elements (SMS.pos (Poly.car p)))
-    (elements (SMS.neg (Poly.car p))).
+  Poly.eval (PT2 O2Add) (PT0 O0Zero) (PT1 O1Opp) (PT2 O2Mul) (PT0 O0One) id p.
 
 Definition mod_of_frac (r : frac) : pre_term :=
-  if bool_decide (Frac.den r = Poly.one) then encode_poly (Frac.num r)
-  else PT2 O2Mul (encode_poly (Frac.num r))
-         (PT1 O1Inv (encode_poly (Frac.den r))).
+  Frac.eval (PT2 O2Add) (PT0 O0Zero) (PT1 O1Opp) (PT2 O2Mul) (PT0 O0One)
+    (PT1 O1Inv) id r.
 
 (** A base with logarithm [1] is the base itself, so that a power of an atom
     to the [1] has the normal form of the atom. *)
@@ -140,8 +115,13 @@ Definition mk_exp b (r : frac) : pre_term :=
   if bool_decide (r = Frac.one) then b else PT2 O2Exp b (mod_of_frac r).
 
 Definition dh_of (m : dhmap) : pre_term :=
+  Vec.eval (PT2 O2GMul) (PT0 O0GOne) (λ r b, PT2 O2Exp b (mod_of_frac r)) id m.
+
+Lemma dh_ofE m :
+  dh_of m =
   fold_tree (PT2 O2GMul) (PT0 O0GOne)
     ((λ e, mk_exp e.1 e.2) <$> FMap.to_list m).
+Proof. by rewrite /dh_of Vec.evalE FMap.evalE. Qed.
 
 (** ** Normalization *)
 
@@ -153,7 +133,7 @@ Fixpoint normalize t : pre_term :=
   | PT0 o => PT0 o
   | PT1 O1Opp t1 => mod_of_frac (Frac.opp (frac_of (normalize t1)))
   | PT1 O1Inv t1 => mod_of_frac (Frac.inv (frac_of (normalize t1)))
-  | PT1 O1GInv t1 => dh_of (dh_opp (dh_map (normalize t1)))
+  | PT1 O1GInv t1 => dh_of (Vec.opp (dh_map (normalize t1)))
   | PT1 o t1 => PT1 o (normalize t1)
   | PT2 O2Add t1 t2 =>
     mod_of_frac
@@ -162,9 +142,9 @@ Fixpoint normalize t : pre_term :=
     mod_of_frac
       (Frac.mul (frac_of (normalize t1)) (frac_of (normalize t2)))
   | PT2 O2GMul t1 t2 =>
-    dh_of (dh_add (dh_map (normalize t1)) (dh_map (normalize t2)))
+    dh_of (Vec.add (dh_map (normalize t1)) (dh_map (normalize t2)))
   | PT2 O2Exp t1 t2 =>
-    dh_of (dh_scale (frac_of (normalize t2)) (dh_map (normalize t1)))
+    dh_of (Vec.scale (frac_of (normalize t2)) (dh_map (normalize t1)))
   | PT2 o t1 t2 => PT2 o (normalize t1) (normalize t2)
   end.
 
@@ -198,17 +178,17 @@ Lemma normalize_mul t1 t2 :
 Proof. by []. Qed.
 
 Lemma normalize_ginv t :
-  normalize (PT1 O1GInv t) = dh_of (dh_opp (dh_map (normalize t))).
+  normalize (PT1 O1GInv t) = dh_of (Vec.opp (dh_map (normalize t))).
 Proof. by []. Qed.
 
 Lemma normalize_gmul t1 t2 :
   normalize (PT2 O2GMul t1 t2) =
-  dh_of (dh_add (dh_map (normalize t1)) (dh_map (normalize t2))).
+  dh_of (Vec.add (dh_map (normalize t1)) (dh_map (normalize t2))).
 Proof. by []. Qed.
 
 Lemma normalize_exp t1 t2 :
   normalize (PT2 O2Exp t1 t2) =
-  dh_of (dh_scale (frac_of (normalize t2)) (dh_map (normalize t1))).
+  dh_of (Vec.scale (frac_of (normalize t2)) (dh_map (normalize t1))).
 Proof. by []. Qed.
 
 (** ** Round trips *)
@@ -225,156 +205,30 @@ Proof. by case: t => [[]|[] ?|[] ? ?]. Qed.
 Lemma dh_map_base t : is_dh t = false → dh_map t = {[t := Frac.one]}.
 Proof. by case: t => [[]|[] ?|[] ? ?]. Qed.
 
-Lemma lookup_dh_add m1 m2 k :
-  dh_add m1 m2 !!! k = Frac.add (m1 !!! k) (m2 !!! k).
-Proof. by rewrite /dh_add FMap.lookup_cast FMap.lookup_merge. Qed.
-
-Lemma lookup_dh_opp m k : dh_opp m !!! k = Frac.opp (m !!! k).
-Proof. rewrite /dh_opp FMap.lookup_cast; exact: FMap.lookup_map. Qed.
-
-Lemma lookup_dh_scale r m k : dh_scale r m !!! k = Frac.mul (m !!! k) r.
-Proof.
-rewrite /dh_scale FMap.lookup_cast.
-exact: (FMap.lookup_map (λ f, Frac.mul f r)).
-Qed.
-
-Lemma lookup_dh_add_neq0 m1 m2 k : dh_add m1 m2 !!! k ≠ Frac.zero →
-  m1 !!! k ≠ Frac.zero ∨ m2 !!! k ≠ Frac.zero.
-Proof.
-rewrite lookup_dh_add.
-case: (decide (m1 !!! k = Frac.zero)) => [->|]; last by left.
-by move=> nz; right=> e2; apply: nz; rewrite e2; ring.
-Qed.
-
-Lemma vars_num r x : x ∈ Poly.vars (Frac.num r) → x ∈ Frac.vars r.
-Proof. by move=> h; rewrite /Frac.vars elem_of_app; left. Qed.
-
-Lemma vars_den r x : x ∈ Poly.vars (Frac.den r) → x ∈ Frac.vars r.
-Proof. by move=> h; rewrite /Frac.vars elem_of_app; right. Qed.
-
-Lemma frac_of_fold_mul l :
-  frac_of (fold_tree (PT2 O2Mul) (PT0 O0One) l) =
-  Frac.fprod (frac_of <$> l).
-Proof.
-case: l => [|t l] /=; first by rewrite Frac.fprod_nil.
-elim: l t => [|u l IH] t /=.
-  by rewrite Frac.fprod_cons Frac.fprod_nil; ring.
-by rewrite IH !Frac.fprod_cons.
-Qed.
-
-Lemma frac_of_fold_add l :
-  frac_of (fold_tree (PT2 O2Add) (PT0 O0Zero) l) =
-  Frac.fsum (frac_of <$> l).
-Proof.
-case: l => [|t l] /=; first by rewrite Frac.fsum_nil.
-elim: l t => [|u l IH] t /=.
-  by rewrite Frac.fsum_cons Frac.fsum_nil; ring.
-by rewrite IH !Frac.fsum_cons.
-Qed.
-
-Lemma dh_map_fold l k :
-  dh_map (fold_tree (PT2 O2GMul) (PT0 O0GOne) l) !!! k =
-  Frac.fsum ((λ t, dh_map t !!! k) <$> l).
-Proof.
-case: l => [|t l] /=; first by rewrite FMap.lookup_empty Frac.fsum_nil.
-elim: l t => [|u l IH] t /=.
-  by rewrite Frac.fsum_cons Frac.fsum_nil; ring.
-by rewrite lookup_dh_add IH !Frac.fsum_cons.
-Qed.
-
-Definition mono_frac (M : MSet.mset pre_term) : frac :=
-  Frac.fprod (Frac.var <$> elements M).
-
-Lemma frac_of_encode_mono M :
-  (∀ x, x ∈ elements M → is_mod x = false) →
-  frac_of (encode_mono M) = mono_frac M.
-Proof.
-move=> h; rewrite /encode_mono frac_of_fold_mul /mono_frac; congr Frac.fprod.
-apply: list_fmap_ext => i x ix.
-by apply: frac_of_atom; apply: h; apply: list_elem_of_lookup_2 ix.
-Qed.
-
-Lemma frac_of_encode_sum Ms :
-  (∀ M x, M ∈ Ms → x ∈ elements M → is_mod x = false) →
-  frac_of (encode_sum Ms) = Frac.fsum (mono_frac <$> Ms).
-Proof.
-move=> h; rewrite /encode_sum frac_of_fold_add -list_fmap_compose.
-congr Frac.fsum; apply: list_fmap_ext => i M iM /=.
-by apply: frac_of_encode_mono => x; apply: h;
-  apply: list_elem_of_lookup_2 iM.
-Qed.
-
-Lemma frac_of_encode_signed P N :
-  (∀ M x, M ∈ P → x ∈ elements M → is_mod x = false) →
-  (∀ M x, M ∈ N → x ∈ elements M → is_mod x = false) →
-  frac_of (encode_signed P N) =
-  Frac.add (Frac.fsum (mono_frac <$> P))
-    (Frac.opp (Frac.fsum (mono_frac <$> N))).
-Proof.
-move=> hP hN.
-have eP := frac_of_encode_sum P hP; have eN := frac_of_encode_sum N hN.
-case: N hN eN => [|n N] hN eN.
-  by rewrite /encode_signed eP Frac.fsum_nil; ring.
-case: P hP eP => [|m P] hP eP.
-  rewrite -[frac_of _]/(Frac.opp (frac_of (encode_sum (n :: N)))).
-  by rewrite eN Frac.fsum_nil; ring.
-rewrite -[frac_of _]/(Frac.add (frac_of (encode_sum (m :: P)))
-                          (Frac.opp (frac_of (encode_sum (n :: N))))).
-by rewrite eP eN.
-Qed.
-
-Lemma fsum_mono_frac (X : MSet.mset (MSet.mset pre_term)) :
-  Frac.fsum (mono_frac <$> elements X) = Frac.msum Frac.var X.
-Proof.
-rewrite Frac.msumE; congr Frac.fsum.
-by apply: list_fmap_ext => i M _; rewrite Frac.mono_valE.
-Qed.
-
 Lemma frac_of_encode_poly p :
   (∀ x, x ∈ Poly.vars p → is_mod x = false) →
   frac_of (encode_poly p) = Frac.of_poly p.
 Proof.
-move=> h.
-have hX (X : MSet.mset (MSet.mset pre_term)) :
-    (∀ M, M ∈ X → M ∈ Poly.car p) →
-    ∀ M x, M ∈ elements X → x ∈ elements M → is_mod x = false.
-  move=> hX' M x MX xM; apply: h; apply/Poly.elem_of_vars; exists M.
-  split; first by apply: hX'; apply/MSet.elem_of_elements.
-  exact/MSet.elem_of_elements.
-rewrite /encode_poly frac_of_encode_signed; first last.
-- by apply: hX => M MX; right.
-- by apply: hX => M MX; left.
-rewrite !fsum_mono_frac -Frac.subE -Frac.evalE.
-rewrite (Frac.eval_ext _ (λ x, Frac.of_poly (Poly.var (id x)))); last first.
-  by move=> *; rewrite Frac.varE.
-by rewrite Frac.eval_var_map Poly.map_id_ext.
+move=> h; rewrite /encode_poly -Frac.peval_var.
+apply: (Poly.eval_hom frac_of).
+- by move=> a b.
+- by move=> a.
+- by move=> a b.
+- move=> m x mp xm /=; apply: frac_of_atom; apply: h.
+  by apply/Poly.elem_of_vars; exists m.
 Qed.
 
 #[local] Lemma frac_of_mod_of_frac_atoms r :
   (∀ x, x ∈ Frac.vars r → is_mod x = false) →
   frac_of (mod_of_frac r) = r.
 Proof.
-move=> h.
-have hn := frac_of_encode_poly (Frac.num r) (λ x xv, h x (vars_num _ _ xv)).
-have hd := frac_of_encode_poly (Frac.den r) (λ x xv, h x (vars_den _ _ xv)).
-rewrite /mod_of_frac; case: bool_decide_reflect => [e|_].
-  rewrite hn; apply: Frac.num_den_inj.
-    exact: Frac.num_of_poly.
-  by rewrite Frac.den_of_poly e.
-rewrite /= hn hd -Frac.divE -Frac.make_div; exact: Frac.make_num_den.
-Qed.
-
-Lemma fsum_lookup_list (l : list (pre_term * frac)) k :
-  StronglySorted lexico (FMap.keys l) →
-  Frac.fsum ((λ e, if bool_decide (k = e.1) then e.2 else Frac.zero) <$> l) =
-  FMap.lookup_list Frac.zero k l.
-Proof.
-elim: l => [|[b v] l IH] /= sl; first by rewrite Frac.fsum_nil.
-have [sl' bl] : StronglySorted lexico (FMap.keys l) ∧
-    Forall (lexico b) (FMap.keys l) := StronglySorted_inv sl.
-rewrite Frac.fsum_cons IH //; case: bool_decide_reflect => [->|_].
-  by rewrite FMap.lookup_list_lexico //; ring.
-by ring.
+move=> h; rewrite /mod_of_frac -[RHS]Frac.eval_var_id.
+apply: (Frac.eval_hom frac_of).
+- by move=> a b.
+- by move=> a.
+- by move=> a b.
+- by move=> a.
+- by move=> x xr /=; apply: frac_of_atom; apply: h.
 Qed.
 
 #[local] Lemma dh_map_dh_of_atoms m :
@@ -382,40 +236,26 @@ Qed.
   (∀ k x, x ∈ Frac.vars (m !!! k) → is_mod x = false) →
   dh_map (dh_of m) = m.
 Proof.
-move=> hk hv; apply/FMap.fmap_eq => k.
-rewrite /dh_of dh_map_fold -list_fmap_compose.
-have E : ∀ e, e ∈ FMap.to_list m →
-    ((λ t, dh_map t !!! k) ∘ (λ e, mk_exp e.1 e.2)) e =
-    if bool_decide (k = e.1) then e.2 else Frac.zero.
-  move=> [b v] /FMap.elem_of_to_list [bv nv] /=.
-  have gb : is_dh b = false by apply: hk; rewrite bv.
-  rewrite /mk_exp /=; case: bool_decide_reflect => [->|_].
-    by rewrite dh_map_base // FMap.lookup_singleton.
-  rewrite /= lookup_dh_scale dh_map_base // FMap.lookup_singleton.
-  rewrite frac_of_mod_of_frac_atoms; last by rewrite -bv; apply: hv.
-  by case: bool_decide; ring.
-rewrite (list_fmap_ext _ _ _
-  (λ i e ie, E e (list_elem_of_lookup_2 _ _ _ ie))).
-rewrite fsum_lookup_list ?FMap.lookupE ?FMap.to_listE //.
-by rewrite FMap.keys_fmap -FMap.to_listE; exact: FMap.to_list_sorted.
+move=> hk hv; rewrite /dh_of -[RHS]Vec.eval_basis_id.
+apply: (Vec.eval_hom dh_map).
+- by move=> a b.
+- move=> k r /FMap.elem_of_to_list [kr nr] /=.
+  by rewrite dh_map_base // hk // kr.
+- move=> k r /FMap.elem_of_to_list [kr nr] /=.
+  rewrite dh_map_base ?hk ?kr // frac_of_mod_of_frac_atoms // => x.
+  by rewrite -kr; apply: hv.
 Qed.
+
+Lemma lookup_add_neq0 m1 m2 k :
+  Vec.add m1 m2 !!! k ≠ Frac.zero →
+  m1 !!! k ≠ Frac.zero ∨ m2 !!! k ≠ Frac.zero.
+Proof. exact: Vec.lookup_add_neq0. Qed.
 
 Lemma mod_of_frac_var a : mod_of_frac (Frac.var a) = a.
-Proof.
-rewrite /mod_of_frac Frac.varE Frac.den_of_poly bool_decide_true //.
-rewrite /encode_poly Frac.num_of_poly.
-have -> : Poly.car (Poly.var a) = {[+ {[+ a +]} +]}.
-  by rewrite -(Frac.car_num_var a) Frac.num_of_poly.
-rewrite SMS.pos_singleton SMS.neg_singleton MSet.elements_singleton.
-by rewrite MSet.elements_empty /= /encode_sum /= /encode_mono
-  MSet.elements_singleton.
-Qed.
+Proof. exact: Frac.eval_var. Qed.
 
 Lemma dh_of_single k : dh_of {[k := Frac.one]} = k.
-Proof.
-rewrite /dh_of FMap.to_list_singleton; last exact: Frac.one_neq0.
-by rewrite /= /mk_exp bool_decide_true.
-Qed.
+Proof. exact: (Vec.eval_basis _ _ _ id k). Qed.
 
 End RoundTrips.
 
@@ -460,15 +300,15 @@ Proof. by case: t => [[]|[] ?|[] ? ?]. Qed.
 Lemma dh_map_gone : dh_map (PT0 O0GOne) = ∅.
 Proof. by []. Qed.
 
-Lemma dh_map_ginv t : dh_map (PT1 O1GInv t) = dh_opp (dh_map t).
+Lemma dh_map_ginv t : dh_map (PT1 O1GInv t) = Vec.opp (dh_map t).
 Proof. by []. Qed.
 
 Lemma dh_map_gmul2 t1 t2 :
-  dh_map (PT2 O2GMul t1 t2) = dh_add (dh_map t1) (dh_map t2).
+  dh_map (PT2 O2GMul t1 t2) = Vec.add (dh_map t1) (dh_map t2).
 Proof. by []. Qed.
 
 Lemma dh_map_exp2 t1 t2 :
-  dh_map (PT2 O2Exp t1 t2) = dh_scale (frac_of t2) (dh_map t1).
+  dh_map (PT2 O2Exp t1 t2) = Vec.scale (frac_of t2) (dh_map t1).
 Proof. by []. Qed.
 
 Lemma normalize_gone : normalize (PT0 O0GOne) = dh_of ∅.
@@ -529,14 +369,14 @@ elim: t => [o|o t IH|o t1 IH1 t2 IH2].
   move=> _; rewrite dh_map_gone; split=> k; rewrite FMap.lookup_empty //.
   exact: Frac.all_vars_zero.
 - case: o => [kt| | | |]; try by move=> h; apply: gall_ok_leaf.
-  move=> /IH [k1 v1]; split=> k; rewrite dh_map_ginv lookup_dh_opp.
+  move=> /IH [k1 v1]; split=> k; rewrite dh_map_ginv Vec.lookup_opp.
     by move=> nk; apply: k1 => e; apply: nk; rewrite e Frac.opp_zero.
   exact: Frac.all_vars_opp.
 - case: o => [| | | | |]; try by move=> h; apply: gall_ok_leaf.
   + move=> [/IH1 [k1 v1] /IH2 [k2 v2]]; split=> k; rewrite dh_map_gmul2.
-      by case/lookup_dh_add_neq0; [apply: k1|apply: k2].
-    rewrite lookup_dh_add; exact: Frac.all_vars_add.
-  + move=> [/IH1 [k1 v1] fe]; split=> k; rewrite dh_map_exp2 lookup_dh_scale.
+      by case/lookup_add_neq0; [apply: k1|apply: k2].
+    rewrite Vec.lookup_add; exact: Frac.all_vars_add.
+  + move=> [/IH1 [k1 v1] fe]; split=> k; rewrite dh_map_exp2 Vec.lookup_scale.
       by move=> nk; apply: k1 => z; apply: nk; rewrite z Frac.mul_zero_l.
     by apply: Frac.all_vars_mul => //; apply: fall_vars.
 Qed.
@@ -590,18 +430,18 @@ elim: s => [o|o s IH|o s1 IH1 s2 IH2].
 - case: o => [kt| | | |]; try by move=> [h _]; rewrite h.
   move=> h; rewrite normalize_ginv dh_map_ginv (IH h).
   have [k1 v1] := gall_ok _ _ s h.
-  apply: R => k; rewrite lookup_dh_opp.
+  apply: R => k; rewrite Vec.lookup_opp.
     by move=> nk; apply: k1 => e; apply: nk; rewrite e Frac.opp_zero.
   exact: Frac.all_vars_opp.
 - case: o => [| | | | |]; try by move=> [h _]; rewrite h.
   + move=> [h1 h2]; rewrite normalize_gmul dh_map_gmul2 (IH1 h1) (IH2 h2).
     have [k1 v1] := gall_ok _ _ _ h1; have [k2 v2] := gall_ok _ _ _ h2.
-    apply: R => k; first by case/lookup_dh_add_neq0; [apply: k1|apply: k2].
-    rewrite lookup_dh_add; exact: Frac.all_vars_add.
+    apply: R => k; first by case/lookup_add_neq0; [apply: k1|apply: k2].
+    rewrite Vec.lookup_add; exact: Frac.all_vars_add.
   + move=> [h1 h2].
     rewrite normalize_exp dh_map_exp2 (IH1 h1) (normalize_frac_of _ h2).
     have [k1 v1] := gall_ok _ _ _ h1.
-    apply: R => k; rewrite lookup_dh_scale.
+    apply: R => k; rewrite Vec.lookup_scale.
       by move=> nk; apply: k1 => z; apply: nk; rewrite z Frac.mul_zero_l.
     by apply: Frac.all_vars_mul => //; apply: fall_vars.
 Qed.
@@ -615,46 +455,21 @@ case: s => [[]|[] s1|[] s1 s2] //= _.
 - by move=> [h1 h2]; rewrite normalize_dh_map // normalize_frac_of.
 Qed.
 
-Lemma fall_fold_tree o u P l : o = O2Add ∨ o = O2Mul → fall P u →
-  (∀ x, x ∈ l → fall P x) → fall P (fold_tree (PT2 o) u l).
-Proof.
-move=> ho hu; case: l => [|t l] //= hl.
-elim: l t hl => [|t' l IH] t hl /=; first exact: hl (list_elem_of_here _ _).
-have IH' := IH t' (λ x xl, hl x (list_elem_of_further _ _ _ xl)).
-move: IH'; case: ho => -> /= IH'; split=> //;
-  by apply: hl; apply: list_elem_of_here.
-Qed.
-
 Lemma fall_encode_poly P p :
   (∀ x, x ∈ Poly.vars p → P x ∧ is_mod x = false) → fall P (encode_poly p).
 Proof.
-move=> h.
-have hM : ∀ M, M ∈ Poly.car p → fall P (encode_mono M).
-  move=> M Mp; apply: fall_fold_tree; [by right|done|].
-  move=> x /MSet.elem_of_elements xM.
-  have [px fx] : P x ∧ is_mod x = false.
-    by apply: h; apply/Poly.elem_of_vars; exists M.
-  by rewrite fall_leaf.
-have hS : ∀ Ms, (∀ M, M ∈ Ms → M ∈ Poly.car p) → fall P (encode_sum Ms).
-  move=> Ms hMs; apply: fall_fold_tree; [by left|done|] => t.
-  by move=> /list_elem_of_fmap [M [-> /hMs /hM]].
-have hP : fall P (encode_sum (elements (SMS.pos (Poly.car p)))).
-  by apply: hS => M /MSet.elem_of_elements MP; left.
-have hN : fall P (encode_sum (elements (SMS.neg (Poly.car p)))).
-  by apply: hS => M /MSet.elem_of_elements MN; right.
-rewrite /encode_poly; move: hP hN.
-case: (elements (SMS.neg _)) => [|n N];
-  by case: (elements (SMS.pos _)) => [|m M] //=.
+move=> h; apply: Poly.eval_ind => // m x mp xm.
+have [px fx] : P x ∧ is_mod x = false.
+  by apply: h; apply/Poly.elem_of_vars; exists m.
+by rewrite /= fall_leaf.
 Qed.
 
 Lemma fall_mod_of_frac P r :
   (∀ x, x ∈ Frac.vars r → P x ∧ is_mod x = false) →
   fall P (mod_of_frac r).
 Proof.
-move=> h.
-have hn := fall_encode_poly P (Frac.num r) (λ x xv, h x (vars_num _ _ xv)).
-have hd := fall_encode_poly P (Frac.den r) (λ x xv, h x (vars_den _ _ xv)).
-by rewrite /mod_of_frac; case: bool_decide.
+move=> h; apply: Frac.eval_ind => // x /h [px fx].
+by rewrite /= fall_leaf.
 Qed.
 
 Lemma gall_dh_of Pb Pe m :
@@ -662,17 +477,14 @@ Lemma gall_dh_of Pb Pe m :
   (∀ k x, x ∈ Frac.vars (m !!! k) → Pe x ∧ is_mod x = false) →
   gall Pb Pe (dh_of m).
 Proof.
-move=> hk hv.
-have hf : ∀ e, e ∈ FMap.to_list m → gall Pb Pe (mk_exp e.1 e.2).
-  move=> [b v] /FMap.elem_of_to_list [bv nv].
-  have [pb gb] := hk b ltac:(by rewrite bv).
-  rewrite /mk_exp /=; case: bool_decide; first by rewrite gall_leaf.
+move=> hk hv; apply: Vec.eval_ind => //.
+- move=> k r /FMap.elem_of_to_list [kr nr].
+  have [pb gb] := hk k ltac:(by rewrite kr).
+  by rewrite /= gall_leaf.
+- move=> k r /FMap.elem_of_to_list [kr nr].
+  have [pb gb] := hk k ltac:(by rewrite kr).
   split; first by rewrite gall_leaf.
-  by apply: fall_mod_of_frac => x; rewrite -bv; apply: hv.
-rewrite /dh_of; case: (FMap.to_list m) hf => [|e l] //= hf.
-elim: l e hf => [|e' l IH] e hf /=; first exact: hf (list_elem_of_here _ _).
-split; first exact: hf (list_elem_of_here _ _).
-by apply: IH => e'' he''; apply: hf; apply: list_elem_of_further.
+  by apply: fall_mod_of_frac => x; rewrite -kr; apply: hv.
 Qed.
 
 #[local] Lemma normalize_mod_of_frac r :
@@ -855,7 +667,7 @@ elim: t => [o|o t IH|o t1 IH1 t2 IH2].
     exact: av.
   + apply: frac_case; apply/Frac.all_vars_iff; apply: Frac.all_vars_inv.
     exact: av.
-  + apply: dh_case => k; rewrite lookup_dh_opp.
+  + apply: dh_case => k; rewrite Vec.lookup_opp.
       by move=> nk; apply: (dk _ IH) => e; apply: nk; rewrite e Frac.opp_zero.
     by apply: Frac.all_vars_opp; apply: dv.
 - case: o => [| | | | |] /=; try by apply: canon_free2.
@@ -864,9 +676,9 @@ elim: t => [o|o t IH|o t1 IH1 t2 IH2].
   + apply: frac_case; apply/Frac.all_vars_iff.
     by apply: Frac.all_vars_mul; apply: av.
   + apply: dh_case => k.
-      by case/lookup_dh_add_neq0; [apply: (dk _ IH1)|apply: (dk _ IH2)].
-    by rewrite lookup_dh_add; apply: Frac.all_vars_add; apply: dv.
-  + apply: dh_case => k; rewrite lookup_dh_scale.
+      by case/lookup_add_neq0; [apply: (dk _ IH1)|apply: (dk _ IH2)].
+    by rewrite Vec.lookup_add; apply: Frac.all_vars_add; apply: dv.
+  + apply: dh_case => k; rewrite Vec.lookup_scale.
       move=> nk; apply: (dk _ IH1) => z; apply: nk.
       by rewrite z Frac.mul_zero_l.
     by apply: Frac.all_vars_mul; [apply: dv|apply: av].
@@ -882,16 +694,10 @@ Proof. exact: (proj1 (canon_props _ (canon_normalize t))). Qed.
 
 (** ** Recognizers *)
 
-Definition is_mono_poly (p : poly) : bool :=
-  match elements (SMS.pos (Poly.car p)), elements (SMS.neg (Poly.car p)) with
-  | [_], [] => true
-  | _, _ => false
-  end.
-
 (* [is_exp] and [is_gmul] are exclusive: [public] recurses on the factors of a
    group product, and the only factor of an exponential is itself. *)
 Definition is_exp pt :=
-  if pt is PT2 O2Exp _ e then is_mono_poly (Frac.num (frac_of e)) else false.
+  if pt is PT2 O2Exp _ e then Poly.is_mono (Frac.num (frac_of e)) else false.
 Definition is_gmul pt := is_dh pt && negb (is_exp pt).
 Definition is_nonce pt := if pt is PT0 (O0Nonce _) then true else false.
 
@@ -901,7 +707,7 @@ Definition is_non_free pt := is_mod pt || is_dh pt.
 
 Lemma is_dh_exp_gmul pt : is_dh pt = is_exp pt || is_gmul pt.
 Proof.
-by rewrite /is_gmul; case: pt => [[]|[] ?|[] ? ?] //=; case: is_mono_poly.
+by rewrite /is_gmul; case: pt => [[]|[] ?|[] ? ?] //=; case: Poly.is_mono.
 Qed.
 
 Lemma Ndh_Nexp pt : negb (is_dh pt) → negb (is_exp pt).
@@ -932,17 +738,11 @@ Definition one := PT0 O0One.
 (** The atoms of a pre-term are the variables of its fraction. *)
 Definition atoms pt : list pre_term := Frac.vars (frac_of pt).
 
-(** [mod_subst r] evaluates a fraction whose atoms may be exponents. *)
-Definition mod_subst (r : frac) : pre_term := mod_of_frac (Frac.bind frac_of r).
-
-Definition dh_sum (s : SMS.sms pre_term) : dhmap :=
-  foldr (λ t m, dh_add (dh_map t) m)
-    (foldr (λ t m, dh_add (dh_opp (dh_map t)) m) ∅ (elements (SMS.neg s)))
-    (elements (SMS.pos s)).
+Definition dh_sum (s : SMS.sms pre_term) : dhmap := Vec.ssum dh_map s.
 
 Definition gmul (s : SMS.sms pre_term) : pre_term := dh_of (dh_sum s).
 
-Definition exp_frac b (r : frac) : pre_term := dh_of (dh_scale r (dh_map b)).
+Definition exp_frac b (r : frac) : pre_term := dh_of (Vec.scale r (dh_map b)).
 
 Definition exp b e : pre_term := exp_frac b (frac_of e).
 
@@ -1055,23 +855,8 @@ Lemma frac_of_one : frac_of one = Frac.one.
 Proof. by []. Qed.
 
 Lemma lookup_dh_sum s k :
-  dh_sum s !!! k =
-  Frac.sub (Frac.fsum ((λ t, dh_map t !!! k) <$> elements (SMS.pos s)))
-           (Frac.fsum ((λ t, dh_map t !!! k) <$> elements (SMS.neg s))).
-Proof.
-rewrite /dh_sum Frac.subE.
-have N : ∀ l, foldr (λ t m, dh_add (dh_opp (dh_map t)) m) ∅ l !!! k =
-              Frac.opp (Frac.fsum ((λ t, dh_map t !!! k) <$> l)).
-  elim=> [|t l IH] /=.
-    by rewrite FMap.lookup_empty Frac.fsum_nil Frac.opp_zero.
-  rewrite lookup_dh_add lookup_dh_opp IH Frac.fsum_cons.
-  by move: (dh_map t !!! k) (Frac.fsum _) => a b; ring.
-elim: (elements (SMS.pos s)) => [|t l IH] /=.
-  by rewrite N Frac.fsum_nil (left_id Frac.zero Frac.add).
-rewrite lookup_dh_add IH Frac.fsum_cons.
-by move: (dh_map t !!! k) (Frac.fsum ((λ t, _) <$> l)) (Frac.opp _) => a b c;
-  ring.
-Qed.
+  dh_sum s !!! k = Frac.ssum (λ t, dh_map t !!! k) s.
+Proof. exact: Vec.lookup_ssum. Qed.
 
 Lemma lookup_to_list m k :
   m !!! k = FMap.lookup_list Frac.zero k (FMap.to_list m).
@@ -1133,17 +918,17 @@ Qed.
 Lemma wf_dh_empty : wf_dh ∅.
 Proof. by move=> k; rewrite FMap.lookup_empty. Qed.
 
-Lemma wf_dh_add m1 m2 : wf_dh m1 → wf_dh m2 → wf_dh (dh_add m1 m2).
+Lemma wf_dh_add m1 m2 : wf_dh m1 → wf_dh m2 → wf_dh (Vec.add m1 m2).
 Proof.
-move=> w1 w2 k nz; rewrite lookup_dh_add.
+move=> w1 w2 k nz; rewrite Vec.lookup_add.
 have A : wf_frac (Frac.add (m1 !!! k) (m2 !!! k)).
   by apply: Frac.all_vars_add; apply: wf_dh_atoms.
-by case/lookup_dh_add_neq0: nz => [/w1|/w2] [wk [gk _]].
+by case/lookup_add_neq0: nz => [/w1|/w2] [wk [gk _]].
 Qed.
 
-Lemma wf_dh_opp m : wf_dh m → wf_dh (dh_opp m).
+Lemma wf_dh_opp m : wf_dh m → wf_dh (Vec.opp m).
 Proof.
-move=> w k; rewrite lookup_dh_opp => nz.
+move=> w k; rewrite Vec.lookup_opp => nz.
 have n : m !!! k ≠ Frac.zero by move=> e; apply: nz; rewrite e Frac.opp_zero.
 have [wk [gk ak]] := w k n; split=> //; split=> //.
 exact: Frac.all_vars_opp.
@@ -1151,9 +936,9 @@ Qed.
 
 Lemma wf_dh_scale r m :
   wf_frac r → wf_dh m →
-    wf_dh (dh_scale r m).
+    wf_dh (Vec.scale r m).
 Proof.
-move=> ar w k; rewrite lookup_dh_scale => nz.
+move=> ar w k; rewrite Vec.lookup_scale => nz.
 have n : m !!! k ≠ Frac.zero by move=> e; apply: nz; rewrite e Frac.mul_zero_l.
 have [wk [gk ak]] := w k n; split=> //; split=> //.
 exact: Frac.all_vars_mul.
@@ -1161,17 +946,11 @@ Qed.
 
 Lemma wf_dh_sum s : (∀ t, t ∈ s → wf t) → wf_dh (dh_sum s).
 Proof.
-move=> h; rewrite /dh_sum.
-have hp : ∀ t, t ∈ elements (SMS.pos s) → wf t.
-  by move=> t /MSet.elem_of_elements tp; apply: h; apply: SMS.elem_of_pos.
-have hn : ∀ t, t ∈ elements (SMS.neg s) → wf t.
-  by move=> t /MSet.elem_of_elements tn; apply: h; apply: SMS.elem_of_neg.
-elim: (elements (SMS.pos s)) hp => [_|t l IH hp] /=; last first.
-  apply: wf_dh_add; first by apply: wf_dh_map; apply: hp; left.
-  by apply: IH => t' t'l; apply: hp; right.
-elim: (elements (SMS.neg s)) hn => [_|t l IH hn] /=; first exact: wf_dh_empty.
-apply: wf_dh_add; first by apply: wf_dh_opp; apply: wf_dh_map; apply: hn; left.
-by apply: IH => t' t'l; apply: hn; right.
+move=> h; rewrite /dh_sum /Vec.ssum; apply: SMS.eval_ind.
+- exact: wf_dh_empty.
+- by move=> t ts; apply: wf_dh_map; apply: h.
+- by move=> a b; exact: wf_dh_add.
+- by move=> a; exact: wf_dh_opp.
 Qed.
 
 Lemma wf_gmul s : (∀ t, t ∈ s → wf t) → wf (gmul s).
@@ -1193,7 +972,7 @@ Proof.
 move=> gb ar nr; rewrite /mk_exp; case: bool_decide_reflect => [->|n1].
   exact: dh_map_Ndh.
 apply/FMap.fmap_eq => k.
-rewrite dh_map_exp2 lookup_dh_scale (dh_map_Ndh _ gb) frac_of_mod_of_frac //.
+rewrite dh_map_exp2 Vec.lookup_scale (dh_map_Ndh _ gb) frac_of_mod_of_frac //.
 rewrite !FMap.lookup_singleton.
 by case: bool_decide;
   [exact: (left_id Frac.one Frac.mul)|exact: Frac.mul_zero_l].
@@ -1201,53 +980,30 @@ Qed.
 
 Lemma dh_of_singleton b r :
   r ≠ Frac.zero → dh_of {[b := r]} = mk_exp b r.
-Proof. by move=> nr; rewrite /dh_of FMap.to_list_singleton. Qed.
+Proof. by move=> nr; rewrite /dh_of Vec.evalE FMap.eval_singleton. Qed.
 
 Lemma mod_of_frac_zero : mod_of_frac Frac.zero = PT0 O0Zero.
-Proof.
-rewrite /mod_of_frac Frac.den_zero bool_decide_true // Frac.num_zero.
-by rewrite /encode_poly Poly.car_zero SMS.pos_empty SMS.neg_empty
-  MSet.elements_empty.
-Qed.
+Proof. exact: Frac.eval_zero. Qed.
 
 Lemma mod_of_frac_one : mod_of_frac Frac.one = PT0 O0One.
-Proof.
-rewrite /mod_of_frac Frac.den_one bool_decide_true // Frac.num_one.
-rewrite /encode_poly Poly.oneE Poly.car_mono.
-rewrite SMS.pos_singleton SMS.neg_singleton.
-rewrite MSet.elements_singleton MSet.elements_empty /=.
-by rewrite /encode_sum /= /encode_mono MSet.elements_empty.
-Qed.
+Proof. exact: Frac.eval_one. Qed.
 
 Lemma dh_of_empty : dh_of ∅ = PT0 O0GOne.
-Proof. by rewrite /dh_of FMap.to_listE. Qed.
+Proof. exact: Vec.eval_empty. Qed.
 
-Lemma is_mono_polyP p : is_mono_poly p ↔ ∃ n, p = Poly.mono n.
-Proof.
-rewrite /is_mono_poly; split; last first.
-  move=> [n ->]; rewrite Poly.car_mono SMS.pos_singleton SMS.neg_singleton.
-  by rewrite MSet.elements_singleton MSet.elements_empty.
-destruct (elements (SMS.pos (Poly.car p))) as [|n [|? ?]] eqn:EP;
-  destruct (elements (SMS.neg (Poly.car p))) as [|? ?] eqn:EN; try done.
-move=> _; exists n; apply: Poly.car_inj; rewrite Poly.car_mono.
-apply: SMS.sms_eq.
-  rewrite SMS.pos_singleton -(MSet.of_list_elements (SMS.pos _)) EP.
-  by rewrite MSet.of_list_cons MSet.of_list_nil (right_id ∅ (⊎)).
-by rewrite SMS.neg_singleton (MSet.elements_empty_inv _ EN).
-Qed.
 
 (** An encoded fraction whose head is not a field operation is a lone
     atom. *)
 Lemma mod_of_frac_Nmod r : is_mod (mod_of_frac r) = false →
   ∃ a, r = Frac.of_poly (Poly.var a) ∧ mod_of_frac r = a.
 Proof.
-rewrite /mod_of_frac; case: bool_decide_reflect => [d1|//].
-rewrite /encode_poly /encode_signed.
+rewrite /mod_of_frac Frac.evalE; case: bool_decide_reflect => [d1|//].
+rewrite Poly.evalE SMS.evalE.
 destruct (elements (SMS.neg (Poly.car (Frac.num r)))) as [|n N] eqn:EN;
   last by destruct (elements (SMS.pos (Poly.car (Frac.num r)))).
-rewrite /encode_sum.
+rewrite MSet.evalE.
 destruct (elements (SMS.pos (Poly.car (Frac.num r)))) as [|M [|M' Ms]] eqn:EP;
-  rewrite //= /encode_mono.
+  rewrite //= MSet.evalE.
 destruct (elements M) as [|a [|a' l]] eqn:EM => //= _.
 exists a; split=> //.
 apply: Frac.num_den_inj; rewrite ?Frac.num_of_poly ?Frac.den_of_poly //.
@@ -1264,14 +1020,14 @@ Lemma dh_of_exp_shape m b e : wf_dh m → dh_of m = PT2 O2Exp b e →
   m = {[b := frac_of e]} ∧ frac_of e ≠ Frac.one ∧ frac_of e ≠ Frac.zero ∧
   e = mod_of_frac (frac_of e).
 Proof.
-move=> wm; rewrite /dh_of.
+move=> wm; rewrite /dh_of Vec.evalE FMap.evalE.
 have hl : ∀ k v, (k, v) ∈ FMap.to_list m → m !!! k = v ∧ v ≠ Frac.zero.
   by move=> k v /FMap.elem_of_to_list.
 case E: (FMap.to_list m) hl => [|[k v] [|kv l]] //= hl.
 have [mk nv] := hl k v (list_elem_of_here _ _).
 have [_ [gk av]] := wm k ltac:(by rewrite mk).
 rewrite mk in av.
-rewrite /mk_exp; case: bool_decide_reflect => [v1|n1] ek.
+case: bool_decide_reflect => [v1|n1] ek.
   by move: gk; rewrite ek.
 case: ek => <- <-; rewrite frac_of_mod_of_frac //.
 split=> //; apply/FMap.fmap_eq => k'.

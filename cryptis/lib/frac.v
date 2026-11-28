@@ -23,17 +23,18 @@
     the [x]-adic valuation of [f].  [mono_num f] and [mono_den f] say that
     the numerator or the denominator of [f] is a monomial, and [laurent f]
     that both are, i.e. that [f] is a Laurent monomial.  [map f r]
-    renames variables, [eval φ p] substitutes [φ x] for every variable [x] of
-    a polynomial (a ring morphism), and [bind φ r] substitutes in a fraction
-    by dividing the evaluated numerator by the evaluated denominator.  The
-    operations are locked, since computing with them in proofs is slow;
-    [unlock] exposes their definitions. *)
+    renames variables.  [eval radd rO ropp rmul rI rinv f r] evaluates [r]
+    in any field-like structure, sending [var x] to [f x] on the nose; up to
+    an equivalence it is a field morphism on the fractions whose variables
+    [f] sends to units ([eval_add], [eval_mul], [eval_inv]).  The operations
+    are locked, since computing with them in proofs is slow; [unlock]
+    exposes their definitions. *)
 
 From elpi.apps Require Import locker.
 From mathcomp Require Import ssreflect.
 From stdpp Require Import list numbers proof_irrel.
-From Stdlib Require Import ZArith Lia Ring Field.
-From cryptis.lib Require Import mset sms poly poly_gcd.
+From Stdlib Require Import ZArith Lia Ring Field Setoid Morphisms.
+From cryptis.lib Require Import fold mset sms poly poly_gcd.
 
 Module Frac.
 
@@ -729,6 +730,12 @@ Qed.
 Definition all_vars (P : T → Prop) f : Prop :=
   ∀ m x, m ∈ Poly.car (num f) ∨ m ∈ Poly.car (den f) → x ∈ m → P x.
 
+Lemma vars_num f x : x ∈ Poly.vars (num f) → x ∈ vars f.
+Proof. by move=> h; rewrite /vars elem_of_app; left. Qed.
+
+Lemma vars_den f x : x ∈ Poly.vars (den f) → x ∈ vars f.
+Proof. by move=> h; rewrite /vars elem_of_app; right. Qed.
+
 Lemma all_vars_iff (P : T → Prop) f :
   all_vars P f ↔ ∀ x, x ∈ vars f → P x.
 Proof.
@@ -1197,15 +1204,346 @@ Proof.
 rewrite !mapE !Poly.map_id_ext //; exact: make_num_den.
 Qed.
 
-(** ** Substitution
+(** ** Evaluation
 
-    [eval φ p] substitutes the fraction [φ x] for every variable [x] of the
-    polynomial [p]; it is a ring morphism ([eval_add], [eval_mul]).
-    [bind φ r] substitutes in a fraction by dividing the evaluated numerator
-    by the evaluated denominator, so that substituting variables for
-    variables renames them ([bind_var_map]). *)
+    [eval radd rO ropp rmul rI rinv f r] evaluates the fraction [r] with [f]
+    on its variables: the evaluation of its numerator ([Poly.eval]), times
+    the inverse of the evaluation of its denominator unless the denominator
+    is [1].  So [eval … f (var x) = f x], [eval … zero = rO],
+    [eval … one = rI] and [eval … (of_poly p) = Poly.eval … f p] on the
+    nose.  Up to an equivalence for which the operations form a commutative
+    ring, it is a field morphism on the fractions whose variables satisfy a
+    predicate [P], provided that [f] sends every nonzero polynomial over [P]
+    to a unit ([eval_make], [eval_add], [eval_mul]); [eval_inv] also needs
+    unique inverses and [rinv rO ≈ rO] ([IsInv]). *)
 
-Section Eval.
+#[global] Instance frac_is_ring {T : Type} `{EqDecision T, Lexico T}
+    `{!StrictOrder (@lexico T _), !TrichotomyT (@lexico T _)} :
+  Poly.IsRing (=@{frac T}) zero one add mul opp.
+Proof.
+rewrite /Poly.IsRing; pose proof (frac_ring_theory (T := T)) as rt.
+split; [exact: (Radd_0_l rt)|exact: (Radd_comm rt)|exact: (Radd_assoc rt)
+       |exact: (Rmul_1_l rt)|exact: (Rmul_comm rt)|exact: (Rmul_assoc rt)
+       |exact: (Rdistr_l rt)|by []|exact: (Ropp_def rt)].
+Qed.
+
+Class IsInv {R : Type} (req : relation R) (rO rI : R) (rmul : R → R → R)
+    (rinv : R → R) : Prop := {
+  rinv_unique a b : req (rmul a b) rI → req (rinv a) b;
+  rinv_zero : req (rinv rO) rO;
+}.
+
+Section Evaluation.
+
+Context {T : Type} `{EqDecision T, Lexico T}
+  `{!StrictOrder (@lexico T _), !TrichotomyT (@lexico T _)}.
+Context {U : Type}.
+
+Implicit Types (r s : frac T) (p q : Poly.poly T).
+
+lock Definition eval (radd : U → U → U) (rO : U) (ropp : U → U)
+    (rmul : U → U → U) (rI : U) (rinv : U → U) (f : T → U) r : U :=
+  if bool_decide (den r = Poly.one) then
+    Poly.eval radd rO ropp rmul rI f (num r)
+  else rmul (Poly.eval radd rO ropp rmul rI f (num r))
+            (rinv (Poly.eval radd rO ropp rmul rI f (den r))).
+
+Lemma evalE radd rO ropp rmul rI rinv f r :
+  eval radd rO ropp rmul rI rinv f r =
+  if bool_decide (den r = Poly.one) then
+    Poly.eval radd rO ropp rmul rI f (num r)
+  else rmul (Poly.eval radd rO ropp rmul rI f (num r))
+            (rinv (Poly.eval radd rO ropp rmul rI f (den r))).
+Proof. by rewrite [eval]unlock. Qed.
+
+Lemma eval_of_poly radd rO ropp rmul rI rinv f p :
+  eval radd rO ropp rmul rI rinv f (of_poly p) =
+  Poly.eval radd rO ropp rmul rI f p.
+Proof. by rewrite evalE den_of_poly bool_decide_eq_true_2 // num_of_poly. Qed.
+
+Lemma eval_var radd rO ropp rmul rI rinv f x :
+  eval radd rO ropp rmul rI rinv f (var x) = f x.
+Proof. by rewrite varE eval_of_poly Poly.eval_var. Qed.
+
+Lemma eval_zero radd rO ropp rmul rI rinv f :
+  eval radd rO ropp rmul rI rinv f zero = rO.
+Proof. by rewrite zeroE eval_of_poly Poly.eval_zero. Qed.
+
+Lemma eval_one radd rO ropp rmul rI rinv f :
+  eval radd rO ropp rmul rI rinv f one = rI.
+Proof. by rewrite oneE eval_of_poly Poly.eval_one. Qed.
+
+Lemma eval_ind (Q : U → Prop) radd rO ropp rmul rI rinv f r :
+  Q rO → Q rI → (∀ x, x ∈ vars r → Q (f x)) →
+  (∀ a b, Q a → Q b → Q (radd a b)) → (∀ a, Q a → Q (ropp a)) →
+  (∀ a b, Q a → Q b → Q (rmul a b)) → (∀ a, Q a → Q (rinv a)) →
+  Q (eval radd rO ropp rmul rI rinv f r).
+Proof.
+move=> Q0 Q1 Qf Qadd Qopp Qmul Qinv.
+have Qp p : (∀ m x, m ∈ Poly.car p → x ∈ m → x ∈ vars r) →
+    Q (Poly.eval radd rO ropp rmul rI f p).
+  move=> h; apply: Poly.eval_ind => // m x mp xm; apply: Qf; exact: h mp xm.
+have Qn : Q (Poly.eval radd rO ropp rmul rI f (num r)).
+  apply: Qp => m x mr xm; rewrite /vars elem_of_app; left.
+  by apply/Poly.elem_of_vars; exists m.
+have Qd : Q (Poly.eval radd rO ropp rmul rI f (den r)).
+  apply: Qp => m x mr xm; rewrite /vars elem_of_app; right.
+  by apply/Poly.elem_of_vars; exists m.
+by rewrite evalE; case: bool_decide; auto.
+Qed.
+
+Section Field.
+
+Context {R : relation U} `{!Equivalence R}.
+Context {radd : U → U → U} {rO : U} {ropp : U → U}.
+Context {rmul : U → U → U} {rI : U} {rinv : U → U}.
+Context `{!Proper (R ==> R ==> R) radd, !Proper (R ==> R ==> R) rmul}.
+Context `{!Proper (R ==> R) ropp, !Proper (R ==> R) rinv}.
+Context `{RI : !Poly.IsRing R rO rI radd rmul ropp}.
+Context {f : T → U} {P : T → Prop}.
+
+Local Infix "≈" := R (at level 70).
+Local Abbreviation pe := (Poly.eval radd rO ropp rmul rI f).
+Local Abbreviation ev := (eval radd rO ropp rmul rI rinv f).
+Local Abbreviation Pv p := (∀ m x, m ∈ Poly.car p → x ∈ m → P x).
+
+#[local] Lemma rth :
+  ring_theory rO rI radd rmul (λ a b, radd a (ropp b)) ropp R.
+Proof. exact: RI. Qed.
+
+#[local] Lemma rsetoid : Setoid_Theory U R.
+Proof. exact: _. Qed.
+
+#[local] Lemma rext : ring_eq_ext radd rmul ropp R.
+Proof. by split; apply _. Qed.
+
+Add Ring U_ring : rth (setoid rsetoid rext).
+
+Hypothesis units : ∀ p, p ≠ Poly.zero → Pv p → rmul (pe p) (rinv (pe p)) ≈ rI.
+
+#[local] Lemma cross a b c d v w :
+  rmul b v ≈ rI → rmul d w ≈ rI → rmul a d ≈ rmul c b →
+  rmul a v ≈ rmul c w.
+Proof.
+move=> hb hd hx.
+transitivity (rmul (rmul a v) (rmul d w)); first by rewrite hd; ring.
+transitivity (rmul (rmul (rmul a d) v) w); first by ring.
+rewrite hx; transitivity (rmul (rmul c w) (rmul b v)); first by ring.
+by rewrite hb; ring.
+Qed.
+
+#[local] Lemma over_elem_poly vs p m x :
+  PolyGcd.over vs p → m ∈ Poly.car p → x ∈ m → x ∈ vs.
+Proof.
+move=> o mp xm; case: (decide (x ∈ vs)) => // nx; exfalso.
+have cx : 0 < MSet.count x m by apply/MSet.elem_of_count.
+move: mp => /(proj2 (Poly.coeff_neq0_elem _ _)) mp.
+have := PolyGcd.count_le_deg x m p mp.
+by rewrite (o x nx); lia.
+Qed.
+
+#[local] Lemma Pv_over vs p :
+  PolyGcd.over vs p → (∀ x, x ∈ vs → P x) → Pv p.
+Proof. by move=> o h m x mp xm; apply: h; exact: over_elem_poly o mp xm. Qed.
+
+#[local] Lemma Pv_num r : all_vars P r → Pv (num r).
+Proof. by move=> h m x mr xm; apply: (h m x) => //; left. Qed.
+
+#[local] Lemma Pv_den r : all_vars P r → Pv (den r).
+Proof. by move=> h m x mr xm; apply: (h m x) => //; right. Qed.
+
+#[local] Lemma all_vars_make' p q : Pv p → Pv q → all_vars P (make p q).
+Proof.
+move=> hp hq; apply: (all_vars_over _ (Poly.vars p ++ Poly.vars q)).
+  apply: over_make; apply: PolyGcd.over_intro => m x mr xm;
+    apply/elem_of_app; [left|right]; apply/Poly.elem_of_vars; by exists m.
+move=> x /elem_of_app [] /Poly.elem_of_vars [m [mr xm]];
+  [exact: hp mr xm|exact: hq mr xm].
+Qed.
+
+#[local] Lemma over_vars2 r s :
+  PolyGcd.over (vars r ++ vars s) (num r) ∧
+  PolyGcd.over (vars r ++ vars s) (den r) ∧
+  PolyGcd.over (vars r ++ vars s) (num s) ∧
+  PolyGcd.over (vars r ++ vars s) (den s).
+Proof.
+have [h1 h2] : over (vars r ++ vars s) r.
+  by apply: over_vars_sub => x xr; apply/elem_of_app; left.
+have [h3 h4] : over (vars r ++ vars s) s.
+  by apply: over_vars_sub => x xs; apply/elem_of_app; right.
+by [].
+Qed.
+
+#[local] Lemma Pv_vars2 r s :
+  all_vars P r → all_vars P s → ∀ x, x ∈ vars r ++ vars s → P x.
+Proof.
+move=> /all_vars_iff hr /all_vars_iff hs x /elem_of_app [];
+  [exact: hr|exact: hs].
+Qed.
+
+Lemma eval_num_den r :
+  all_vars P r →
+  ∃ w, rmul (pe (den r)) w ≈ rI ∧ ev r ≈ rmul (pe (num r)) w.
+Proof.
+move=> hr; rewrite evalE; case: bool_decide_reflect => [e|ne].
+  by exists rI; rewrite e Poly.eval_one; split; ring.
+exists (rinv (pe (den r))); split; last reflexivity.
+by apply: units; [exact: den_neq0|exact: Pv_den hr].
+Qed.
+
+Lemma eval_make_inv p q w :
+  q ≠ Poly.zero → Pv p → Pv q → rmul (pe q) w ≈ rI →
+  ev (make p q) ≈ rmul (pe p) w.
+Proof.
+move=> nq hp hq hw.
+have [v [hv ->]] := eval_num_den (make p q) (all_vars_make' p q hp hq).
+apply: (cross _ _ _ _ _ _ hv hw).
+rewrite -(Poly.eval_mul f (num (make p q)) q) (make_spec p q nq).
+exact: Poly.eval_mul.
+Qed.
+
+Lemma eval_make p q :
+  q ≠ Poly.zero → Pv p → Pv q → ev (make p q) ≈ rmul (pe p) (rinv (pe q)).
+Proof. move=> nq hp hq; apply: eval_make_inv => //; exact: units. Qed.
+
+Lemma eval_add r s :
+  all_vars P r → all_vars P s → ev (add r s) ≈ radd (ev r) (ev s).
+Proof.
+move=> hr hs.
+have [wr [hwr er]] := eval_num_den r hr.
+have [ws [hws es]] := eval_num_den s hs.
+have [o1 [o2 [o3 o4]]] := over_vars2 r s.
+have hv := Pv_vars2 r s hr hs.
+have nD : (den r * den s)%P ≠ Poly.zero.
+  by apply: PolyGcd.mul_neq0; exact: den_neq0.
+have PN : Pv (num r * den s + num s * den r)%P.
+  apply: (Pv_over _ _ _ hv); apply: PolyGcd.over_add;
+    exact: PolyGcd.over_mul.
+have PD : Pv (den r * den s)%P.
+  by apply: (Pv_over _ _ _ hv); exact: PolyGcd.over_mul.
+have hw : rmul (pe (den r * den s)%P) (rmul wr ws) ≈ rI.
+  rewrite Poly.eval_mul.
+  transitivity (rmul (rmul (pe (den r)) wr) (rmul (pe (den s)) ws)).
+    by ring.
+  by rewrite hwr hws; ring.
+rewrite addE (eval_make_inv _ _ _ nD PN PD hw) er es.
+rewrite Poly.eval_add !Poly.eval_mul.
+transitivity (radd (rmul (rmul (pe (num r)) wr) (rmul (pe (den s)) ws))
+                   (rmul (rmul (pe (num s)) ws) (rmul (pe (den r)) wr))).
+  by ring.
+by rewrite hwr hws; ring.
+Qed.
+
+Lemma eval_mul r s :
+  all_vars P r → all_vars P s → ev (mul r s) ≈ rmul (ev r) (ev s).
+Proof.
+move=> hr hs.
+have [wr [hwr er]] := eval_num_den r hr.
+have [ws [hws es]] := eval_num_den s hs.
+have [o1 [o2 [o3 o4]]] := over_vars2 r s.
+have hv := Pv_vars2 r s hr hs.
+have nD : (den r * den s)%P ≠ Poly.zero.
+  by apply: PolyGcd.mul_neq0; exact: den_neq0.
+have PN : Pv (num r * num s)%P.
+  by apply: (Pv_over _ _ _ hv); exact: PolyGcd.over_mul.
+have PD : Pv (den r * den s)%P.
+  by apply: (Pv_over _ _ _ hv); exact: PolyGcd.over_mul.
+have hw : rmul (pe (den r * den s)%P) (rmul wr ws) ≈ rI.
+  rewrite Poly.eval_mul.
+  transitivity (rmul (rmul (pe (den r)) wr) (rmul (pe (den s)) ws)).
+    by ring.
+  by rewrite hwr hws; ring.
+rewrite mulE (eval_make_inv _ _ _ nD PN PD hw) er es Poly.eval_mul.
+by ring.
+Qed.
+
+Lemma eval_opp r : ev (opp r) ≈ ropp (ev r).
+Proof.
+by rewrite !evalE den_opp num_opp; case: bool_decide; rewrite Poly.eval_opp;
+  ring.
+Qed.
+
+Lemma eval_sub r s :
+  all_vars P r → all_vars P s → ev (sub r s) ≈ radd (ev r) (ropp (ev s)).
+Proof.
+move=> hr hs; rewrite subE (eval_add r (opp s) hr (all_vars_opp _ _ hs)).
+by rewrite eval_opp.
+Qed.
+
+Section Inv.
+
+Context `{RInv : !IsInv R rO rI rmul rinv}.
+
+Lemma eval_inv r : all_vars P r → ev (inv r) ≈ rinv (ev r).
+Proof.
+move=> hr; case: (decide (r = zero)) => [->|nz].
+  by rewrite inv_zero eval_zero rinv_zero.
+have nn := num_neq0 _ nz.
+have [w [hw er]] := eval_num_den r hr.
+have hn : rmul (pe (num r)) (rinv (pe (num r))) ≈ rI.
+  exact: units _ nn (Pv_num _ hr).
+rewrite invE (eval_make_inv _ _ _ nn (Pv_den _ hr) (Pv_num _ hr) hn).
+symmetry; apply: rinv_unique; rewrite er.
+transitivity (rmul (rmul (pe (num r)) (rinv (pe (num r))))
+                   (rmul (pe (den r)) w)); first by ring.
+by rewrite hn hw; ring.
+Qed.
+
+Lemma eval_div r s :
+  all_vars P r → all_vars P s → ev (div r s) ≈ rmul (ev r) (rinv (ev s)).
+Proof.
+move=> hr hs; rewrite divE (eval_mul r (inv s) hr (all_vars_inv _ _ hs)).
+by rewrite eval_inv.
+Qed.
+
+Lemma eval_unit r :
+  r ≠ zero → all_vars P r → rmul (ev r) (rinv (ev r)) ≈ rI.
+Proof.
+move=> nz hr; have hi := all_vars_inv _ _ hr.
+rewrite -(eval_inv r hr) -(eval_mul r (inv r) hr hi).
+have -> : mul r (inv r) = one.
+  by rewrite (comm mul r) mul_inv_l.
+by rewrite eval_one.
+Qed.
+
+End Inv.
+
+End Field.
+
+End Evaluation.
+
+Lemma eval_hom {T : Type} `{EqDecision T, Lexico T}
+    `{!StrictOrder (@lexico T _), !TrichotomyT (@lexico T _)}
+    {U U' : Type} (h : U → U') (radd : U → U → U) (rO : U) (ropp : U → U)
+    (rmul : U → U → U) (rI : U) (rinv : U → U) (radd' : U' → U' → U')
+    (ropp' : U' → U') (rmul' : U' → U' → U') (rinv' : U' → U')
+    (f : T → U) (g : T → U') (r : frac T) :
+  (∀ a b, h (radd a b) = radd' (h a) (h b)) → (∀ a, h (ropp a) = ropp' (h a)) →
+  (∀ a b, h (rmul a b) = rmul' (h a) (h b)) → (∀ a, h (rinv a) = rinv' (h a)) →
+  (∀ x, x ∈ vars r → h (f x) = g x) →
+  h (eval radd rO ropp rmul rI rinv f r) =
+  eval radd' (h rO) ropp' rmul' (h rI) rinv' g r.
+Proof.
+move=> ha ho hm hi hf; rewrite !evalE.
+have hn : h (Poly.eval radd rO ropp rmul rI f (num r)) =
+          Poly.eval radd' (h rO) ropp' rmul' (h rI) g (num r).
+  apply: Poly.eval_hom => // m x mr xm; apply: hf.
+  by rewrite /vars elem_of_app; left; apply/Poly.elem_of_vars; exists m.
+have hd : h (Poly.eval radd rO ropp rmul rI f (den r)) =
+          Poly.eval radd' (h rO) ropp' rmul' (h rI) g (den r).
+  apply: Poly.eval_hom => // m x mr xm; apply: hf.
+  by rewrite /vars elem_of_app; right; apply/Poly.elem_of_vars; exists m.
+by case: bool_decide; rewrite ?hm ?hi hn ?hd.
+Qed.
+
+(** ** Sums and products of lists
+
+    [fsum] and [fprod] add up and multiply lists of fractions.  They agree
+    with the folds behind [eval] ([fsum_fold_tree], [fprod_fold_tree]), so
+    the value of a monomial is a product ([peval_mono]), and evaluating at
+    variables renames them ([peval_var_map]). *)
+
+Section Lists.
 
 Context {T U : Type}.
 Context `{EqDecision T, Lexico T}
@@ -1221,18 +1559,6 @@ Implicit Types (φ : T → frac U) (p q : Poly.poly T) (m n : MSet.mset T).
 lock Definition fsum (l : list (frac U)) : frac U := foldr add zero l.
 lock Definition fprod (l : list (frac U)) : frac U := foldr mul one l.
 
-(** The value of a monomial and the sum of the values of a multiset of
-    monomials. *)
-lock Definition mono_val φ m : frac U := fprod (φ <$> elements m).
-lock Definition msum φ (X : MSet.mset (MSet.mset T)) : frac U :=
-  fsum (mono_val φ <$> elements X).
-
-lock Definition eval φ p : frac U :=
-  sub (msum φ (SMS.pos (Poly.car p))) (msum φ (SMS.neg (Poly.car p))).
-
-lock Definition bind φ (r : frac T) : frac U :=
-  div (eval φ (num r)) (eval φ (den r)).
-
 Lemma fsum_nil : fsum [] = zero.
 Proof. by rewrite [fsum]unlock. Qed.
 
@@ -1244,20 +1570,6 @@ Proof. by rewrite [fprod]unlock. Qed.
 
 Lemma fprod_cons f l : fprod (f :: l) = mul f (fprod l).
 Proof. by rewrite [fprod]unlock. Qed.
-
-Lemma mono_valE φ m : mono_val φ m = fprod (φ <$> elements m).
-Proof. by rewrite [mono_val]unlock. Qed.
-
-Lemma msumE φ X : msum φ X = fsum (mono_val φ <$> elements X).
-Proof. by rewrite [msum]unlock. Qed.
-
-Lemma evalE φ p :
-  eval φ p =
-  sub (msum φ (SMS.pos (Poly.car p))) (msum φ (SMS.neg (Poly.car p))).
-Proof. by rewrite [eval]unlock. Qed.
-
-Lemma bindE φ r : bind φ r = div (eval φ (num r)) (eval φ (den r)).
-Proof. by rewrite [bind]unlock. Qed.
 
 Lemma fsum_app l1 l2 : fsum (l1 ++ l2) = add (fsum l1) (fsum l2).
 Proof.
@@ -1294,168 +1606,42 @@ elim=> [//|f l1' l2' _ IH|f g l|l1' l2' l3 _ IH1 _ IH2].
 - by rewrite IH1 IH2.
 Qed.
 
-Lemma mono_val_empty φ : mono_val φ ∅ = one.
-Proof. by rewrite !mono_valE MSet.elements_empty fprod_nil. Qed.
+#[local] Instance add_assocU : Assoc (=@{frac U}) add.
+Proof. by move=> ???; ring. Qed.
+#[local] Instance add_commU : Comm (=@{frac U}) add.
+Proof. by move=> ??; ring. Qed.
+#[local] Instance add_left_idU : LeftId (=@{frac U}) zero add.
+Proof. by move=> ?; ring. Qed.
+#[local] Instance mul_assocU : Assoc (=@{frac U}) mul.
+Proof. by move=> ???; ring. Qed.
+#[local] Instance mul_commU : Comm (=@{frac U}) mul.
+Proof. by move=> ??; ring. Qed.
+#[local] Instance mul_left_idU : LeftId (=@{frac U}) one mul.
+Proof. by move=> ?; ring. Qed.
 
-Lemma mono_val_singleton φ x : mono_val φ {[+ x +]} = φ x.
+Lemma fsum_fold_tree l : fsum l = fold_tree add zero l.
 Proof.
-rewrite !mono_valE MSet.elements_singleton /= fprod_cons fprod_nil; ring.
+by rewrite [fsum]unlock (fold_tree_foldr (R := eq) (op := add) (u := zero)).
 Qed.
 
-Lemma mono_val_disj_union φ m n :
-  mono_val φ (m ⊎ n) = mul (mono_val φ m) (mono_val φ n).
+Lemma fprod_fold_tree l : fprod l = fold_tree mul one l.
 Proof.
-rewrite !mono_valE -fprod_app -fmap_app; apply: fprod_perm.
-apply: fmap_Permutation; exact: MSet.elements_disj_union.
+by rewrite [fprod]unlock (fold_tree_foldr (R := eq) (op := mul) (u := one)).
 Qed.
 
-Lemma msum_empty φ : msum φ ∅ = zero.
-Proof. by rewrite !msumE MSet.elements_empty fsum_nil. Qed.
+Lemma peval_mono φ m :
+  Poly.eval add zero opp mul one φ (Poly.mono m) = fprod (φ <$> elements m).
+Proof. by rewrite Poly.eval_mono MSet.evalE fprod_fold_tree. Qed.
 
-Lemma msum_singleton φ m : msum φ {[+ m +]} = mono_val φ m.
+Lemma peval_var_map (f : T → U) p :
+  Poly.eval add zero opp mul one (λ x, of_poly (Poly.var (f x))) p =
+  of_poly (Poly.map f p).
 Proof.
-rewrite !msumE MSet.elements_singleton /= fsum_cons fsum_nil; ring.
-Qed.
-
-Lemma msum_disj_union φ X Y : msum φ (X ⊎ Y) = add (msum φ X) (msum φ Y).
-Proof.
-rewrite !msumE -fsum_app -fmap_app; apply: fsum_perm.
-apply: fmap_Permutation; exact: MSet.elements_disj_union.
-Qed.
-
-Lemma msum_mul φ m X :
-  msum φ (MSet.map (λ n, m ⊎ n) X) = mul (mono_val φ m) (msum φ X).
-Proof.
-rewrite !msumE -fsum_mul_l -list_fmap_compose; apply: fsum_perm.
-transitivity (mono_val φ <$> ((λ n, m ⊎ n) <$> elements X)).
-  apply: fmap_Permutation; exact: MSet.elements_map_perm.
-rewrite -list_fmap_compose; apply: Permutation_refl'.
-apply: list_fmap_ext => i n _ /=; exact: mono_val_disj_union.
-Qed.
-
-Lemma eval_make φ X Y :
-  eval φ (Poly.mk (SMS.make X Y)) = sub (msum φ X) (msum φ Y).
-Proof.
-rewrite !evalE SMS.pos_make SMS.neg_make.
-have EX : X = (X ∖ Y) ⊎ (X ∖ (X ∖ Y)).
-  apply: MSet.count_inj => m.
-  rewrite MSet.count_disj_union !MSet.count_difference; lia.
-have EY : Y = (Y ∖ X) ⊎ (X ∖ (X ∖ Y)).
-  apply: MSet.count_inj => m.
-  rewrite MSet.count_disj_union !MSet.count_difference; lia.
-rewrite [in RHS]EX [in msum φ Y]EY !msum_disj_union; ring.
-Qed.
-
-Lemma eval_add φ p q : eval φ (Poly.add p q) = add (eval φ p) (eval φ q).
-Proof.
-have -> : Poly.add p q =
-    Poly.mk (SMS.make (SMS.pos (Poly.car p) ⊎ SMS.pos (Poly.car q))
-                      (SMS.neg (Poly.car p) ⊎ SMS.neg (Poly.car q))).
-  by apply: Poly.car_inj; rewrite Poly.car_add.
-rewrite eval_make !msum_disj_union !evalE; ring.
-Qed.
-
-Lemma eval_opp φ p : eval φ (Poly.opp p) = opp (eval φ p).
-Proof. rewrite !evalE Poly.car_opp SMS.pos_inv SMS.neg_inv; ring. Qed.
-
-Lemma eval_zero φ : eval φ Poly.zero = zero.
-Proof.
-rewrite -(Poly.add_opp_r Poly.zero) eval_add eval_opp; ring.
-Qed.
-
-Lemma eval_mono φ m : eval φ (Poly.mono m) = mono_val φ m.
-Proof.
-have -> : Poly.mono m = Poly.mk (SMS.make {[+ m +]} ∅).
-  by apply: Poly.car_inj; rewrite Poly.car_mono.
-rewrite eval_make msum_singleton msum_empty; ring.
-Qed.
-
-Lemma eval_one φ : eval φ Poly.one = one.
-Proof. by rewrite Poly.oneE eval_mono mono_val_empty. Qed.
-
-Lemma eval_var φ x : eval φ (Poly.var x) = φ x.
-Proof. by rewrite Poly.varE eval_mono mono_val_singleton. Qed.
-
-Lemma eval_sub φ p q : eval φ (Poly.sub p q) = sub (eval φ p) (eval φ q).
-Proof. by rewrite Poly.subE eval_add eval_opp subE. Qed.
-
-Lemma eval_mono_mul φ m q :
-  eval φ (Poly.mul (Poly.mono m) q) = mul (mono_val φ m) (eval φ q).
-Proof.
-have -> : Poly.mul (Poly.mono m) q =
-    Poly.mk (SMS.make (MSet.map (λ n, m ⊎ n) (SMS.pos (Poly.car q)))
-                      (MSet.map (λ n, m ⊎ n) (SMS.neg (Poly.car q)))).
-  by apply: Poly.car_inj; rewrite Poly.car_mul_mono SMS.map_pos_neg.
-rewrite eval_make.
-rewrite !msum_mul !evalE; ring.
-Qed.
-
-Lemma eval_mul φ p q : eval φ (Poly.mul p q) = mul (eval φ p) (eval φ q).
-Proof.
-elim/(Poly.poly_ind (T := T)): p => [|m p IH|m p IH].
-- rewrite (left_absorb Poly.zero Poly.mul) eval_zero.
-  by move: (eval φ q) => b; ring.
-- rewrite Poly.mul_add_l eval_add eval_mono_mul IH eval_add eval_mono.
-  by move: (mono_val φ m) (eval φ p) (eval φ q) => a b c; ring.
-- rewrite Poly.mul_add_l Poly.mul_opp_l !eval_add !eval_opp eval_mono_mul IH.
-  rewrite eval_mono.
-  by move: (mono_val φ m) (eval φ p) (eval φ q) => a b c; ring.
-Qed.
-
-Lemma mono_val_var (f : T → U) m :
-  mono_val (λ x, of_poly (Poly.var (f x))) m =
-  of_poly (Poly.mono (MSet.map f m)).
-Proof.
-elim/(MSet.mset_ind (T := T)): m => [|x m IH].
-  by rewrite mono_val_empty MSet.map_empty oneE Poly.oneE.
-rewrite mono_val_disj_union mono_val_singleton IH -of_poly_mul.
-by rewrite MSet.map_disj_union MSet.map_singleton -Poly.mul_mono Poly.varE.
-Qed.
-
-Lemma eval_var_map (f : T → U) p :
-  eval (λ x, of_poly (Poly.var (f x))) p = of_poly (Poly.map f p).
-Proof.
-elim/(Poly.poly_ind (T := T)): p => [|m p IH|m p IH].
-- by rewrite eval_zero Poly.map_zero zeroE.
-- rewrite eval_add Poly.map_add of_poly_add IH eval_mono Poly.map_mono.
-  by rewrite mono_val_var.
-- rewrite eval_add eval_opp Poly.map_add Poly.map_opp !of_poly_add IH.
-  by rewrite eval_mono Poly.map_mono mono_val_var of_poly_opp.
-Qed.
-
-Lemma bind_var_map (f : T → U) r :
-  bind (λ x, of_poly (Poly.var (f x))) r = map f r.
-Proof. by rewrite !bindE !eval_var_map !mapE make_div. Qed.
-
-Lemma bind_of_poly φ p : bind φ (of_poly p) = eval φ p.
-Proof.
-rewrite !bindE num_of_poly den_of_poly.
-by rewrite eval_one; move: (eval φ p) => a; field; exact: one_neq0.
-Qed.
-
-Lemma eval_ext φ ψ p :
-  (∀ m x, m ∈ Poly.car p → x ∈ m → φ x = ψ x) → eval φ p = eval ψ p.
-Proof.
-move=> h; rewrite !evalE !msumE.
-have M s : s = SMS.pos (Poly.car p) ∨ s = SMS.neg (Poly.car p) →
-    fsum (mono_val φ <$> elements s) = fsum (mono_val ψ <$> elements s).
-  move=> es; congr fsum; apply: list_fmap_ext => i m hm.
-  have /MSet.elem_of_elements ms := list_elem_of_lookup_2 _ _ _ hm.
-  rewrite !mono_valE; congr fprod.
-  apply: list_fmap_ext => j x hx; apply: (h m).
-  - by apply/SMS.elem_of_pos_neg; case: es => ?; subst s; [left|right].
-  - exact/MSet.elem_of_elements/(list_elem_of_lookup_2 _ _ _ hx).
-by rewrite (M _ (or_introl eq_refl)) (M _ (or_intror eq_refl)).
-Qed.
-
-Lemma bind_ext φ ψ r :
-  (∀ m x, m ∈ Poly.car (num r) ∨ m ∈ Poly.car (den r) → x ∈ m →
-     φ x = ψ x) →
-  bind φ r = bind ψ r.
-Proof.
-move=> h; rewrite !bindE.
-rewrite (eval_ext φ ψ (num r)); first by move=> m x mr; apply: h; left.
-rewrite (eval_ext φ ψ (den r)) //; by move=> m x mr; apply: h; right.
+rewrite -Poly.eval_var_map zeroE oneE; symmetry.
+apply: Poly.eval_hom => //.
+- exact: of_poly_add.
+- exact: of_poly_opp.
+- exact: of_poly_mul.
 Qed.
 
 (** *** Variables *)
@@ -1470,29 +1656,6 @@ Lemma over_fprod vs l : Forall (over vs) l → over vs (fprod l).
 Proof.
 elim=> [|f l' hf _ IH]; rewrite ?fprod_nil ?fprod_cons;
   [exact: over_one|exact: over_mul].
-Qed.
-
-Lemma over_eval vs φ p :
-  (∀ m x, m ∈ Poly.car p → x ∈ m → over vs (φ x)) → over vs (eval φ p).
-Proof.
-move=> h; have hm s : s = SMS.pos (Poly.car p) ∨ s = SMS.neg (Poly.car p) →
-    over vs (msum φ s).
-  move=> es; rewrite msumE; apply: over_fsum.
-  apply/Forall_fmap/list.Forall_forall.
-  move=> m /MSet.elem_of_elements m_s /=; rewrite mono_valE; apply: over_fprod.
-  apply/Forall_fmap/list.Forall_forall => x /MSet.elem_of_elements x_m /=.
-  apply: (h m x) => //; apply/SMS.elem_of_pos_neg.
-  by case: es => ?; subst s; [left|right].
-rewrite evalE; apply: over_sub; apply: hm; by [left|right].
-Qed.
-
-Lemma over_bind vs φ r :
-  (∀ m x, m ∈ Poly.car (num r) ∨ m ∈ Poly.car (den r) → x ∈ m →
-     over vs (φ x)) →
-  over vs (bind φ r).
-Proof.
-move=> h; rewrite bindE; apply: over_div; apply: over_eval => m x mr;
-  apply: h; by [left|right].
 Qed.
 
 Lemma num_make_mono m (q : Poly.poly T) : q ≠ Poly.zero →
@@ -1552,21 +1715,6 @@ elim=> [|f l' hf _ IH]; rewrite ?fprod_nil ?fprod_cons;
   [exact: all_vars_one|exact: all_vars_mul].
 Qed.
 
-Lemma all_vars_bind (P : U → Prop) φ r :
-  (∀ x, x ∈ vars r → all_vars P (φ x)) → all_vars P (bind φ r).
-Proof.
-move=> h; set vs := vars r ≫= (λ x, vars (φ x)).
-apply: (all_vars_over _ vs).
-- apply: over_bind => m x mr xm.
-  have xr : x ∈ vars r.
-    rewrite /vars elem_of_app; case: mr => mr; [left|right];
-      apply/Poly.elem_of_vars; by exists m.
-  apply: over_vars_sub => y yv.
-  by apply/list_elem_of_bind; exists x.
-- move=> y /list_elem_of_bind [x [yx xr]].
-  exact: (proj1 (all_vars_iff _ _) (h x xr)).
-Qed.
-
 Lemma mono_den_fsum (l : list (frac U)) :
   Forall mono_den l → mono_den (fsum l).
 Proof.
@@ -1575,7 +1723,32 @@ elim: l => [_|f l IH /Forall_cons_iff [hf hl]].
 by rewrite fsum_cons; exact: mono_den_add hf (IH hl).
 Qed.
 
-End Eval.
+End Lists.
+
+(** Evaluating at the variables themselves is the identity. *)
+
+Section EvalVar.
+
+Context {T : Type} `{EqDecision T, Lexico T}
+  `{!StrictOrder (@lexico T _), !TrichotomyT (@lexico T _)}.
+
+Lemma peval_var (p : Poly.poly T) :
+  Poly.eval add zero opp mul one var p = of_poly p.
+Proof.
+rewrite (_ : var = λ x, of_poly (Poly.var ((λ y : T, y) x))).
+  by rewrite [var]unlock.
+by rewrite peval_var_map Poly.map_id_ext.
+Qed.
+
+Lemma eval_var_id (r : frac T) : eval add zero opp mul one inv var r = r.
+Proof.
+rewrite evalE !peval_var; case: bool_decide_reflect => [e|_].
+  apply: num_den_inj; first exact: num_of_poly.
+  by rewrite den_of_poly e.
+by rewrite -divE -make_div make_num_den.
+Qed.
+
+End EvalVar.
 
 (** ** Signed sums
 
@@ -1601,6 +1774,16 @@ lock Definition ssum g s : frac U :=
 Lemma ssumE g s : ssum g s =
   sub (fsum (g <$> elements (SMS.pos s))) (fsum (g <$> elements (SMS.neg s))).
 Proof. by rewrite [ssum]unlock. Qed.
+
+Lemma ssum_eval g s : ssum g s = SMS.eval add zero opp g s.
+Proof.
+have ? : Assoc (=@{frac U}) add by move=> ???; ring.
+have ? : Comm (=@{frac U}) add by move=> ??; ring.
+have ? : LeftId (=@{frac U}) zero add by move=> ?; ring.
+have ? : RightInv (=@{frac U}) zero opp add by move=> ?; ring.
+rewrite ssumE subE (SMS.eval_pos_neg (R := eq) (op := add) (u := zero)).
+by rewrite !MSet.evalE -!fsum_fold_tree.
+Qed.
 
 Lemma fsum_disj_union g (X Y : MSet.mset A) :
   fsum (g <$> elements (X ⊎ Y)) =
@@ -1985,7 +2168,7 @@ Qed.
 
 End SBind.
 
-(** ** Substituting into variables *)
+(** ** Products of variables *)
 
 Section BindVar.
 
@@ -2000,16 +2183,12 @@ Add Ring frac_ring_V : (frac_ring_theory (T := U)).
 
 Implicit Types (φ : T → frac U) (s : SMS.sms T).
 
-Lemma bind_var φ x : bind φ (var x) = φ x.
-Proof. by rewrite !varE bind_of_poly eval_var. Qed.
-
 Lemma fprod_var (X : MSet.mset T) :
   fprod (var <$> elements X) = of_poly (Poly.mono X).
 Proof.
-transitivity (mono_val var X); first by rewrite mono_valE.
-rewrite -eval_mono (_ : var = λ x, of_poly (Poly.var ((λ y : T, y) x))).
+rewrite -peval_mono (_ : var = λ x, of_poly (Poly.var ((λ y : T, y) x))).
   by rewrite [var]unlock.
-by rewrite eval_var_map Poly.map_id_ext.
+by rewrite peval_var_map Poly.map_id_ext.
 Qed.
 
 Lemma sprod_var_canon s :
@@ -2042,52 +2221,12 @@ rewrite !sprodE !fprod_var -make_div; apply: make_coprime.
 - exact: Poly.first_neg_mono.
 Qed.
 
-Lemma bind_sprod_var φ s : bind φ (sprod var s) = sprod φ s.
-Proof.
-have [en ed] := sprod_var_canon s.
-by rewrite !bindE en ed !eval_mono !mono_valE [sprod φ s]sprodE.
-Qed.
-
-(** The polynomial [Σ s]: one monomial per element. *)
-lock Definition spoly s : Poly.poly T := Poly.mk (SMS.map (λ x, {[+ x +]}) s).
-
-Lemma eval_spoly φ s : eval φ (spoly s) = ssum φ s.
-Proof.
-rewrite [spoly]unlock SMS.map_pos_neg eval_make ssumE !msumE.
-have M (X : MSet.mset T) :
-    fsum (mono_val φ <$> elements (MSet.map (λ x, {[+ x +]}) X)) =
-    fsum (φ <$> elements X).
-  rewrite (fsum_perm _ (mono_val φ <$> ((λ x, {[+ x +]}) <$> elements X))).
-    by apply: fmap_Permutation; exact: MSet.elements_map_perm.
-  rewrite -list_fmap_compose; congr fsum; apply: list_fmap_ext => i x _.
-  exact: mono_val_singleton.
-by rewrite !M.
-Qed.
-
 Lemma laurent_sprod_var s : laurent (sprod var s).
 Proof.
 by have [en ed] := sprod_var_canon s; exists (SMS.pos s), (SMS.neg s).
 Qed.
 
 End BindVar.
-
-Lemma ssum_var {T : Type}
-    `{EqDecision T, Lexico T, !StrictOrder (@lexico T _),
-      !TrichotomyT (@lexico T _)} (s : SMS.sms T) :
-  ssum var s = of_poly (spoly s).
-Proof.
-rewrite -(eval_spoly var) (_ : var = λ x, of_poly (Poly.var ((λ y, y) x))).
-  by rewrite [var]unlock.
-by rewrite eval_var_map Poly.map_id_ext.
-Qed.
-
-Lemma bind_ssum_var {T U : Type}
-    `{EqDecision T, Lexico T, !StrictOrder (@lexico T _),
-      !TrichotomyT (@lexico T _)}
-    `{EqDecision U, Lexico U, !StrictOrder (@lexico U _),
-      !TrichotomyT (@lexico U _)} (φ : T → frac U) (s : SMS.sms T) :
-  bind φ (ssum var s) = ssum φ s.
-Proof. by rewrite ssum_var bind_of_poly eval_spoly. Qed.
 
 (** ** Renaming and substitution *)
 
@@ -2115,24 +2254,6 @@ Proof.
 elim: l => [|f l IH] /=; first by rewrite !fprod_nil; exact: map_one.
 by rewrite !fprod_cons map_mul // IH.
 Qed.
-
-Lemma map_mono_val (φ : T → frac U) m :
-  map g (mono_val φ m) = mono_val (λ x, map g (φ x)) m.
-Proof. by rewrite !mono_valE map_fprod -list_fmap_compose. Qed.
-
-Lemma map_eval (φ : T → frac U) p :
-  map g (eval φ p) = eval (λ x, map g (φ x)) p.
-Proof.
-have E (X : MSet.mset (MSet.mset T)) :
-    (map g ∘ mono_val φ) <$> elements X =
-    mono_val (λ x, map g (φ x)) <$> elements X.
-  by apply: list_fmap_ext => i m _; exact: map_mono_val.
-by rewrite !evalE map_sub // !msumE !map_fsum -!list_fmap_compose !E.
-Qed.
-
-Lemma map_bind (φ : T → frac U) r :
-  map g (bind φ r) = bind (λ x, map g (φ x)) r.
-Proof. by rewrite !bindE map_div // !map_eval. Qed.
 
 Lemma map_sprod (h : T → frac U) s :
   map g (sprod h s) = sprod (λ x, map g (h x)) s.

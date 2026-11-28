@@ -10,7 +10,7 @@
 
 From stdpp Require Import sorting list numbers.
 From cryptis Require Import lib.
-From cryptis.lib Require Import list_sort fmap mset sms poly poly_gcd frac.
+From cryptis.lib Require Import list_sort fmap mset sms poly poly_gcd frac vec.
 From mathcomp Require Import ssreflect.
 From Stdlib Require Import Lia.
 From cryptis.core.pre_term Require Import base with_stdpp normalize.
@@ -26,10 +26,6 @@ Section GFactors.
 Add Ring frac_ring_G : (Frac.frac_ring_theory (T := pre_term)).
 
 (** ** Group factors *)
-
-Lemma lookup_dh_sum_ssum s k :
-  dh_sum s !!! k = Frac.ssum (λ t, dh_map t !!! k) s.
-Proof. by rewrite lookup_dh_sum Frac.ssumE. Qed.
 
 Lemma lookup_dh_map_mk_exp b r k :
   negb (is_dh b) → wf_frac r →
@@ -120,7 +116,7 @@ Qed.
 Lemma dh_sum_dh_factors m : wf_dh m → dh_sum (dh_factors m) = m.
 Proof.
 move=> wm; apply/FMap.fmap_eq => k.
-rewrite lookup_dh_sum_ssum /dh_factors ssum_foldr -[RHS]fsum_to_list.
+rewrite lookup_dh_sum /dh_factors ssum_foldr -[RHS]fsum_to_list.
 congr Frac.fsum; apply: list_fmap_ext => i [b r] hi /=.
 have /FMap.elem_of_to_list [mb nr] := list_elem_of_lookup_2 _ _ _ hi.
 have [_ [gb ar]] := wm b ltac:(by rewrite mb).
@@ -138,7 +134,7 @@ Qed.
 
 Lemma dh_sum_singleton t : dh_sum {[+ t +]} = dh_map t.
 Proof.
-by apply/FMap.fmap_eq => k; rewrite lookup_dh_sum_ssum Frac.ssum_singleton.
+by apply/FMap.fmap_eq => k; rewrite lookup_dh_sum Frac.ssum_singleton.
 Qed.
 
 Lemma dh_sum_gfactors t : wf t → dh_sum (gfactors t) = dh_map t.
@@ -165,16 +161,10 @@ Qed.
 
 Lemma is_exp_mk_exp b r :
   r ≠ Frac.one → wf_frac r →
-  is_exp (mk_exp b r) = is_mono_poly (Frac.num r).
+  is_exp (mk_exp b r) = Poly.is_mono (Frac.num r).
 Proof.
 move=> n1 ar; rewrite /mk_exp bool_decide_eq_false_2 //.
 by rewrite [is_exp _]/= frac_of_mod_of_frac.
-Qed.
-
-Lemma is_mono_poly_mono n : is_mono_poly (Poly.mono n) = true.
-Proof.
-rewrite /is_mono_poly Poly.car_mono SMS.pos_singleton SMS.neg_singleton.
-by rewrite MSet.elements_singleton MSet.elements_empty.
 Qed.
 
 Lemma mk_exp_Ngmul b r n :
@@ -184,7 +174,7 @@ Proof.
 move=> gb ar nr; case: (decide (r = Frac.one)) => [e1|n1].
   by rewrite /mk_exp bool_decide_eq_true_2 //; exact: Ndh_Ngmul.
 rewrite /is_gmul (is_exp_mk_exp _ _ n1 ar) nr.
-by rewrite is_mono_poly_mono; case: is_dh.
+by rewrite Poly.is_mono_mono; case: is_dh.
 Qed.
 
 Lemma elem_of_inv_singleton (x y : pre_term) :
@@ -262,7 +252,7 @@ case: Hr' ar' => -> ar'.
 Qed.
 
 Variant is_exp_spec pt : bool → Prop :=
-| IsExp b e of pt = PT2 O2Exp b e & is_mono_poly (Frac.num (frac_of e)) = true :
+| IsExp b e of pt = PT2 O2Exp b e & Poly.is_mono (Frac.num (frac_of e)) = true :
   is_exp_spec pt true
 | NotExp of base pt = pt & expo pt = one : is_exp_spec pt false.
 
@@ -279,7 +269,7 @@ Lemma expo_expN pt : negb (is_exp pt) → expo pt = one.
 Proof. by case: is_expP. Qed.
 
 Lemma base_exp b e :
-  is_mono_poly (Frac.num (frac_of e)) = true → base (PT2 O2Exp b e) = b.
+  Poly.is_mono (Frac.num (frac_of e)) = true → base (PT2 O2Exp b e) = b.
 Proof. by move=> me; rewrite /base [is_exp _]/= me. Qed.
 
 Lemma base_Nexp pt : wf pt → negb (is_exp (base pt)).
@@ -306,7 +296,7 @@ Lemma base_mk_exp b r n :
   Frac.num r = Poly.mono n → base (mk_exp b r) = b.
 Proof.
 move=> n1 ar nr; rewrite /base (is_exp_mk_exp _ _ n1 ar) nr.
-by rewrite /mk_exp bool_decide_eq_false_2 // is_mono_poly_mono.
+by rewrite /mk_exp bool_decide_eq_false_2 // Poly.is_mono_mono.
 Qed.
 
 Lemma expo_mk_exp b r n :
@@ -314,7 +304,7 @@ Lemma expo_mk_exp b r n :
   Frac.num r = Poly.mono n → expo (mk_exp b r) = mod_of_frac r.
 Proof.
 move=> n1 ar nr; rewrite /expo (is_exp_mk_exp _ _ n1 ar) nr.
-by rewrite /mk_exp bool_decide_eq_false_2 // is_mono_poly_mono.
+by rewrite /mk_exp bool_decide_eq_false_2 // Poly.is_mono_mono.
 Qed.
 
 Lemma wf_one : wf one.
@@ -338,14 +328,14 @@ Proof. by move=> h; apply: dh_map_dh_of; apply: wf_dh_sum. Qed.
 
 Lemma dh_map_exp_frac b r :
   wf b → wf_frac r →
-  dh_map (exp_frac b r) = dh_scale r (dh_map b).
+  dh_map (exp_frac b r) = Vec.scale r (dh_map b).
 Proof.
 by move=> wb ar; apply: dh_map_dh_of; apply: wf_dh_scale => //;
   apply: wf_dh_map.
 Qed.
 
 Lemma dh_map_exp b e :
-  wf b → wf e → dh_map (exp b e) = dh_scale (frac_of e) (dh_map b).
+  wf b → wf e → dh_map (exp b e) = Vec.scale (frac_of e) (dh_map b).
 Proof. by move=> wb we; apply: dh_map_exp_frac => //; apply: frac_of_atoms. Qed.
 
 Lemma dh_map_inj t1 t2 : wf t1 → wf t2 → dh_map t1 = dh_map t2 → t1 = t2.
@@ -509,10 +499,10 @@ case: (bool_decide_reflect (base z = k)) => [ek|nk].
 Qed.
 
 Lemma dh_factors_opp m :
-  wf_dh m → dh_factors (dh_opp m) = SMS.inv (dh_factors m).
+  wf_dh m → dh_factors (Vec.opp m) = SMS.inv (dh_factors m).
 Proof.
 move=> w; have w' := wf_dh_opp _ w; apply: SMS.count_inj => z.
-rewrite SMS.count_inv !count_dh_factors // lookup_dh_opp entry_factors_opp.
+rewrite SMS.count_inv !count_dh_factors // Vec.lookup_opp entry_factors_opp.
 by rewrite SMS.count_inv.
 Qed.
 
@@ -558,7 +548,7 @@ Lemma dh_factors_sum s :
 Proof.
 move=> h; have ws : wf_dh (dh_sum s) by apply: wf_dh_sum => x /h [].
 apply: SMS.count_inj => z.
-rewrite count_dh_factors // lookup_dh_sum_ssum Frac.ssumE.
+rewrite count_dh_factors // lookup_dh_sum Frac.ssumE.
 transitivity (SMS.count z (SMS.bind (λ x, dh_factors (dh_map x))
                              (SMS.make (SMS.pos s) (SMS.neg s))));
   last by rewrite SMS.make_pos_neg.
@@ -607,7 +597,7 @@ move=> wt; rewrite /gfactors; case: (is_expP t) => [b e et me|_ _]; last first.
   by rewrite (dh_map_Ndh _ gt) (dh_factors_atom _ gt).
 have [em [n1 [n0 [ee [wb [gb ae]]]]]] := wf_exp_parts _ _ _ wt et.
 have [n en] : ∃ n, Frac.num (frac_of e) = Poly.mono n.
-  by apply/is_mono_polyP; rewrite me.
+  by apply/Poly.is_monoP; rewrite me.
 rewrite em (dh_factors_singleton _ _ n0) (entry_factors_mk_exp _ _ _ gb n0 en).
 by rewrite /mk_exp bool_decide_eq_false_2 // -ee -et.
 Qed.
@@ -622,10 +612,10 @@ by apply: SMS.bind_ext => x /W wx; rewrite gfactors_dh.
 Qed.
 
 Lemma dh_sum_inv_singleton t :
-  dh_sum (SMS.inv {[+ t +]}) = dh_opp (dh_map t).
+  dh_sum (SMS.inv {[+ t +]}) = Vec.opp (dh_map t).
 Proof.
 apply/FMap.fmap_eq => k.
-by rewrite lookup_dh_sum_ssum lookup_dh_opp Frac.ssum_inv Frac.ssum_singleton.
+by rewrite lookup_dh_sum Vec.lookup_opp Frac.ssum_inv Frac.ssum_singleton.
 Qed.
 
 Lemma gfactors_ginv t :
@@ -640,18 +630,18 @@ Qed.
 
 Lemma dh_sum_pair (t1 t2 : pre_term) :
   dh_sum {[+ t1; t2 +]} =
-  dh_add (dh_map t1) (dh_map t2).
+  Vec.add (dh_map t1) (dh_map t2).
 Proof.
 apply/FMap.fmap_eq => k.
-by rewrite lookup_dh_sum_ssum Frac.ssum_disj_union
-  !Frac.ssum_singleton lookup_dh_add.
+by rewrite lookup_dh_sum Frac.ssum_disj_union
+  !Frac.ssum_singleton Vec.lookup_add.
 Qed.
 
 Lemma gmul_empty : gmul ∅ = PT0 O0GOne.
 Proof.
 rewrite /gmul; have -> : dh_sum ∅ = ∅.
   apply/FMap.fmap_eq => k.
-  by rewrite lookup_dh_sum_ssum Frac.ssum_empty FMap.lookup_empty.
+  by rewrite lookup_dh_sum Frac.ssum_empty FMap.lookup_empty.
 exact: dh_of_empty.
 Qed.
 
@@ -704,7 +694,7 @@ Lemma mono_num_expo pt :
   wf pt → negb (is_gmul pt) → Frac.mono_num (frac_of (expo pt)).
 Proof.
 move=> wpt Ng; rewrite /expo; case: (is_expP pt) => [b e ept me|_ _].
-  by rewrite ept /=; apply/is_mono_polyP; rewrite me.
+  by rewrite ept /=; apply/Poly.is_monoP; rewrite me.
 by rewrite frac_of_one; exists ∅; rewrite Frac.num_one Poly.oneE.
 Qed.
 
@@ -724,9 +714,9 @@ Lemma exp_frac_Ngmul b r :
 Proof.
 move=> wb Nb nr.
 rewrite /exp_frac (dh_map_Ngmul _ wb Nb).
-have -> : dh_scale r {[base b := frac_of (expo b)]} =
+have -> : Vec.scale r {[base b := frac_of (expo b)]} =
           {[base b := Frac.mul (frac_of (expo b)) r]}.
-  apply/FMap.fmap_eq => k; rewrite lookup_dh_scale !FMap.lookup_singleton.
+  apply/FMap.fmap_eq => k; rewrite Vec.lookup_scale !FMap.lookup_singleton.
   by case: bool_decide => //; rewrite Frac.mul_zero_l.
 exact: dh_of_singleton.
 Qed.

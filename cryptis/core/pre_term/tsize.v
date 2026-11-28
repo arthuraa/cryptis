@@ -437,7 +437,7 @@ Lemma tsize_mk_exp b r n :
 Proof.
 move=> n1 ar nr.
 have xe : is_exp (mk_exp b r).
-  by rewrite (is_exp_mk_exp _ _ n1 ar) nr is_mono_poly_mono.
+  by rewrite (is_exp_mk_exp _ _ n1 ar) nr Poly.is_mono_mono.
 by rewrite (tsize_exp _ xe) (base_mk_exp _ _ _ n1 ar nr)
   (expo_mk_exp _ _ _ n1 ar nr).
 Qed.

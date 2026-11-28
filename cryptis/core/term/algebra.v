@@ -4,7 +4,7 @@ From mathcomp Require Import ssreflect.
 From Stdlib Require Import ZArith.ZArith Lia Ring Field.
 From stdpp Require Import sorting gmap.
 From cryptis.lib Require Import list_sort mathcomp_compat fmap mset sms.
-From cryptis.lib Require Import poly poly_gcd frac.
+From cryptis.lib Require Import poly poly_gcd frac vec.
 From iris.heap_lang Require locations.
 From iris.heap_lang Require Import notation.
 From iris.heap_lang Require Import primitive_laws.
@@ -339,14 +339,14 @@ Proof.
 have W : ∀ pt, pt ∈ SMS.map unfold_term s → PreTerm.wf pt.
   by move=> pt /SMS.elem_of_map [t [-> _]].
 rewrite /dh_map unfold_TGMul (PreTerm.dh_map_gmul _ W).
-by rewrite PreTerm.lookup_dh_sum_ssum Frac.ssum_map.
+by rewrite PreTerm.lookup_dh_sum Frac.ssum_map.
 Qed.
 
 Lemma dh_map_TExp b e (k : PreTerm.pre_term) :
   dh_map (TExp b e) !!! k =
   Frac.mul (dh_map b !!! k) (Frac.map unfold_term (frac_of e)).
 Proof.
-by rewrite /dh_map unfold_TExp PreTerm.dh_map_exp // PreTerm.lookup_dh_scale
+by rewrite /dh_map unfold_TExp PreTerm.dh_map_exp // Vec.lookup_scale
   unfold_frac_of.
 Qed.
 
