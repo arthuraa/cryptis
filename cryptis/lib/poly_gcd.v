@@ -1680,15 +1680,6 @@ move/(var_dvd_content _ _ nuq): (euclid _ _ _ cop h2).
 rewrite content_unit_part; exact: MSet.not_elem_of_empty.
 Qed.
 
-Lemma unit_part_mul p q : p ≠ zero → q ≠ zero →
-  unit_part (p * q)%P = (unit_part p * unit_part q)%P.
-Proof.
-move=> np nq.
-apply: (mul_cancel_l (mono (content (p * q)%P))); first exact: mono_neq0.
-rewrite content_unitK content_mul // -mul_mono.
-rewrite -{1}(content_unitK p) -{1}(content_unitK q); ring.
-Qed.
-
 Lemma content_opp p : content (- p)%P = content p.
 Proof.
 case: (decide (p = zero)) => [->|np].
@@ -1776,20 +1767,6 @@ move=> /SMS.elem_of_map [m' [-> mp]] /MSet.elem_of_difference h.
 by exists m'; split=> //; apply/MSet.elem_of_count; lia.
 Qed.
 
-Lemma content_vars (D : poly) y :
-  y ∈ content D → y ∈ Poly.vars D.
-Proof.
-move=> /elem_of_content [m [mD ym]].
-by apply/Poly.elem_of_vars; exists m.
-Qed.
-
-Lemma unit_part_vars (D : poly) y :
-  y ∈ Poly.vars (unit_part D) → y ∈ Poly.vars D.
-Proof.
-move=> yU; rewrite -(content_unitK D).
-apply: vars_divisor yU; exact: mono_neq0.
-Qed.
-
 Lemma content_le_deg z (D : poly) :
   D ≠ Poly.zero → MSet.count z (content D) ≤ Poly.deg z D.
 Proof.
@@ -1808,17 +1785,6 @@ have np : p ≠ Poly.zero by move=> e; apply: nd; rewrite e deg_zero.
 have [m [cm em]] := deg_witness y p np.
 apply: yn; apply: (h m); first exact/Poly.coeff_neq0_elem.
 apply/MSet.elem_of_count; lia.
-Qed.
-
-Lemma vars_split D y :
-  y ∈ Poly.vars D →
-  y ∈ content D ∨ y ∈ Poly.vars (unit_part D).
-Proof.
-move=> /Poly.elem_of_vars [m [mD ym]].
-move: mD; rewrite -{1}(content_unitK D) Poly.car_mul_mono.
-move=> /SMS.elem_of_map [n [em nZ]]; rewrite em in ym.
-case/MSet.elem_of_disj_union: ym => [yC|yn]; first by left.
-by right; apply/Poly.elem_of_vars; exists n.
 Qed.
 
 End Gcd.

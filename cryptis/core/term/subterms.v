@@ -185,6 +185,19 @@ apply: (@STGFactor _ _ u ut); apply: (@STExpo _ _ x); last exact: STRefl.
 exact/elem_of_atoms_frac.
 Qed.
 
+Lemma subterm_log_base k t : frac_of (log k t) ≠ Frac.zero → subterm k t.
+Proof.
+have -> : frac_of (log k t) = Frac.ssum (λ u, frac_of (log k u)) (gfactors t).
+  by rewrite -frac_of_log_TGMul gfactorsK.
+move=> /Frac.ssum_nonzero [u [ut nu]].
+have Nu := Ngmul_gfactors _ _ ut.
+have bX : negb (is_exp (base u)) := base_Nexp u.
+have bG : negb (is_gmul (base u)) by rewrite is_gmul_base.
+move: nu; rewrite -[u in log k u](TExp_base_expo u) log_TExp_atom //.
+case: bool_decide_reflect => [<- _|_]; last by rewrite frac_of_TSum_empty.
+by apply: (@STGFactor _ _ u ut); exact: STBase.
+Qed.
+
 Lemma log_small h k t : tsize t < tsize h → h ∉ atoms (log k t).
 Proof. by move=> lt /subterm_log /subterm_tsize; lia. Qed.
 

@@ -326,20 +326,6 @@ split=> //; elim: (elements X) => [|m ms IH] //.
 rewrite fmap_cons !E mono_size_disj_union; lia.
 Qed.
 
-Lemma sum_map_monoE h (X : MSet.mset (MSet.mset pre_term)) :
-  sum_list_with mono_size (elements (MSet.map (λ m, h ⊎ m) X)) =
-  sum_list_with mono_size (elements X) + length (elements X) * mono_size h.
-Proof.
-have P : elements (MSet.map (λ m, h ⊎ m) X) ≡ₚ (λ m, h ⊎ m) <$> elements X.
-  exact: MSet.elements_map_perm.
-rewrite (sum_list_with_Permutation _ _ _ P).
-have E (a : MSet.mset pre_term) l :
-  sum_list_with mono_size (a :: l) =
-    mono_size a + sum_list_with mono_size l by [].
-elim: (elements X) => [|m ms IH] //.
-rewrite fmap_cons !E mono_size_disj_union IH /=; lia.
-Qed.
-
 Lemma poly_size_mul_mono h (q : poly) :
   poly_size q ≤ poly_size (Poly.mono h * q)%P.
 Proof.
@@ -353,68 +339,9 @@ have [s2 l2] := sum_map_mono h (SMS.neg (Poly.car q)).
 lia.
 Qed.
 
-Definition poly_length (q : poly) : nat :=
-  length (elements (SMS.pos (Poly.car q))) +
-  length (elements (SMS.neg (Poly.car q))).
-
-Lemma poly_size_mul_monoE h (q : poly) :
-  poly_size (Poly.mono h * q)%P = poly_size q + poly_length q * mono_size h.
-Proof.
-have finj : ∀ a b, h ⊎ a = h ⊎ b → a = b.
-  move=> a b e; apply: MSet.count_inj => x.
-  by have := f_equal (MSet.count x) e; rewrite !MSet.count_disj_union; lia.
-have [ep en] := SMS.pos_map_inj (λ m, h ⊎ m) (Poly.car q) finj.
-rewrite /poly_size_with /poly_length Poly.car_mul_mono ep en !sum_map_monoE.
-have [_ l1] := sum_map_mono h (SMS.pos (Poly.car q)).
-have [_ l2] := sum_map_mono h (SMS.neg (Poly.car q)).
-rewrite -l1 -l2; lia.
-Qed.
-
-Lemma poly_length_pos q : q ≠ Poly.zero → 0 < poly_length q.
-Proof.
-move=> nq; rewrite /poly_length.
-case E1: (elements (SMS.pos (Poly.car q))) => [|x l]; last by rewrite /=; lia.
-case E2: (elements (SMS.neg (Poly.car q))) => [|y l]; last by rewrite /=; lia.
-exfalso; apply: nq; apply: Poly.car_inj; rewrite Poly.car_zero.
-apply: SMS.elements_empty_inv.
-by rewrite SMS.elements_pos_neg E1 E2.
-Qed.
-
 Lemma poly_size_opp (q : poly) : poly_size (- q)%P = poly_size q.
 Proof.
 by rewrite /poly_size_with Poly.car_opp SMS.pos_inv SMS.neg_inv; lia.
-Qed.
-
-Lemma poly_size_pos_nonunit (U : poly) :
-  U ≠ Poly.zero → U ≠ Poly.one → Poly.first_neg U = false →
-  0 < poly_size U.
-Proof.
-move=> nU nU1 fU.
-have np := poly_length_pos _ nU.
-have elE (X : MSet.mset (MSet.mset pre_term)) n :
-    elements X = [n] → X = {[+ n +]}.
-  by move=> e; apply: MSet.car_inj; rewrite MSet.car_singleton; exact: e.
-have elN (X : MSet.mset (MSet.mset pre_term)) : elements X = [] → X = ∅.
-  by move=> e; apply: MSet.car_inj; rewrite MSet.car_empty; exact: e.
-have w0 (n : MSet.mset pre_term) : mono_size n = 0 → n = ∅.
-  rewrite /mono_size_with; case E: (elements n) => [|y l] /=.
-    by move=> _; apply: MSet.car_inj; rewrite MSet.car_empty; exact: E.
-  by have := tsize_pos y; lia.
-move: np; rewrite /poly_length /poly_size_with.
-case E1: (elements (SMS.pos (Poly.car U))) => [|a1 [|a1' l1]];
-case E2: (elements (SMS.neg (Poly.car U))) => [|a2 [|a2' l2]] /=; try lia.
-- move=> _; case: (decide (mono_size a2 = 0)) => [w|w]; last lia.
-  exfalso; move: fU.
-  have -> : U = Poly.opp Poly.one.
-    apply: Poly.coeff_inj => z.
-    rewrite Poly.coeff_opp Poly.oneE Poly.coeff_mono !Poly.coeffE SMS.countE.
-    rewrite (elE _ _ E2) (elN _ E1) (w0 _ w) MSet.count_empty.
-    by rewrite MSet.count_singleton; case: bool_decide.
-  by rewrite Poly.oneE Poly.first_neg_opp_mono.
-- move=> _; case: (decide (mono_size a1 = 0)) => [w|w]; last lia.
-  exfalso; apply: nU1; apply: Poly.car_inj.
-  rewrite -(SMS.make_pos_neg (Poly.car U)) (elE _ _ E1) (elN _ E2) (w0 _ w).
-  by rewrite Poly.oneE Poly.car_mono -SMS.singleton_make.
 Qed.
 
 (** ** Sizes of encodings *)

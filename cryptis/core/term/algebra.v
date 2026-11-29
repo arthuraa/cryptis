@@ -21,8 +21,8 @@ Implicit Types (t k : term) (ts : list term) (s : tsms).
     homomorphism into the free abelian group on atoms ([factors_TMul]), so
     their laws also follow by comparing counts ([count_inj]).  The group
     laws of [TGMul] and [TExp] follow, and the last sections relate the atoms
-    of terms ([atoms]), the variables of their fractions
-    ([elem_of_atoms_frac]) and the signed atoms of exponents ([satoms]). *)
+    of terms ([atoms]) to the variables of their fractions
+    ([elem_of_atoms_frac]) and raise bases to monomials ([mpow]). *)
 
 Section Exponents.
 
@@ -322,6 +322,12 @@ Proof. by apply: frac_of_inj; rewrite frac_of_log_TExp frac_of_TMul2. Qed.
 
 Lemma log_unit k : log k (TGMul ∅) = TSum ∅.
 Proof. by apply: frac_of_eq0; rewrite frac_of_log_TGMul Frac.ssum_empty. Qed.
+
+Lemma frac_of_log_TGInv k t :
+  frac_of (log k (TGInv t)) = Frac.opp (frac_of (log k t)).
+Proof.
+by rewrite /TGInv frac_of_log_TGMul Frac.ssum_inv Frac.ssum_singleton.
+Qed.
 
 Lemma log_eq0 t : (∀ k, log k t = TSum ∅) → t = TGMul ∅.
 Proof. by move=> e; apply: log_inj => k; rewrite e log_unit. Qed.
@@ -688,6 +694,25 @@ Lemma count_exps_pos x t :
   Z.of_nat (MSet.count x (SMS.pos (exps t))) = Z.max 0 (count x (expo t)).
 Proof. exact: SMS.count_pos_max. Qed.
 
+Lemma pos_exps_two u (a b : term) :
+  (1 + (if bool_decide (a = b) then 1 else 0) ≤ count a (expo u))%Z →
+  (1 ≤ count b (expo u))%Z →
+  {[+ a; b +]} ⊆ SMS.pos (exps u).
+Proof.
+move=> ca cb; apply/MSet.subseteq_count => z.
+have E := count_exps_pos z u.
+rewrite MSet.count_disj_union !MSet.count_singleton.
+case: (decide (z = a)) => [ez|za].
+  subst z; rewrite bool_decide_eq_true_2 //.
+  case: (bool_decide_reflect (a = b)) => [e|ne].
+  - by rewrite (bool_decide_eq_true_2 _ e) in ca; lia.
+  - by rewrite (bool_decide_eq_false_2 _ ne) in ca; lia.
+rewrite bool_decide_eq_false_2 //.
+case: (decide (z = b)) => [ez|zb]; first by subst z; rewrite
+  bool_decide_eq_true_2 //; lia.
+by rewrite bool_decide_eq_false_2 //; lia.
+Qed.
+
 Lemma base_expsK t : TExp (base t) (TMul (exps t)) = t.
 Proof. by rewrite /exps factorsK TExp_base_expo. Qed.
 
@@ -725,155 +750,6 @@ Lemma count_expo_TExp_eq t1 t2 :
 Proof.
 move=> Nm1 Nm2 L2.
 by rewrite (count_expo_TExp _ Nm2 L2 (laurent_atom _ Nm1)) count_atom_diag.
-Qed.
-
-Section ExpSingletons.
-
-Add Field tfrac_field' : (Frac.frac_field_theory (T := term)).
-
-Lemma TExp_TMul_singleton_l t x X Y :
-  (∀ y, y ∈ Y → frac_of y ≠ Frac.zero) →
-  TExp t (TMul (SMS.make ({[+ x +]} ⊎ X) Y)) =
-  TExp (TExp t (TMul (SMS.make X Y))) x.
-Proof.
-move=> nY; rewrite TExpA; congr TExp; apply: frac_of_inj.
-rewrite frac_of_TMul2 !frac_of_TMul.
-rewrite (Frac.sprod_make _ _ _ (λ y _ hy, nY y hy)).
-rewrite (Frac.sprod_make _ _ _ (λ y _ hy, nY y hy)).
-rewrite Frac.fprod_disj_union MSet.elements_singleton fmap_cons fmap_nil.
-rewrite Frac.fprod_cons Frac.fprod_nil !Frac.divE.
-by move: (Frac.fprod _) (Frac.fprod _) => a c; ring.
-Qed.
-
-Lemma TExp_TMul_singleton_r t y X Y :
-  (∀ z, z ∈ X → frac_of z ≠ Frac.zero) →
-  TExp t (TMul (SMS.make X ({[+ y +]} ⊎ Y))) =
-  TExp (TExp t (TMul (SMS.make X Y))) (TInv y).
-Proof.
-move=> nX; rewrite TExpA; congr TExp; apply: frac_of_inj.
-rewrite frac_of_TMul2 frac_of_TInv !frac_of_TMul.
-rewrite (Frac.sprod_make _ _ _ (λ z hz _, nX z hz)).
-rewrite (Frac.sprod_make _ _ _ (λ z hz _, nX z hz)).
-rewrite Frac.fprod_disj_union MSet.elements_singleton fmap_cons fmap_nil.
-rewrite Frac.fprod_cons Frac.fprod_nil !Frac.divE !Frac.inv_mul Frac.inv_one.
-by move: (Frac.fprod _) (Frac.fprod _) => a c; ring.
-Qed.
-
-End ExpSingletons.
-
-(** ** Signed atoms *)
-
-(* The elements of [s] as signed atoms: [x] for a positive element [x],
-   [TInv x] for a negative one. *)
-Definition satoms (s : tsms) :=
-  elements (SMS.pos s) ++ (TInv <$> elements (SMS.neg s)).
-
-Definition scount f t := (count f t - count (TInv f) t)%Z.
-
-Lemma is_mod_count_laurent x t : is_mod x → laurent t → count x t = 0%Z.
-Proof.
-move=> Mx L; apply: not_elem_of_count => /L.
-by case: (is_mod x) Mx.
-Qed.
-
-Lemma scount_TInv_l f t : scount (TInv f) t = (- scount f t)%Z.
-Proof. rewrite /scount TInvK; lia. Qed.
-
-Lemma scount_TInv_r f t : laurent t → scount f (TInv t) = (- scount f t)%Z.
-Proof.
-by move=> L; rewrite /scount /count !factors_TInv // !SMS.count_inv; lia.
-Qed.
-
-Lemma scount_Nmod f t : negb (is_mod f) → laurent t → scount f t = count f t.
-Proof.
-move=> Nm L.
-by rewrite /scount (is_mod_count_laurent (is_mod_TInv_atom _ Nm) L); lia.
-Qed.
-
-Lemma scount_expo_TExp f t1 t2 :
-  negb (is_gmul t1) → laurent (expo t1) → laurent t2 →
-  scount f (expo (TExp t1 t2)) = (scount f (expo t1) + scount f t2)%Z.
-Proof.
-by move=> Nm L1 L2; rewrite /scount !(count_expo_TExp _ Nm L1 L2); lia.
-Qed.
-
-Lemma elem_of_satoms f t :
-  laurent t → f ∈ satoms (factors t) ↔ (0 < scount f t)%Z.
-Proof.
-move=> L.
-rewrite /satoms elem_of_app list_elem_of_fmap MSet.elem_of_elements -count_gt0.
-rewrite /scount.
-case Em: (is_mod f).
-- have Mf : is_mod f by rewrite Em.
-  rewrite (is_mod_count_laurent Mf L); split.
-  + case=> [|[x [-> /count_lt0 x_t]]]; first lia.
-    by rewrite TInvK; lia.
-  + move=> H; right; exists (TInv f); rewrite TInvK; split => //.
-    by apply/count_lt0; lia.
-- have Nm : negb (is_mod f) by rewrite Em.
-  rewrite (is_mod_count_laurent (is_mod_TInv_atom _ Nm) L) Z.sub_0_r.
-  split; last by left.
-  case=> // [[x [Ex x_t]]].
-  have := is_mod_TInv_atom _ (L _ (SMS.elem_of_neg _ _ x_t)).
-  by rewrite -Ex Em.
-Qed.
-
-Lemma elem_of_satoms_TInv x t :
-  negb (is_mod x) → laurent t →
-  TInv x ∈ satoms (factors t) ↔ x ∈ SMS.neg (factors t).
-Proof.
-move=> Nm L; rewrite elem_of_satoms // scount_TInv_l scount_Nmod //.
-rewrite -count_lt0; lia.
-Qed.
-
-Lemma is_exp_of_satoms f t : f ∈ satoms (exps t) → is_exp t.
-Proof.
-rewrite /satoms elem_of_app list_elem_of_fmap.
-case=> [f_t|[x [_ x_t]]].
-- exact: is_exp_of_exps (SMS.elem_of_pos _ _ f_t).
-- exact: is_exp_of_exps (SMS.elem_of_neg _ _ x_t).
-Qed.
-
-Lemma satoms_satom f t :
-  laurent t →
-  f ∈ satoms (factors t) → negb (is_mod f) ∨ negb (is_mod (TInv f)).
-Proof.
-move=> L; rewrite /satoms elem_of_app list_elem_of_fmap.
-case=> [f_t|[x [-> x_t]]].
-  by left; exact: L _ (SMS.elem_of_pos _ _ f_t).
-by right; rewrite TInvK; exact: L _ (SMS.elem_of_neg _ _ x_t).
-Qed.
-
-Lemma count_TInv_atom_self f : negb (is_mod f) → count (TInv f) f = 0%Z.
-Proof.
-move=> Nm.
-have ne : TInv f ≠ f.
-  by move=> e; move: (is_mod_TInv_atom _ Nm); rewrite e; case: (is_mod f) Nm.
-exact: count_atom_ne Nm ne.
-Qed.
-
-Lemma scount_satom_diag f :
-  negb (is_mod f) ∨ negb (is_mod (TInv f)) → scount f f = 1%Z.
-Proof.
-case=> Nm.
-  by rewrite /scount count_atom_diag // count_TInv_atom_self.
-have La := laurent_atom _ Nm.
-rewrite -[f]TInvK scount_TInv_l (scount_TInv_r _ La) (scount_Nmod Nm La).
-by rewrite count_atom_diag //; lia.
-Qed.
-
-Lemma scount_satom_ne g f :
-  negb (is_mod f) ∨ negb (is_mod (TInv f)) → g ≠ f → g ≠ TInv f →
-  scount g f = 0%Z.
-Proof.
-move=> Af gf gTf.
-have Tgf : TInv g ≠ f by move=> e; apply: gTf; rewrite -e TInvK.
-have TgTf : TInv g ≠ TInv f by move=> /(inj TInv).
-case: Af => Nm.
-  by rewrite /scount (count_atom_ne Nm gf) (count_atom_ne Nm Tgf).
-have La := laurent_atom _ Nm.
-rewrite -[f]TInvK (scount_TInv_r _ La) /scount.
-rewrite (count_atom_ne Nm gTf) (count_atom_ne Nm TgTf); lia.
 Qed.
 
 (** ** Group factors of powers *)
@@ -1028,56 +904,155 @@ Qed.
 
 End Coefficients.
 
-(** ** Signed atoms of exponents *)
+(** ** Monomial powers
 
-Lemma satoms_nonempty t : is_exp t → ∃ f, f ∈ satoms (exps t).
+    A DH term is a power or a product ([is_dh]); a base is any other term.
+    [mpow k ν] raises the base [k] to the monomial [ν] of atoms; its only
+    logarithm is [ν], at [k] ([frac_of_log_mpow]). *)
+
+Definition is_dh t := is_exp t || is_gmul t.
+
+Definition mpow k (ν : MSet.mset term) : term :=
+  TExp k (TFrac (Frac.of_poly (Poly.mono ν))).
+
+Lemma is_dh_Nmod t : is_dh t → negb (is_mod t).
 Proof.
-move=> xt; case E: (satoms (exps t)) => [|f l]; last by exists f; left.
-exfalso; move: E; rewrite /satoms => /app_eq_nil [ep en].
-have /fmap_nil_inv en' := en.
-have E0 : exps t = ∅.
-  rewrite -(SMS.make_pos_neg (exps t)).
-  rewrite (MSet.elements_empty_inv _ ep) (MSet.elements_empty_inv _ en').
-  apply: SMS.count_inj => z.
-  by rewrite SMS.count_make.
-have : expo t = TMul ∅ by rewrite -(factorsK (expo t)) -/(exps t) E0.
-move=> eE; have := TExp_base_expo t; rewrite eE TExp_unit => eb.
-by move: (base_Nexp t); rewrite eb; case: (is_exp t) xt.
+have := PreTerm.dh_not_mod (unfold_term t).
+rewrite /is_dh is_exp_unfold is_gmul_unfold is_mod_unfold.
+rewrite -PreTerm.is_dh_exp_gmul.
+by case: (PreTerm.is_dh _) => // /(_ eq_refl) ->.
 Qed.
 
-Lemma laurent_satom g : negb (is_mod g) ∨ negb (is_mod (TInv g)) → laurent g.
+Lemma log_neq0_Ndh k t : frac_of (log k t) ≠ Frac.zero → negb (is_dh k).
 Proof.
-case=> Ng; first exact: laurent_atom.
-by rewrite -[g]TInvK; apply: laurent_TInv; apply: laurent_atom.
+move=> /log_neq0_base [kX kG]; rewrite /is_dh.
+by move: kX kG; case: (is_exp k); case: (is_gmul k).
 Qed.
 
-Lemma laurent_TExp_satom t g :
-  negb (is_gmul t) → laurent (expo t) →
-  negb (is_mod g) ∨ negb (is_mod (TInv g)) →
-  negb (is_gmul (TExp t g)) ∧ laurent (expo (TExp t g)) ∧
-  base (TExp t g) = base t.
+#[local] Lemma Ndh_base k : negb (is_dh k) → negb (is_exp k) ∧ negb (is_gmul k).
+Proof. by rewrite /is_dh; case: (is_exp k); case: (is_gmul k). Qed.
+
+#[local] Lemma all_vars_mono (ν : MSet.mset term) :
+  (∀ x, x ∈ ν → negb (is_mod x)) →
+  Frac.all_vars (λ x, negb (is_mod x)) (Frac.of_poly (Poly.mono ν)).
 Proof.
-move=> Nm L Ag; have mg := laurent_mono_num _ (laurent_satom Ag).
-split; first exact: Ngmul_TExp.
-split; last exact: base_TExp.
-by rewrite (expo_TExp Nm mg); apply: laurent_TMul2 => //; exact: laurent_satom.
+move=> h m x; rewrite Frac.num_of_poly Frac.den_of_poly Poly.oneE.
+rewrite !Poly.car_mono.
+case=> /SMS.elem_of_singleton -> xm; first exact: h.
+by case: (MSet.not_elem_of_empty _ xm).
 Qed.
 
-Lemma pos_exps_two u (a b : term) :
-  (1 + (if bool_decide (a = b) then 1 else 0) ≤ count a (expo u))%Z →
-  (1 ≤ count b (expo u))%Z →
-  {[+ a; b +]} ⊆ SMS.pos (exps u).
+Lemma frac_of_mono (ν : MSet.mset term) :
+  (∀ x, x ∈ ν → negb (is_mod x)) →
+  frac_of (TFrac (Frac.of_poly (Poly.mono ν))) = Frac.of_poly (Poly.mono ν).
+Proof. by move=> h; apply: frac_of_TFrac; exact: all_vars_mono. Qed.
+
+Lemma mpow_empty k : mpow k ∅ = k.
 Proof.
-move=> ca cb; apply/MSet.subseteq_count => z.
-have E := count_exps_pos z u.
-rewrite MSet.count_disj_union !MSet.count_singleton.
-case: (decide (z = a)) => [ez|za].
-  subst z; rewrite bool_decide_eq_true_2 //.
-  case: (bool_decide_reflect (a = b)) => [e|ne].
-  - by rewrite (bool_decide_eq_true_2 _ e) in ca; lia.
-  - by rewrite (bool_decide_eq_false_2 _ ne) in ca; lia.
-rewrite bool_decide_eq_false_2 //.
-case: (decide (z = b)) => [ez|zb]; first by subst z; rewrite
-  bool_decide_eq_true_2 //; lia.
-by rewrite bool_decide_eq_false_2 //; lia.
+rewrite /mpow; have -> : TFrac (Frac.of_poly (Poly.mono ∅)) = TMul ∅.
+  apply: frac_of_inj; rewrite frac_of_mono; last first.
+    by move=> x xe; case: (MSet.not_elem_of_empty _ xe).
+  by rewrite frac_of_TMul_empty -Poly.oneE -Frac.oneE.
+exact: TExp_unit.
+Qed.
+
+Lemma frac_of_log_mpow k ν g :
+  negb (is_dh k) → (∀ x, x ∈ ν → negb (is_mod x)) →
+  frac_of (log g (mpow k ν)) =
+  if bool_decide (k = g) then Frac.of_poly (Poly.mono ν) else Frac.zero.
+Proof.
+move=> /Ndh_base [kX kG] νA.
+rewrite /mpow frac_of_log_TExp frac_of_log_atom // frac_of_mono //.
+case: bool_decide; first exact: (left_id Frac.one Frac.mul).
+exact: Frac.mul_zero_l.
+Qed.
+
+Lemma mpow_spec k ν :
+  negb (is_dh k) → (∀ x, x ∈ ν → negb (is_mod x)) →
+  negb (is_gmul (mpow k ν)) ∧ base (mpow k ν) = k ∧
+  frac_of (expo (mpow k ν)) = Frac.of_poly (Poly.mono ν).
+Proof.
+move=> /Ndh_base [kX kG] νA.
+have mr : Frac.mono_num (Frac.mul (frac_of (expo k))
+                           (frac_of (TFrac (Frac.of_poly (Poly.mono ν))))).
+  rewrite expo_expN // frac_of_TMul_empty (left_id Frac.one Frac.mul).
+  by rewrite frac_of_mono //; exists ν; rewrite Frac.num_of_poly.
+have [N [B X]] := TExp_Ngmul_frac kG mr.
+split=> //; split; first by rewrite /mpow B base_expN.
+rewrite /mpow X expo_expN // frac_of_TMul_empty (left_id Frac.one Frac.mul).
+exact: frac_of_mono.
+Qed.
+
+Lemma base_mpow k ν :
+  negb (is_dh k) → (∀ x, x ∈ ν → negb (is_mod x)) → base (mpow k ν) = k.
+Proof. by move=> kD νA; case: (mpow_spec kD νA) => _ []. Qed.
+
+Lemma mpow_atom k x : negb (is_mod x) → TExp k x = mpow k {[+ x +]}.
+Proof.
+move=> nx; rewrite /mpow; congr TExp; apply: frac_of_inj.
+rewrite frac_of_mono; last by move=> y /MSet.elem_of_singleton ->.
+by rewrite frac_of_Nmod // Frac.varE Poly.varE.
+Qed.
+
+Lemma mpow_TExp k ν x :
+  (∀ y, y ∈ ν → negb (is_mod y)) → negb (is_mod x) →
+  TExp (mpow k ν) x = mpow k ({[+ x +]} ⊎ ν).
+Proof.
+move=> νA nx; rewrite /mpow TExpA; congr TExp; apply: frac_of_inj.
+rewrite frac_of_TMul2 !frac_of_mono //; last first.
+  by move=> y /MSet.elem_of_disj_union [/MSet.elem_of_singleton ->|/νA].
+rewrite frac_of_Nmod // Frac.varE -Frac.of_poly_mul Poly.varE Poly.mul_mono.
+congr (Frac.of_poly (Poly.mono _)); apply: MSet.count_inj => z.
+by rewrite !MSet.count_disj_union; lia.
+Qed.
+
+Lemma pos_exps_mpow k ν :
+  negb (is_dh k) → (∀ x, x ∈ ν → negb (is_mod x)) →
+  SMS.pos (exps (mpow k ν)) = ν.
+Proof.
+move=> kD νA; have [_ [_ X]] := mpow_spec kD νA.
+rewrite /exps factorsE X Frac.num_of_poly Frac.den_of_poly Poly.oneE.
+rewrite !PolyGcd.content_mono !unit_atoms_mono !(right_id ∅ (⊎)) SMS.pos_make.
+apply: MSet.count_inj => z.
+by rewrite MSet.count_difference MSet.count_empty; lia.
+Qed.
+
+(** The logarithm of a power at its base has a monomial numerator, the
+    positive atoms of its exponent. *)
+Lemma exp_log t :
+  is_exp t →
+  ∃ n, Frac.num (frac_of (log (base t) t)) = Poly.mono n ∧
+       SMS.pos (exps t) = n.
+Proof.
+move=> xt; have Nt := is_exp_Ngmul xt.
+have [n en] := mono_num_expo Nt.
+have bX := base_Nexp t.
+have bG : negb (is_gmul (base t)) by rewrite is_gmul_base.
+have El : log (base t) t = expo t.
+  by rewrite -{2}(TExp_base_expo t) log_TExp_atom // bool_decide_eq_true_2.
+exists n; rewrite El; split=> //.
+have ne : frac_of (expo t) ≠ Frac.zero by apply: Frac.mono_num_neq0; exists n.
+have A := all_vars_frac_of (expo t).
+have An : n ∈ Poly.car (Frac.num (frac_of (expo t))).
+  by rewrite en Poly.car_mono; apply/SMS.elem_of_singleton.
+rewrite /exps factorsE en PolyGcd.content_mono unit_atoms_mono.
+rewrite (right_id ∅ (⊎)) SMS.pos_make.
+apply: MSet.count_inj => z; rewrite MSet.count_difference MSet.count_disj_union.
+case: (decide (z ∈ n)) => [zn|zn]; last first.
+  case E: (MSet.count z n) => [//|m]; case: zn.
+  by apply/MSet.elem_of_count; lia.
+have zC : MSet.count z (PolyGcd.content (Frac.den (frac_of (expo t)))) = 0.
+  case E: (MSet.count z _) => [//|m].
+  have : z ∈ PolyGcd.content (Frac.den (frac_of (expo t))).
+    by apply/MSet.elem_of_count; lia.
+  move=> /(Frac.content_den_missing _ _ ne) [m' [m'r zm']].
+  by move: m'r; rewrite en Poly.car_mono => /SMS.elem_of_singleton E'; subst m'.
+have zU : MSet.count z (unit_atoms (Frac.den (frac_of (expo t)))) = 0.
+  apply/MSet.not_elem_of_count => zU.
+  have Ad : ∀ m x, m ∈ Poly.car (Frac.den (frac_of (expo t))) → x ∈ m →
+      negb (is_mod x).
+    by move=> m x mD; apply: (A m x); right.
+  have := unit_atoms_mod Ad zU.
+  by have := A n z (or_introl An) zn; case: (is_mod z).
+lia.
 Qed.

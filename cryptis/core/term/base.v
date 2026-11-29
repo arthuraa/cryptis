@@ -543,14 +543,6 @@ rewrite num_pre_frac Poly.car_map !SMS.elem_of_count SMS.count_map_inj //.
 by move=> X Y; exact: (MSet.map_inj unfold_term X Y unfold_term_inj).
 Qed.
 
-#[local] Lemma content_den_pre_frac t :
-  PolyGcd.content (Frac.den (pre_frac t)) =
-  MSet.map unfold_term (PolyGcd.content (Frac.den (frac_of t))).
-Proof.
-rewrite den_pre_frac.
-exact: (PolyGcd.content_map unfold_term unfold_term_inj).
-Qed.
-
 Lemma frac_of_Nmod t : negb (is_mod t) → frac_of t = Frac.var t.
 Proof.
 rewrite is_mod_unfold => nt.
@@ -581,23 +573,6 @@ Qed.
 
 Lemma frac_of_TInv t : frac_of (TInv t) = Frac.inv (frac_of t).
 Proof. by rewrite /TInv frac_of_TMul Frac.sprod_inv Frac.sprod_singleton. Qed.
-
-#[local] Lemma pre_frac_TInv t :
-  PreTerm.frac_of (unfold_term (TInv t)) =
-  Frac.inv (PreTerm.frac_of (unfold_term t)).
-Proof.
-rewrite -unfold_frac_of frac_of_TInv.
-by rewrite (Frac.map_inv unfold_term unfold_term_inj) unfold_frac_of.
-Qed.
-
-#[local] Lemma pre_frac_TMul s :
-  PreTerm.frac_of (unfold_term (TMul s)) =
-  Frac.sprod (λ u, PreTerm.frac_of (unfold_term u)) s.
-Proof.
-rewrite -unfold_frac_of frac_of_TMul.
-rewrite (Frac.map_sprod unfold_term unfold_term_inj).
-by apply: Frac.sprod_ext => u _; rewrite unfold_frac_of.
-Qed.
 
 Lemma TInvK t : TInv (TInv t) = t.
 Proof. by apply: frac_of_inj; rewrite !frac_of_TInv Frac.inv_inv. Qed.
@@ -645,7 +620,7 @@ Qed.
 Definition count x t := SMS.count x (factors t).
 Definition gcount x t := SMS.count x (gfactors t).
 
-Lemma count_unfold x t :
+#[local] Lemma count_unfold x t :
   count x t = SMS.count (unfold_term x) (PreTerm.factors (unfold_term t)).
 Proof.
 by rewrite /count -unfold_factors (SMS.count_map_inj _ _ _ unfold_term_inj).
@@ -835,7 +810,7 @@ have [m' [m'p xm']] := PolyGcd.elem_of_unit_part x _ m mU xm.
 exact: A m' x m'p xm'.
 Qed.
 
-Lemma is_mod_TFrac_unit_part (p : Poly.poly term) :
+#[local] Lemma is_mod_TFrac_unit_part (p : Poly.poly term) :
   (∀ m x, m ∈ Poly.car p → x ∈ m → negb (is_mod x)) →
   is_mod (TFrac (Frac.of_poly (PolyGcd.unit_part p))).
 Proof.
@@ -952,7 +927,6 @@ Qed.
 
 Arguments mono_num_expo [u].
 Arguments TExp_Ngmul_frac [b e].
-Arguments is_mod_TFrac_unit_part [p].
 Arguments unit_atoms_mod [p y].
 
 
@@ -1014,13 +988,9 @@ have [_ [_ ar]] := PreTerm.wf_dh_map _ (wf_unfold_term t) _ nz.
 exact: PreTerm.frac_of_mod_of_frac.
 Qed.
 
-#[local] Lemma log_eq k t u :
-  dh_map t !!! unfold_term k = pre_frac u → log k t = u.
-Proof.
-move=> e; apply: unfold_term_inj.
-rewrite -[unfold_term u]PreTerm.mod_of_frac_frac_of; last exact: wf_unfold_term.
-by rewrite -e /log fold_termK //; exact: wf_mod_of_frac_dh_map.
-Qed.
+Lemma dh_map_log k t :
+  dh_map t !!! unfold_term k = Frac.map unfold_term (frac_of (log k t)).
+Proof. by rewrite unfold_frac_of pre_frac_log. Qed.
 
 Lemma unfold_TMul_empty : unfold_term (TMul ∅) = PreTerm.one.
 Proof.
