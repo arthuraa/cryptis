@@ -80,25 +80,15 @@ move: l_in => /nonces_of_term_TSum_subseteq /elem_of_union [?|?].
 - by iApply "H2".
 Qed.
 
-Lemma all_minted_TGMul s :
-  ([∗ list] t ∈ elements s, minted t) ⊢ minted (TGMul s).
-Proof.
-rewrite unlock !big_sepS_forall.
-iIntros "Hts" (l) "%l_in".
-have /elem_of_subseteq in_nonces := @nonces_of_term_TGMul_subseteq s.
-move: l_in => /(in_nonces l); rewrite elem_of_union_list.
-case => _ [] /list_elem_of_fmap [] t' [] -> ??.
-rewrite big_sepL_elem_of // big_sepS_forall.
-by iApply "Hts".
-Qed.
+Lemma minted_TGOne : ⊢ minted TGOne.
+Proof. by rewrite unlock nonces_of_term_TGOne big_sepS_empty. Qed.
 
-Lemma all_minted_TGMul2 t1 t2 :
-  minted t1 ∧ minted t2 ⊢ minted (TGMul {[+ t1; t2 +]}).
+Lemma all_minted_TGMul t1 t2 : minted t1 ∧ minted t2 ⊢ minted (TGMul t1 t2).
 Proof.
-iIntros "#[m1 m2]"; iApply all_minted_TGMul.
-iApply big_sepL_intro; iIntros "!>" (k u Hk).
-move: (list_elem_of_lookup_2 _ _ _ Hk) => /SMS.elem_of_elements.
-by case/SMS.elem_of_disj_union => /SMS.elem_of_singleton ->.
+rewrite unlock !big_sepS_forall; iIntros "[H1 H2]" (l) "%l_in".
+move: l_in => /nonces_of_term_TGMul_subseteq /elem_of_union [?|?].
+- by iApply "H1".
+- by iApply "H2".
 Qed.
 
 Lemma minted_atoms t :

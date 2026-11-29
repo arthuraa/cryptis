@@ -38,7 +38,7 @@ Definition H (c : string) : val := λ: "xs",
   hash (tag (Tag $ hmqvN.@c) (term_of_list "xs")).
 Definition g := (TInt 0).
 (* The identity of the DH group. *)
-Definition one := TGMul ∅.
+Definition one := TGOne.
 
 Definition mk_lt_key : val := λ: <>,
   let: "p" := mk_nonce #() in

@@ -304,7 +304,7 @@ Lemma wp_add_gmul_unit c :
 Proof.
 iIntros "%Ψ #c post". wp_lam.
 wp_apply wp_tgone. wp_apply wp_send => //; last by iApply "post".
-by iApply public_TGMul0.
+by iApply public_TGOne.
 Qed.
 
 Lemma wp_add_gmul c :
@@ -314,7 +314,7 @@ iIntros "%Ψ #c post". wp_lam.
 wp_apply wp_recv => //. iIntros "%t1 #p_t1". wp_pures.
 wp_apply wp_recv => //. iIntros "%t2 #p_t2". wp_pures.
 wp_apply wp_tgmul. wp_apply wp_send => //; last by iApply "post".
-by iApply (public_TGMul2 with "p_t1 p_t2").
+by iApply (public_TGMul with "p_t1 p_t2").
 Qed.
 
 Lemma wp_add_ginv c :

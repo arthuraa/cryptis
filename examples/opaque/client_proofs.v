@@ -299,7 +299,7 @@ iAssert (|={⊤}=> ∃ si, ⌜si_key si = SK⌝ ∗ ⌜uid = si_uid si⌝ ∗ �
          unless it is released. *)
       subst p_u' P_u' P_s'.
       iPoseProof "keys" as "(#key_p_u & #key_p_s & #priv_p_u & #priv_p_s)".
-      have nP (p : nonce) : TExp g p ≠ TGMul ∅.
+      have nP (p : nonce) : TExp g p ≠ TGOne.
         exact: Ngmul_neq_unit
           (Ngmul_TExp (b := g) I (mono_num_atom (TNonce p) I)).
       have [/TExp_g_inj epb [eXs [/TExp_g_inj epa eXu]]] :=

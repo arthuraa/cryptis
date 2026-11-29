@@ -283,28 +283,46 @@ split; first by case=> [->|?]; [left|right].
 by case=> [/unfold_term_inj ->|?]; [left|right].
 Qed.
 
-Abbreviation tsms := (SMS.sms term).
 Abbreviation tfrac := (Frac.frac term).
+
+(** [dh_map t] reads [t] as an element of the Diffie-Hellman group over
+    pre-terms. *)
+Definition dh_map (t : term) : PreTerm.dhmap := PreTerm.dh_map (unfold_term t).
+
+#[local] Lemma wf_dh_map t : PreTerm.wf_dh (dh_map t).
+Proof. exact: PreTerm.wf_dh_map _ (wf_unfold_term t). Qed.
 
 (* The Diffie-Hellman group: [TGMul] is the group operation.  It lives in the
    *base* of an exponential, where [TExp] distributes over it; the field
    operations [TMul] and [TSum] below live in the exponent, where it does
    not. *)
-lock Definition TGMul (s : tsms) :=
-  fold_term (PreTerm.gmul (SMS.map unfold_term s)).
+lock Definition TGOne := fold_term (PreTerm.dh_of ∅).
+lock Definition TGMul t1 t2 :=
+  fold_term (PreTerm.dh_of (Vec.add (dh_map t1) (dh_map t2))).
+lock Definition TGInv t := fold_term (PreTerm.dh_of (Vec.opp (dh_map t))).
 
 lock Definition TExp b e :=
   fold_term (PreTerm.exp (unfold_term b) (unfold_term e)).
 
-Definition TGInv t := TGMul (SMS.inv {[+ t +]}).
-
-Arguments TGInv : simpl never.
-
-Lemma unfold_TGMul s :
-  unfold_term (TGMul s) = PreTerm.gmul (SMS.map unfold_term s).
+Lemma unfold_TGOne : unfold_term TGOne = PreTerm.PT0 O0GOne.
 Proof.
-rewrite unlock unfold_fold PreTerm.normalize_wf //.
-apply: PreTerm.wf_gmul => pt /SMS.elem_of_map [t [-> _]]; exact: wf_unfold_term.
+rewrite [TGOne]unlock unfold_fold -PreTerm.dh_of_empty.
+by apply: PreTerm.normalize_wf; exact: PreTerm.wf_dh_of PreTerm.wf_dh_empty.
+Qed.
+
+Lemma unfold_TGMul t1 t2 :
+  unfold_term (TGMul t1 t2) =
+  PreTerm.dh_of (Vec.add (dh_map t1) (dh_map t2)).
+Proof.
+rewrite [TGMul]unlock unfold_fold PreTerm.normalize_wf //.
+by apply: PreTerm.wf_dh_of; apply: PreTerm.wf_dh_add; exact: wf_dh_map.
+Qed.
+
+Lemma unfold_TGInv t :
+  unfold_term (TGInv t) = PreTerm.dh_of (Vec.opp (dh_map t)).
+Proof.
+rewrite [TGInv]unlock unfold_fold PreTerm.normalize_wf //.
+by apply: PreTerm.wf_dh_of; apply: PreTerm.wf_dh_opp; exact: wf_dh_map.
 Qed.
 
 Lemma unfold_TExp b e :
@@ -627,15 +645,12 @@ Arguments TExp_Ngmul [b e].
 
 (** ** Diffie-Hellman maps and logarithms
 
-    [dh_map t] reads [t] as an element of the Diffie-Hellman group over
-    pre-terms, and [log k t] is the exponent of the base [k] in [t]; the
-    algebra of logarithms is in [algebra.v]. *)
+    [log k t] is the exponent of the base [k] in [t], read off [dh_map t];
+    the algebra of logarithms is in [algebra.v]. *)
 
 Set Implicit Arguments.
 Unset Strict Implicit.
 Unset Printing Implicit Defensive.
-
-Definition dh_map (t : term) : PreTerm.dhmap := PreTerm.dh_map (unfold_term t).
 
 Lemma dh_map_inj t1 t2 : dh_map t1 = dh_map t2 → t1 = t2.
 Proof.
@@ -643,13 +658,20 @@ move=> e; apply: unfold_term_inj.
 exact: (PreTerm.dh_map_inj _ _ (wf_unfold_term _) (wf_unfold_term _) e).
 Qed.
 
-Lemma dh_map_TGMul s (k : PreTerm.pre_term) :
-  dh_map (TGMul s) !!! k = Frac.ssum (λ t, dh_map t !!! k) s.
+Lemma dh_map_TGOne : dh_map TGOne = ∅.
+Proof. by rewrite /dh_map unfold_TGOne. Qed.
+
+Lemma dh_map_TGMul t1 t2 :
+  dh_map (TGMul t1 t2) = Vec.add (dh_map t1) (dh_map t2).
 Proof.
-have W : ∀ pt, pt ∈ SMS.map unfold_term s → PreTerm.wf pt.
-  by move=> pt /SMS.elem_of_map [t [-> _]].
-rewrite /dh_map unfold_TGMul (PreTerm.dh_map_gmul _ W).
-by rewrite PreTerm.lookup_dh_sum Frac.ssum_map.
+rewrite [dh_map (TGMul _ _)]/dh_map unfold_TGMul PreTerm.dh_map_dh_of //.
+by apply: PreTerm.wf_dh_add; exact: wf_dh_map.
+Qed.
+
+Lemma dh_map_TGInv t : dh_map (TGInv t) = Vec.opp (dh_map t).
+Proof.
+rewrite [dh_map (TGInv _)]/dh_map unfold_TGInv PreTerm.dh_map_dh_of //.
+by apply: PreTerm.wf_dh_opp; exact: wf_dh_map.
 Qed.
 
 Lemma dh_map_TExp b e (k : PreTerm.pre_term) :
@@ -706,13 +728,13 @@ rewrite /bases E elem_of_map; split.
 Qed.
 
 (* A non-product has a monic, hence nonzero, logarithm at its base. *)
-Lemma Ngmul_neq_unit t : negb (is_gmul t) → t ≠ TGMul ∅.
+Lemma Ngmul_neq_unit t : negb (is_gmul t) → t ≠ TGOne.
 Proof.
 rewrite is_gmul_unfold => Nt e.
 apply: (Frac.mono_num_neq0 _ (PreTerm.mono_num_expo _ (wf_unfold_term t) Nt)).
-pose proof (dh_map_TGMul ∅ (PreTerm.base (unfold_term t))) as H.
-rewrite -e Frac.ssum_empty /dh_map in H.
-rewrite (PreTerm.dh_map_Ngmul _ (wf_unfold_term t) Nt) in H.
+have H : dh_map TGOne !!! PreTerm.base (unfold_term t) = Frac.zero.
+  by rewrite dh_map_TGOne FMap.lookup_empty.
+rewrite -e /dh_map (PreTerm.dh_map_Ngmul _ (wf_unfold_term t) Nt) in H.
 by rewrite FMap.lookup_singleton bool_decide_eq_true_2 in H.
 Qed.
 
@@ -731,13 +753,28 @@ have z t : dh_map t !!! k = Frac.zero.
 by rewrite !z.
 Qed.
 
-Lemma frac_of_log_TGMul k s :
-  frac_of (log k (TGMul s)) = Frac.ssum (λ t, frac_of (log k t)) s.
+Lemma frac_of_log_TGOne k : frac_of (log k TGOne) = Frac.zero.
 Proof.
 apply: (Frac.map_inj unfold_term unfold_term_inj).
-rewrite unfold_frac_of pre_frac_log dh_map_TGMul.
-rewrite (Frac.map_ssum _ unfold_term_inj).
-by apply: Frac.ssum_ext => t _; rewrite unfold_frac_of pre_frac_log.
+rewrite unfold_frac_of pre_frac_log dh_map_TGOne FMap.lookup_empty.
+by rewrite Frac.map_zero.
+Qed.
+
+Lemma frac_of_log_TGMul k t1 t2 :
+  frac_of (log k (TGMul t1 t2)) =
+  Frac.add (frac_of (log k t1)) (frac_of (log k t2)).
+Proof.
+apply: (Frac.map_inj unfold_term unfold_term_inj).
+rewrite (Frac.map_add _ unfold_term_inj) !unfold_frac_of !pre_frac_log.
+by rewrite dh_map_TGMul Vec.lookup_add.
+Qed.
+
+Lemma frac_of_log_TGInv k t :
+  frac_of (log k (TGInv t)) = Frac.opp (frac_of (log k t)).
+Proof.
+apply: (Frac.map_inj unfold_term unfold_term_inj).
+rewrite (Frac.map_opp _ unfold_term_inj) !unfold_frac_of !pre_frac_log.
+by rewrite dh_map_TGInv Vec.lookup_opp.
 Qed.
 
 Lemma frac_of_log_TExp k b e :

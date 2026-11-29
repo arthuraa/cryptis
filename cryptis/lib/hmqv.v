@@ -148,7 +148,7 @@ Qed.
 Proof. by rewrite /hmqv_m. Qed.
 
 Definition hmqv_Y (t_b : string) (P_a P_b X_b : term) : term :=
-  TGMul {[+ X_b; TExp P_b (hmqv_m t_b X_b P_a) +]}.
+  TGMul X_b (TExp P_b (hmqv_m t_b X_b P_a)).
 
 (** The scalar [x + m⋅p]. *)
 Definition hmqv_s (m p x : term) : term := TSum x (TMul m p).
@@ -201,7 +201,7 @@ Proof. by move=> gNX gNm; rewrite log_TExp_atom // bool_decide_eq_true_2. Qed.
 #[local] Lemma log_hmqv_Y b t_b P_a P_b X_b :
   log b (hmqv_Y t_b P_a P_b X_b) =
   TSum (log b X_b) (TMul (log b P_b) (hmqv_m t_b X_b P_a)).
-Proof. by rewrite log_TGMul2 log_TExp. Qed.
+Proof. by rewrite log_TGMul log_TExp. Qed.
 
 #[local] Lemma log_hmqv_K b t_a t_b p_a x_a P_a X_a P_b X_b :
   log b (hmqv_K t_a t_b p_a x_a P_a X_a P_b X_b) =
@@ -233,7 +233,7 @@ Qed.
   hmqv_Y t_b P_a (TExp g p_b) (TExp g x_b)
   = TExp g (hmqv_s (hmqv_m t_b (TExp g x_b) P_a) p_b x_b).
 Proof.
-by rewrite /hmqv_Y TExpA /hmqv_s TExp_TSum2 (TMulC p_b).
+by rewrite /hmqv_Y TExpA /hmqv_s TExp_TSum (TMulC p_b).
 Qed.
 
 Lemma hmqv_K_sym t_a t_b p_a x_a p_b x_b :
@@ -245,12 +245,12 @@ Proof. by rewrite /hmqv_K !hmqv_Y_honest !TExpA TMulC. Qed.
     does the base [hmqv_Y] the party exponentiates, whatever the (unvetted)
     peer keys [P_b] and [X_b] were. *)
 Lemma hmqv_K_unit t_a t_b (p_a x_a : nonce) P_a X_a P_b X_b :
-  hmqv_K t_a t_b p_a x_a P_a X_a P_b X_b = TGMul ∅ →
-  hmqv_Y t_b P_a P_b X_b = TGMul ∅.
+  hmqv_K t_a t_b p_a x_a P_a X_a P_b X_b = TGOne →
+  hmqv_Y t_b P_a P_b X_b = TGOne.
 Proof.
 move=> eK; apply: log_eq0 => b; apply: frac_of_eq0.
 move/(f_equal (λ u, frac_of (log b u))): eK.
-rewrite /= log_unit log_hmqv_K frac_of_TMul frac_of_TZero => e.
+rewrite /= log_TGOne log_hmqv_K frac_of_TMul frac_of_TZero => e.
 exact: Frac.mul_eq0_l _ _ e (@hmqv_s_neq0 _ _ _ _ _).
 Qed.
 
@@ -270,10 +270,10 @@ Qed.
 
 Lemma hmqv_K_neq_unit t_a t_b (p_a x_a p_b : nonce) P_a X_a X_b :
   negb (is_exp g) → negb (is_gmul g) →
-  hmqv_K t_a t_b p_a x_a P_a X_a (TExp g p_b) X_b ≠ TGMul ∅.
+  hmqv_K t_a t_b p_a x_a P_a X_a (TExp g p_b) X_b ≠ TGOne.
 Proof.
 move=> gNX gNm /hmqv_K_unit /(f_equal (log g)).
-rewrite log_unit log_hmqv_Y log_TExp_g //.
+rewrite log_TGOne log_hmqv_Y log_TExp_g //.
 set m := hmqv_m t_b X_b P_a => e.
 have [_ ep] : log g X_b = TZero ∧ TNonce p_b = TZero.
   apply: (frac_lin (h := m)); try exact: not_elem_of_atoms_TZero.
@@ -294,12 +294,12 @@ Qed.
   (∀ b, hmqv_m t_a X_a P_b ∉ atoms (log b (hmqv_Y t_b P_a P_b X_b))) →
   (∀ b, hmqv_m t_a X_a P_b ∉ atoms (log b K')) →
   hmqv_K t_a t_b p_a x_a P_a X_a P_b X_b = K' →
-  hmqv_K t_a t_b p_a x_a P_a X_a P_b X_b = TGMul ∅.
+  hmqv_K t_a t_b p_a x_a P_a X_a P_b X_b = TGOne.
 Proof.
 move=> hY hK' eK.
 set m := hmqv_m t_a X_a P_b in hY hK' eK *.
-enough (E : hmqv_Y t_b P_a P_b X_b = TGMul ∅).
-  by rewrite /hmqv_K E TExp_gunit.
+enough (E : hmqv_Y t_b P_a P_b X_b = TGOne).
+  by rewrite /hmqv_K E TExp_TGOne.
 apply: log_eq0 => b.
 set y := log b (hmqv_Y t_b P_a P_b X_b) in hY *.
 have [_ e] : TMul y (TNonce x_a) = log b K' ∧
@@ -324,7 +324,7 @@ Qed.
   t_a ≠ t_b →
   (∀ b, hmqv_m t_b X_b P_a ∉ atoms (log b P_b)) →
   (∀ b, hmqv_m t_b X_b P_a ∉ atoms (log b K')) →
-  hmqv_K t_a t_b p_a x_a P_a X_a P_b X_b = K' → P_b = TGMul ∅.
+  hmqv_K t_a t_b p_a x_a P_a X_a P_b X_b = K' → P_b = TGOne.
 Proof.
 move=> tab hP hK' eK; apply: log_eq0 => b.
 set m := hmqv_m t_b X_b P_a in hP hK' eK *.
@@ -359,15 +359,15 @@ Qed.
     [P_b = 1], and excluding that too gives the binding of [hmqv_K_inj]. *)
 Lemma hmqv_K_inj_counterexample t_a t_b (p_a x_a : nonce) P_a X_a :
   negb (is_gmul g) →
-  let m_a  := hmqv_m t_a X_a (TGMul ∅) in
+  let m_a  := hmqv_m t_a X_a (TGOne) in
   let X_b' := TExp g (TNonce x_a) in
   let m_b' := hmqv_m t_b X_b' P_a in
   let P_b' := TExp g (TMul (TMul m_a (TNonce p_a)) (TInv m_b')) in
   let m_a' := hmqv_m t_a X_a P_b' in
   let X_b  := TExp g (hmqv_s m_a' p_a x_a) in
-  hmqv_K t_a t_b p_a x_a P_a X_a (TGMul ∅) X_b
+  hmqv_K t_a t_b p_a x_a P_a X_a (TGOne) X_b
     = hmqv_K t_a t_b p_a x_a P_a X_a P_b' X_b'
-  ∧ hmqv_K t_a t_b p_a x_a P_a X_a (TGMul ∅) X_b ≠ TGMul ∅.
+  ∧ hmqv_K t_a t_b p_a x_a P_a X_a (TGOne) X_b ≠ TGOne.
 Proof.
 move=> gNm m_a X_b' m_b' P_b' m_a' X_b.
 have nb : frac_of m_b' ≠ Frac.zero.
@@ -375,10 +375,10 @@ have nb : frac_of m_b' ≠ Frac.zero.
 have HP : TExp P_b' m_b' = TExp g (TMul m_a (TNonce p_a)).
   rewrite /P_b' TExpA; congr TExp; apply: frac_of_inj.
   by rewrite !frac_of_TMul frac_of_TInv; field.
-have HY1 : hmqv_Y t_b P_a (TGMul ∅) X_b = X_b.
-  by rewrite /hmqv_Y TExp_gunit TGMul_unit_r.
+have HY1 : hmqv_Y t_b P_a (TGOne) X_b = X_b.
+  by rewrite /hmqv_Y TExp_TGOne TGMul_unit_r.
 have HY2 : hmqv_Y t_b P_a P_b' X_b' = TExp g (hmqv_s m_a p_a x_a).
-  by rewrite /hmqv_Y -/m_b' HP /hmqv_s TExp_TSum2.
+  by rewrite /hmqv_Y -/m_b' HP /hmqv_s TExp_TSum.
 split.
 - by rewrite /hmqv_K -/m_a -/m_a' HY1 HY2 /X_b !TExpA TMulC.
 - move=> /hmqv_K_unit; rewrite HY1 => /TExp_unit_inv E.
@@ -398,7 +398,7 @@ Qed.
   tsize (hmqv_m t_a X_a' P_b') ≤ tsize (hmqv_m t_a X_a P_b) →
   tsize (hmqv_m t_b X_b P_a) ≤ tsize (hmqv_m t_a X_a P_b) →
   tsize (hmqv_m t_b X_b' P_a') ≤ tsize (hmqv_m t_a X_a P_b) →
-  hmqv_K t_a t_b p_a x_a P_a X_a P_b X_b ≠ TGMul ∅ →
+  hmqv_K t_a t_b p_a x_a P_a X_a P_b X_b ≠ TGOne →
   hmqv_K t_a t_b p_a x_a P_a X_a P_b X_b
   = hmqv_K t_a t_b p_a' x_a' P_a' X_a' P_b' X_b' → False.
 Proof.
@@ -414,7 +414,7 @@ Qed.
 
 #[local] Lemma hmqv_K_maxB t_a t_b (p_a x_a p_a' x_a' : nonce)
     P_a X_a P_b X_b P_a' X_a' P_b' X_b' :
-  t_a ≠ t_b → P_b ≠ TGMul ∅ → P_b' ≠ TGMul ∅ →
+  t_a ≠ t_b → P_b ≠ TGOne → P_b' ≠ TGOne →
   hmqv_m t_a X_a P_b ≠ hmqv_m t_a X_a' P_b' →
   tsize (hmqv_m t_a X_a P_b) ≤ tsize (hmqv_m t_b X_b P_a) →
   tsize (hmqv_m t_a X_a' P_b') ≤ tsize (hmqv_m t_b X_b P_a) →
@@ -468,7 +468,7 @@ have key X P X' P' (p x p' x' : nonce) Q Q' :
     tsize Q < tsize (hmqv_m t_a X P) → tsize Q' < tsize (hmqv_m t_a X P) →
     (∀ b, TMul (log b Q) (hmqv_s (hmqv_m t_a X P) p x)
           = TMul (log b Q') (hmqv_s (hmqv_m t_a X' P') p' x')) →
-    Q = TGMul ∅.
+    Q = TGOne.
   move=> nA' lQ lQ' E; apply: log_eq0 => b.
   set A := hmqv_m t_a X P in nA' lQ lQ' E *.
   have [_ e] : TMul (log b Q) (TNonce x) =
@@ -497,8 +497,8 @@ Qed.
 
 #[local] Lemma hmqv_K_own_match t_a t_b (p_a x_a p_a' x_a' : nonce)
     P_a X_a P_b X_b P_a' X_a' P_b' X_b' :
-  t_a ≠ t_b → P_b ≠ TGMul ∅ → P_b' ≠ TGMul ∅ →
-  hmqv_K t_a t_b p_a x_a P_a X_a P_b X_b ≠ TGMul ∅ →
+  t_a ≠ t_b → P_b ≠ TGOne → P_b' ≠ TGOne →
+  hmqv_K t_a t_b p_a x_a P_a X_a P_b X_b ≠ TGOne →
   hmqv_K t_a t_b p_a x_a P_a X_a P_b X_b
   = hmqv_K t_a t_b p_a' x_a' P_a' X_a' P_b' X_b' →
   hmqv_m t_a X_a P_b = hmqv_m t_a X_a' P_b'.
@@ -506,7 +506,7 @@ Proof.
 move=> tab nP nP' nK eK.
 case: (decide (hmqv_m t_a X_a P_b = hmqv_m t_a X_a' P_b')) => // nA.
 exfalso.
-have nK' : hmqv_K t_a t_b p_a' x_a' P_a' X_a' P_b' X_b' ≠ TGMul ∅.
+have nK' : hmqv_K t_a t_b p_a' x_a' P_a' X_a' P_b' X_b' ≠ TGOne.
   by rewrite -eK.
 set a  := tsize (hmqv_m t_a X_a P_b).
 set a' := tsize (hmqv_m t_a X_a' P_b').
@@ -528,8 +528,8 @@ Qed.
     ([hmqv_K_inj_vetted]), bind the peer's ephemeral too. *)
 Lemma hmqv_K_inj t_a t_b (p_a x_a p_a' x_a' : nonce) P_b X_b P_b' X_b' :
   negb (is_exp g) → negb (is_gmul g) → t_a ≠ t_b →
-  P_b ≠ TGMul ∅ → P_b' ≠ TGMul ∅ →
-  hmqv_K t_a t_b p_a x_a (TExp g p_a) (TExp g x_a) P_b X_b ≠ TGMul ∅ →
+  P_b ≠ TGOne → P_b' ≠ TGOne →
+  hmqv_K t_a t_b p_a x_a (TExp g p_a) (TExp g x_a) P_b X_b ≠ TGOne →
   hmqv_K t_a t_b p_a x_a (TExp g p_a) (TExp g x_a) P_b X_b
   = hmqv_K t_a t_b p_a' x_a' (TExp g p_a') (TExp g x_a') P_b' X_b' →
   p_a = p_a' ∧ x_a = x_a' ∧ P_b = P_b'.
@@ -562,8 +562,8 @@ case=> [[h1 h2]|[[h1 h2]|[h1 h2]]].
 - (* The own multiplier is the largest: comparing its coefficients cancels
      the base. *)
   apply: nK.
-  enough (E : hmqv_Y t_b (TExp g p_a) P_b X_b = TGMul ∅).
-    by rewrite /hmqv_K E TExp_gunit.
+  enough (E : hmqv_Y t_b (TExp g p_a) P_b X_b = TGOne).
+    by rewrite /hmqv_K E TExp_TGOne.
   apply: log_eq0 => b.
   have fy : hmqv_m t_a (TExp g x_a) P_b ∉
             atoms (log b (hmqv_Y t_b (TExp g p_a) P_b X_b)).
@@ -624,7 +624,7 @@ Lemma hmqv_K_inj_vetted t_a t_b (p_a x_a p_a' x_a' p_b p_b' : nonce) X_b X_b' :
 Proof.
 move=> gNX gNm tab eK.
 have gN1 := Ngmul_neq_unit gNm.
-have nP (p : nonce) : TExp g p ≠ TGMul ∅.
+have nP (p : nonce) : TExp g p ≠ TGOne.
   exact: Ngmul_neq_unit (Ngmul_TExp gNm (mono_num_atom (TNonce p) I)).
 have [ep [ex eP]] :=
   hmqv_K_inj gNX gNm tab (nP _) (nP _) (hmqv_K_neq_unit gNX gNm) eK.
@@ -670,8 +670,8 @@ Qed.
 
 #[local] Lemma hmqv_K_cross_max t_a t_b (p_a x_a p_b x_b : nonce)
     P_b X_b Q_a Y_a h :
-  negb (is_exp g) → negb (is_gmul g) → t_a ≠ t_b → P_b ≠ TGMul ∅ →
-  hmqv_K t_a t_b p_a x_a (TExp g p_a) (TExp g x_a) P_b X_b ≠ TGMul ∅ →
+  negb (is_exp g) → negb (is_gmul g) → t_a ≠ t_b → P_b ≠ TGOne →
+  hmqv_K t_a t_b p_a x_a (TExp g p_a) (TExp g x_a) P_b X_b ≠ TGOne →
   hmqv_K t_a t_b p_a x_a (TExp g p_a) (TExp g x_a) P_b X_b
   = hmqv_K t_b t_a p_b x_b (TExp g p_b) (TExp g x_b) Q_a Y_a →
   hmqv_m t_a (TExp g x_a) P_b = hmqv_m t_a Y_a (TExp g p_b) ∨
@@ -717,8 +717,8 @@ Qed.
 
 Lemma hmqv_K_inj' t_a t_b (p_a x_a p_b x_b : nonce) P_b X_b Q_a Y_a :
   negb (is_exp g) → negb (is_gmul g) → t_a ≠ t_b →
-  P_b ≠ TGMul ∅ → Q_a ≠ TGMul ∅ →
-  hmqv_K t_a t_b p_a x_a (TExp g p_a) (TExp g x_a) P_b X_b ≠ TGMul ∅ →
+  P_b ≠ TGOne → Q_a ≠ TGOne →
+  hmqv_K t_a t_b p_a x_a (TExp g p_a) (TExp g x_a) P_b X_b ≠ TGOne →
   hmqv_K t_a t_b p_a x_a (TExp g p_a) (TExp g x_a) P_b X_b
   = hmqv_K t_b t_a p_b x_b (TExp g p_b) (TExp g x_b) Q_a Y_a →
   P_b = TExp g p_b ∧ X_b = TExp g x_b ∧ Q_a = TExp g p_a ∧ Y_a = TExp g x_a.
@@ -726,7 +726,7 @@ Proof.
 move=> gNX gNm tab nP nQ nK eK.
 have tba : t_b ≠ t_a by congruence.
 have nK' : hmqv_K t_b t_a p_b x_b (TExp g p_b) (TExp g x_b) Q_a Y_a
-             ≠ TGMul ∅ by rewrite -eK.
+             ≠ TGOne by rewrite -eK.
 have L h := hmqv_K_cross_max (h := h) gNX gNm tab nP nK eK.
 have R h := hmqv_K_cross_max (h := h) gNX gNm tba nQ nK' (eq_sym eK).
 suff : hmqv_m t_a (TExp g x_a) P_b = hmqv_m t_a Y_a (TExp g p_b) ∧
@@ -1072,7 +1072,7 @@ iAssert (minted (hmqv_m N t_a X_a P_b)) as "#mma".
 iAssert (minted (hmqv_m N t_b X_b P_a)) as "#mmb".
   by iApply minted_hmqv_m.
 iAssert (minted (hmqv_Y N t_b P_a P_b X_b)) as "#mY".
-  rewrite /hmqv_Y; iApply all_minted_TGMul2.
+  rewrite /hmqv_Y; iApply all_minted_TGMul.
   by do !iSplit => //; iApply all_minted_TExp; iSplit.
 rewrite /hmqv_K /hmqv_s; iApply all_minted_TExp; iSplit => //.
 iApply all_minted_TSum; iSplit => //.
@@ -1092,7 +1092,7 @@ iAssert (public (hmqv_m N t_a X_a P_b)) as "#pma".
 iAssert (public (hmqv_m N t_b X_b P_a)) as "#pmb".
   by iApply public_hmqv_m.
 iAssert (public (hmqv_Y N t_b P_a P_b X_b)) as "#pY".
-  rewrite /hmqv_Y; iApply public_TGMul2 => //.
+  rewrite /hmqv_Y; iApply public_TGMul => //.
   by iApply public_TExp.
 rewrite /hmqv_K /hmqv_s; iApply public_TExp => //.
 iApply public_TSum => //.

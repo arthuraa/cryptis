@@ -4,7 +4,7 @@ From mathcomp Require Import ssreflect.
 From Stdlib Require Import ZArith.ZArith Lia.
 From stdpp Require Import sorting gmap.
 From cryptis.lib Require Import list_sort mathcomp_compat fmap mset sms.
-From cryptis.lib Require Import poly poly_gcd frac.
+From cryptis.lib Require Import poly poly_gcd frac vec.
 From iris.heap_lang Require locations.
 From iris.heap_lang Require Import notation.
 From iris.heap_lang Require Import primitive_laws.
@@ -256,21 +256,35 @@ move=> uts xu; apply/elem_of_union_list; exists (nonces_of_term u).
 by split=> //; exact: (list_elem_of_fmap_2 nonces_of_term ts u uts).
 Qed.
 
-Lemma nonces_of_term_TGMul_subseteq s :
-  nonces_of_term (TGMul s) ⊆ ⋃ map nonces_of_term (elements s).
+Lemma nonces_of_term_TGOne : nonces_of_term TGOne = ∅.
+Proof.
+apply: leibniz_equiv => x; rewrite nonces_of_term_dh elem_of_dh_nonces.
+split=> [[k []]|]; last by rewrite elem_of_empty.
+by rewrite dh_map_TGOne FMap.lookup_empty.
+Qed.
+
+Lemma nonces_of_term_TGMul_subseteq t1 t2 :
+  nonces_of_term (TGMul t1 t2) ⊆ nonces_of_term t1 ∪ nonces_of_term t2.
 Proof.
 move=> x /nonces_of_term_dh /elem_of_dh_nonces [k [+ h]].
-rewrite dh_map_TGMul => nk; move: h; rewrite dh_map_TGMul.
-case=> [xk|[y [/(Frac.vars_ssum _ s y) [u [us yu]] xy]]].
-- have [u [us uk]] := Frac.ssum_nonzero _ _ nk.
-  apply: (elem_of_union_list_nonces (u := u)).
-    exact/SMS.elem_of_elements.
-  by apply/nonces_of_term_dh/elem_of_dh_nonces; exists k; split=> //; left.
-- have uk : dh_map u !!! k ≠ Frac.zero.
-    by move=> e; move: yu; rewrite e => /(Frac.vars_zero y).
-  apply: (elem_of_union_list_nonces (u := u)).
-    exact/SMS.elem_of_elements.
-  apply/nonces_of_term_dh/elem_of_dh_nonces; exists k; split=> //.
+rewrite dh_map_TGMul Vec.lookup_add => nk; move: h.
+rewrite dh_map_TGMul Vec.lookup_add.
+have in_t u : dh_map u !!! k ≠ Frac.zero →
+    x ∈ nonces_of_pre_term k ∨
+    (∃ y, y ∈ Frac.vars (dh_map u !!! k) ∧ x ∈ nonces_of_pre_term y) →
+    x ∈ nonces_of_term u.
+  by move=> uk h; apply/nonces_of_term_dh/elem_of_dh_nonces; exists k.
+have nz u y : y ∈ Frac.vars (dh_map u !!! k) → dh_map u !!! k ≠ Frac.zero.
+  by move=> yu e; move: yu; rewrite e => /(Frac.vars_zero y).
+case=> [xk|[y [yv xy]]].
+- case: (decide (dh_map t1 !!! k = Frac.zero)) => [z1|n1].
+    apply: elem_of_union_r; apply: (in_t t2); last by left.
+    by move=> z2; apply: nk; rewrite z1 z2 (left_id Frac.zero Frac.add).
+  by apply: elem_of_union_l; apply: (in_t t1) => //; left.
+- case: (Frac.vars_add _ _ _ yv) => yu.
+    apply: elem_of_union_l; apply: (in_t t1); first exact: nz yu.
+    by right; exists y.
+  apply: elem_of_union_r; apply: (in_t t2); first exact: nz yu.
   by right; exists y.
 Qed.
 
@@ -335,11 +349,13 @@ Lemma nonces_of_term_TGInv t : nonces_of_term (TGInv t) = nonces_of_term t.
 Proof.
 apply: leibniz_equiv.
 have sub u : nonces_of_term (TGInv u) ⊆ nonces_of_term u.
-  move=> x /nonces_of_term_TGMul_subseteq /elem_of_union_list.
-  case=> X [/list_elem_of_fmap [v [-> /SMS.elem_of_elements]]].
-  move=> /SMS.elem_of_count; rewrite SMS.count_inv => h.
-  have : v ∈ ({[+ u +]} : tsms) by apply/SMS.elem_of_count; lia.
-  by move/SMS.elem_of_singleton => ->.
+  move=> x /nonces_of_term_dh /elem_of_dh_nonces [k []].
+  rewrite dh_map_TGInv Vec.lookup_opp => nk h.
+  apply/nonces_of_term_dh/elem_of_dh_nonces; exists k; split.
+    by move=> e; apply: nk; rewrite e Frac.opp_zero.
+  case: h => [|[y [yv xy]]]; first by left.
+  right; exists y; split=> //; move: yv.
+  by apply: Frac.vars_over; apply: Frac.over_opp; apply: Frac.over_vars_sub.
 move=> x; split; first exact: sub.
 by rewrite -{1}(TGInvK t); exact: sub.
 Qed.

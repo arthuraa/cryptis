@@ -11,16 +11,16 @@ From iris.heap_lang Require Import primitive_laws.
 From cryptis.core Require Export pre_term.
 From cryptis.core.term Require Import base.
 
-Implicit Types (t k : term) (ts : list term) (s : tsms).
+Implicit Types (t k : term) (ts : list term).
 
 (** * Exponents
 
     Exponents form a field: [frac_of] is injective and turns [TMul], [TSum],
     [TInv] and [TOpp] into field operations, so identities between exponents
-    follow from field identities.  The group laws of [TGMul] and [TExp] follow from
-    logarithms, and the last sections relate the atoms of terms ([atoms]) to
-    the variables of their fractions ([elem_of_atoms_frac]) and describe the
-    powers of bases by monomials ([TExp_mono_spec]). *)
+    follow from field identities.  The group laws of [TGMul] and [TExp]
+    follow from logarithms, and the last sections relate the atoms of terms
+    ([atoms]) to the variables of their fractions ([elem_of_atoms_frac]) and
+    describe the powers of bases by monomials ([TExp_mono_spec]). *)
 
 Section Exponents.
 
@@ -121,76 +121,67 @@ Proof. by move=> e; apply: frac_of_inj; rewrite e frac_of_TZero. Qed.
 
 (** ** Logarithms *)
 
-Lemma log_TGMul2 k t1 t2 :
-  log k (TGMul {[+ t1; t2 +]}) = TSum (log k t1) (log k t2).
-Proof.
-apply: frac_of_inj; rewrite frac_of_log_TGMul frac_of_TSum.
-by rewrite !Frac.ssum_disj_union !Frac.ssum_singleton.
-Qed.
+Lemma log_TGMul k t1 t2 : log k (TGMul t1 t2) = TSum (log k t1) (log k t2).
+Proof. by apply: frac_of_inj; rewrite frac_of_log_TGMul frac_of_TSum. Qed.
 
 Lemma log_TExp k t e : log k (TExp t e) = TMul (log k t) e.
 Proof. by apply: frac_of_inj; rewrite frac_of_log_TExp frac_of_TMul. Qed.
 
-Lemma log_unit k : log k (TGMul ∅) = TZero.
-Proof. by apply: frac_of_eq0; rewrite frac_of_log_TGMul Frac.ssum_empty. Qed.
+Lemma log_TGOne k : log k TGOne = TZero.
+Proof. by apply: frac_of_eq0; rewrite frac_of_log_TGOne. Qed.
 
-Lemma frac_of_log_TGInv k t :
-  frac_of (log k (TGInv t)) = Frac.opp (frac_of (log k t)).
+Lemma log_TGInv k t : log k (TGInv t) = TOpp (log k t).
+Proof. by apply: frac_of_inj; rewrite frac_of_log_TGInv frac_of_TOpp. Qed.
+
+Lemma log_eq0 t : (∀ k, log k t = TZero) → t = TGOne.
+Proof. by move=> e; apply: log_inj => k; rewrite e log_TGOne. Qed.
+
+(** ** Group laws *)
+
+Lemma TGMulC t1 t2 : TGMul t1 t2 = TGMul t2 t1.
 Proof.
-by rewrite /TGInv frac_of_log_TGMul Frac.ssum_inv Frac.ssum_singleton.
+apply: log_inj => k; apply: frac_of_inj; rewrite !frac_of_log_TGMul.
+by move: (frac_of (log k t1)) (frac_of (log k t2)) => a b; ring.
+Qed.
+
+Lemma TGMulA t1 t2 t3 : TGMul t1 (TGMul t2 t3) = TGMul (TGMul t1 t2) t3.
+Proof.
+apply: log_inj => k; apply: frac_of_inj; rewrite !frac_of_log_TGMul.
+move: (frac_of (log k t1)) (frac_of (log k t2)) (frac_of (log k t3)).
+by move=> a b c; ring.
+Qed.
+
+Lemma TGMul_unit_l t : TGMul TGOne t = t.
+Proof.
+apply: log_inj => k; apply: frac_of_inj.
+rewrite frac_of_log_TGMul frac_of_log_TGOne.
+by move: (frac_of (log k t)) => a; ring.
+Qed.
+
+Lemma TGMul_unit_r t : TGMul t TGOne = t.
+Proof. by rewrite TGMulC TGMul_unit_l. Qed.
+
+Lemma TGMul_inv_r t : TGMul (TGInv t) t = TGOne.
+Proof.
+apply: log_inj => k; apply: frac_of_inj.
+rewrite frac_of_log_TGMul frac_of_log_TGInv frac_of_log_TGOne.
+by move: (frac_of (log k t)) => a; ring.
 Qed.
 
 Lemma TGInvK t : TGInv (TGInv t) = t.
 Proof.
-apply: log_inj => k; apply: frac_of_inj.
-by rewrite !frac_of_log_TGInv; ring.
-Qed.
-
-Lemma log_eq0 t : (∀ k, log k t = TZero) → t = TGMul ∅.
-Proof. by move=> e; apply: log_inj => k; rewrite e log_unit. Qed.
-
-Lemma TGMul_singleton t : TGMul {[+ t +]} = t.
-Proof.
-apply: log_inj => k; apply: frac_of_inj.
-by rewrite frac_of_log_TGMul Frac.ssum_singleton.
-Qed.
-
-Lemma TGMul_disj_union s1 s2 :
-  TGMul (s1 ⊎ s2) = TGMul {[+ TGMul s1; TGMul s2 +]}.
-Proof.
-apply: log_inj => k; apply: frac_of_inj.
-rewrite !frac_of_log_TGMul !Frac.ssum_disj_union !Frac.ssum_singleton.
-by rewrite !frac_of_log_TGMul.
-Qed.
-
-Lemma TGMul_unit_l t : TGMul {[+ TGMul ∅; t +]} = t.
-Proof.
-apply: log_inj => k; apply: frac_of_inj.
-rewrite frac_of_log_TGMul Frac.ssum_disj_union !Frac.ssum_singleton.
-rewrite frac_of_log_TGMul Frac.ssum_empty.
-by move: (frac_of (log k t)) => a; ring.
-Qed.
-
-Lemma TGMul_unit_r t : TGMul {[+ t; TGMul ∅ +]} = t.
-Proof. by rewrite (comm (⊎)) TGMul_unit_l. Qed.
-
-Lemma TGMul_inv_r t : TGMul {[+ TGInv t; t +]} = TGMul ∅.
-Proof.
-apply: log_inj => k; apply: frac_of_inj.
-rewrite frac_of_log_TGMul Frac.ssum_disj_union !Frac.ssum_singleton.
-rewrite /TGInv frac_of_log_TGMul Frac.ssum_inv Frac.ssum_singleton.
-rewrite frac_of_log_TGMul Frac.ssum_empty.
+apply: log_inj => k; apply: frac_of_inj; rewrite !frac_of_log_TGInv.
 by move: (frac_of (log k t)) => a; ring.
 Qed.
 
 #[global] Instance TGInv_inj : Inj (=) (=) TGInv.
 Proof. by move=> x y e; rewrite -(TGInvK x) e TGInvK. Qed.
 
-Lemma TGInv_TGMul s : TGInv (TGMul s) = TGMul (SMS.inv s).
+Lemma TGInv_TGMul t1 t2 : TGInv (TGMul t1 t2) = TGMul (TGInv t1) (TGInv t2).
 Proof.
 apply: log_inj => k; apply: frac_of_inj.
-rewrite /TGInv !frac_of_log_TGMul Frac.ssum_inv Frac.ssum_singleton.
-by rewrite frac_of_log_TGMul Frac.ssum_inv.
+rewrite frac_of_log_TGInv !frac_of_log_TGMul !frac_of_log_TGInv.
+by move: (frac_of (log k t1)) (frac_of (log k t2)) => a b; ring.
 Qed.
 
 (** * Exponentiation *)
@@ -212,12 +203,10 @@ rewrite frac_of_log_TExp frac_of_TOne.
 by move: (frac_of (log k b)) => a; ring.
 Qed.
 
-Lemma TExp_TSum2 t a b :
-  TExp t (TSum a b) = TGMul {[+ TExp t a; TExp t b +]}.
+Lemma TExp_TSum t a b : TExp t (TSum a b) = TGMul (TExp t a) (TExp t b).
 Proof.
 apply: log_inj => k; apply: frac_of_inj.
-rewrite frac_of_log_TExp frac_of_log_TGMul Frac.ssum_disj_union.
-rewrite !Frac.ssum_singleton !frac_of_log_TExp frac_of_TSum.
+rewrite frac_of_log_TExp frac_of_log_TGMul !frac_of_log_TExp frac_of_TSum.
 by move: (frac_of (log k t)) (frac_of a) (frac_of b) => x y z; ring.
 Qed.
 
@@ -236,20 +225,29 @@ Lemma TExp_injl e t1 t2 :
   frac_of e ≠ Frac.zero → TExp t1 e = TExp t2 e -> t1 = t2.
 Proof. by move=> ne E; rewrite -(TExpK t1 ne) E TExpK. Qed.
 
-Lemma TExp_TGMul s e : TExp (TGMul s) e = TGMul (SMS.map (λ u, TExp u e) s).
+Lemma TExp_TGMul t1 t2 e :
+  TExp (TGMul t1 t2) e = TGMul (TExp t1 e) (TExp t2 e).
 Proof.
 apply: log_inj => k; apply: frac_of_inj.
-rewrite frac_of_log_TExp !frac_of_log_TGMul Frac.ssum_map -Frac.ssum_mul_r.
-by apply: Frac.ssum_ext => u _; rewrite frac_of_log_TExp.
+rewrite frac_of_log_TExp !frac_of_log_TGMul !frac_of_log_TExp.
+by move: (frac_of (log k t1)) (frac_of (log k t2)) (frac_of e) => a b c; ring.
 Qed.
 
 Lemma TExp_TGInv t e : TExp (TGInv t) e = TGInv (TExp t e).
-Proof. by rewrite /TGInv TExp_TGMul SMS.map_inv SMS.map_singleton. Qed.
+Proof.
+apply: log_inj => k; apply: frac_of_inj.
+rewrite frac_of_log_TExp !frac_of_log_TGInv frac_of_log_TExp.
+by move: (frac_of (log k t)) (frac_of e) => a b; ring.
+Qed.
 
-Lemma TExp_gunit e : TExp (TGMul ∅) e = TGMul ∅.
-Proof. by rewrite TExp_TGMul SMS.map_empty. Qed.
+Lemma TExp_TGOne e : TExp TGOne e = TGOne.
+Proof.
+apply: log_inj => k; apply: frac_of_inj.
+rewrite frac_of_log_TExp !frac_of_log_TGOne.
+by move: (frac_of e) => a; ring.
+Qed.
 
-Lemma TExp_injr t t1 t2 : t ≠ TGMul ∅ → TExp t t1 = TExp t t2 → t1 = t2.
+Lemma TExp_injr t t1 t2 : t ≠ TGOne → TExp t t1 = TExp t t2 → t1 = t2.
 Proof.
 move=> nt e; case: (decide (t1 = t2)) => // ne; case: nt.
 apply: log_eq0 => k; apply: frac_of_eq0.
@@ -265,11 +263,11 @@ by rewrite e0; ring.
 Qed.
 
 Lemma TExp_unit_inv t e :
-  frac_of e ≠ Frac.zero → TExp t e = TGMul ∅ → t = TGMul ∅.
+  frac_of e ≠ Frac.zero → TExp t e = TGOne → t = TGOne.
 Proof.
 move=> ne et; apply: log_eq0 => b; apply: frac_of_eq0.
 move/(f_equal (λ u, frac_of (log b u))): et.
-rewrite /= frac_of_log_TExp frac_of_log_TGMul Frac.ssum_empty => e'.
+rewrite /= frac_of_log_TExp frac_of_log_TGOne => e'.
 exact: Frac.mul_eq0_l _ _ e' ne.
 Qed.
 

@@ -949,20 +949,19 @@ Qed.
 Lemma public_TGInv t : public (TGInv t) ⊣⊢ public t.
 Proof. by rewrite !public_public_dh minted_TGInv public_dh_TGInv. Qed.
 
-Lemma public_TGMul2 t1 t2 :
-  public t1 -∗ public t2 -∗ public (TGMul {[+ t1; t2 +]}).
+Lemma public_TGMul t1 t2 :
+  public t1 -∗ public t2 -∗ public (TGMul t1 t2).
 Proof.
 iIntros "#p1 #p2".
-iAssert (minted (TGMul {[+ t1; t2 +]})) as "#m".
-{ by iApply all_minted_TGMul2; iSplit; iApply public_minted. }
-rewrite [public (TGMul _)]public_public_dh; iSplit => //.
+iAssert (minted (TGMul t1 t2)) as "#m".
+{ by iApply all_minted_TGMul; iSplit; iApply public_minted. }
+rewrite [public (TGMul _ _)]public_public_dh; iSplit => //.
 iEval (rewrite public_public_dh) in "p1"; iDestruct "p1" as "[_ #g1]".
 iEval (rewrite public_public_dh) in "p2"; iDestruct "p2" as "[_ #g2]".
 iIntros "!> %k".
-set t := TGMul {[+ t1; t2 +]}.
+set t := TGMul t1 t2.
 set r1 := frac_of (log k t1); set r2 := frac_of (log k t2).
-have Er : frac_of (log k t) = Frac.add r1 r2.
-  by rewrite /t log_TGMul2 frac_of_TSum.
+have Er : frac_of (log k t) = Frac.add r1 r2 by rewrite /t frac_of_log_TGMul.
 iDestruct ("g1" $! k) as "[d1 n1]"; iDestruct ("g2" $! k) as "[d2 n2]".
 set A := Poly.vars (Frac.den r1) ++ Poly.vars (Frac.den r2).
 iAssert (□ ∀ y, ⌜y ∈ A⌝ → public y)%I as "#pA".
@@ -1061,11 +1060,10 @@ iApply (allows_shift kD μA νA eμ with "pA mk mν").
 by iApply "n1".
 Qed.
 
-Lemma public_TGMul0 : ⊢ public (TGMul ∅).
+Lemma public_TGOne : ⊢ public TGOne.
 Proof.
-rewrite public_public_dh; iSplit.
-  by iApply all_minted_TGMul; rewrite SMS.elements_empty.
-iIntros "!> %k"; rewrite frac_of_log_TGMul Frac.ssum_empty; iSplit.
+rewrite public_public_dh; iSplit; first by iApply minted_TGOne.
+iIntros "!> %k"; rewrite frac_of_log_TGOne; iSplit.
   iApply big_sepL_forall; iIntros (? y yv%list_elem_of_lookup_2).
   by move: yv; rewrite Frac.den_zero => yv; case: (Poly.vars_one _ yv).
 iIntros (ν) "%νr"; move: νr.
@@ -1293,49 +1291,6 @@ rewrite (public_TExp_mono kD νA); iSplit.
   by apply/Poly.elem_of_vars; exists ν.
 iEval (rewrite public_public_dh) in "p"; iDestruct "p" as "[_ #g]".
 by iDestruct ("g" $! k) as "[_ g']"; iApply "g'".
-Qed.
-
-#[local] Lemma public_TGMul_sub (P N : MSet.mset term) :
-  □ (∀ t, ⌜t ∈ P ∨ t ∈ N⌝ → public t) -∗ public (TGMul (P - N)).
-Proof.
-induction P as [|x P IH] using MSet.mset_ind.
-  induction N as [|y N IHN] using MSet.mset_ind; iIntros "#H".
-    by rewrite SMS.sub_diag; iApply public_TGMul0.
-  have -> : ((∅ : MSet.mset term) - ({[+ y +]} ⊎ N))%S =
-            SMS.inv {[+ y +]} ⊎ ((∅ : MSet.mset term) - N)%S.
-    apply: SMS.count_inj => z.
-    rewrite SMS.count_disj_union SMS.count_inv SMS.count_singleton.
-    rewrite !SMS.count_sub !SMS.count_of_mset.
-    rewrite MSet.count_disj_union MSet.count_singleton.
-    by rewrite !MSet.count_empty; case: bool_decide => /=; lia.
-  rewrite TGMul_disj_union; iApply public_TGMul2.
-    rewrite (_ : TGMul (SMS.inv {[+ y +]}) = TGInv y) // public_TGInv.
-    iApply "H"; iPureIntro; right.
-    by apply/MSet.elem_of_disj_union; left; apply/MSet.elem_of_singleton.
-  iApply IHN; iIntros "!> %t [%tE|%tN]".
-    by case: (MSet.not_elem_of_empty _ tE).
-  by iApply "H"; iPureIntro; right; apply/MSet.elem_of_disj_union; right.
-iIntros "#H".
-have -> : (({[+ x +]} ⊎ P) - N)%S = {[+ x +]} ⊎ (P - N)%S.
-  apply: SMS.count_inj => z.
-  rewrite SMS.count_disj_union SMS.count_singleton !SMS.count_sub.
-  rewrite !SMS.count_of_mset MSet.count_disj_union MSet.count_singleton.
-  by case: bool_decide => /=; lia.
-rewrite TGMul_disj_union TGMul_singleton; iApply public_TGMul2.
-  iApply "H"; iPureIntro; left.
-  by apply/MSet.elem_of_disj_union; left; apply/MSet.elem_of_singleton.
-iApply IH; iIntros "!> %t [%tP|%tN]"; iApply "H"; iPureIntro.
-  by left; apply/MSet.elem_of_disj_union; right.
-by right.
-Qed.
-
-Lemma public_TGMul s :
-  □ (∀ t, ⌜t ∈ s⌝ → public t) -∗ public (TGMul s).
-Proof.
-rewrite -{2}(SMS.sub_pos_neg s); iIntros "#H".
-iApply public_TGMul_sub; iIntros "!> %t [%tp|%tn]"; iApply "H"; iPureIntro.
-- exact: SMS.elem_of_pos.
-- exact: SMS.elem_of_neg.
 Qed.
 
 #[local] Lemma allows_consent k ν x :

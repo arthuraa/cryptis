@@ -770,20 +770,19 @@ by wp_apply twp_frac_opp; wp_apply twp_hl_mod_of_frac.
 Qed.
 
 Lemma twp_hl_gmul pt1 pt2 E Ψ :
-  Ψ (repr (PreTerm.gmul {[+ pt1; pt2 +]})) ⊢
+  Ψ (repr (PreTerm.dh_of
+             (Vec.add (PreTerm.dh_map pt1) (PreTerm.dh_map pt2)))) ⊢
   WP hl_gmul (repr pt1) (repr pt2) @ E [{ Ψ }].
 Proof.
-rewrite /PreTerm.gmul PreTerm.dh_sum_pair.
 iIntros "HΨ"; wp_lam; wp_pures.
 wp_apply twp_hl_dh_map; wp_apply twp_hl_dh_map.
 by wp_apply twp_hl_dh_add; wp_apply twp_hl_dh_of.
 Qed.
 
 Lemma twp_hl_ginv pt E Ψ :
-  Ψ (repr (PreTerm.gmul (SMS.inv {[+ pt +]}))) ⊢
+  Ψ (repr (PreTerm.dh_of (Vec.opp (PreTerm.dh_map pt)))) ⊢
   WP hl_ginv (repr pt) @ E [{ Ψ }].
 Proof.
-rewrite /PreTerm.gmul PreTerm.dh_sum_inv_singleton.
 iIntros "HΨ"; wp_lam; wp_apply twp_hl_dh_map.
 by wp_apply twp_hl_dh_opp; wp_apply twp_hl_dh_of.
 Qed.

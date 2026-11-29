@@ -713,10 +713,6 @@ Proof. by case: b. Qed.
 
 Definition one := PT0 O0One.
 
-Definition dh_sum (s : SMS.sms pre_term) : dhmap := Vec.ssum dh_map s.
-
-Definition gmul (s : SMS.sms pre_term) : pre_term := dh_of (dh_sum s).
-
 Definition exp_frac b (r : frac) : pre_term := dh_of (Vec.scale r (dh_map b)).
 
 Definition exp b e : pre_term := exp_frac b (frac_of e).
@@ -812,10 +808,6 @@ Qed.
 Lemma frac_of_one : frac_of one = Frac.one.
 Proof. by []. Qed.
 
-Lemma lookup_dh_sum s k :
-  dh_sum s !!! k = Frac.ssum (λ t, dh_map t !!! k) s.
-Proof. exact: Vec.lookup_ssum. Qed.
-
 Lemma lookup_to_list m k :
   m !!! k = FMap.lookup_list Frac.zero k (FMap.to_list m).
 Proof. by rewrite FMap.lookupE FMap.to_listE. Qed.
@@ -901,18 +893,6 @@ have n : m !!! k ≠ Frac.zero by move=> e; apply: nz; rewrite e Frac.mul_zero_l
 have [wk [gk ak]] := w k n; split=> //; split=> //.
 exact: Frac.all_vars_mul.
 Qed.
-
-Lemma wf_dh_sum s : (∀ t, t ∈ s → wf t) → wf_dh (dh_sum s).
-Proof.
-move=> h; rewrite /dh_sum /Vec.ssum; apply: SMS.eval_ind.
-- exact: wf_dh_empty.
-- by move=> t ts; apply: wf_dh_map; apply: h.
-- by move=> a b; exact: wf_dh_add.
-- by move=> a; exact: wf_dh_opp.
-Qed.
-
-Lemma wf_gmul s : (∀ t, t ∈ s → wf t) → wf (gmul s).
-Proof. by move=> h; apply wf_dh_of; apply: wf_dh_sum. Qed.
 
 Lemma wf_exp_frac b r :
   wf b → wf_frac r → wf (exp_frac b r).

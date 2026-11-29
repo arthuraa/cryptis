@@ -1,9 +1,8 @@
 (** Exponentials of pre-terms
 
     The base and the exponent of a power ([base_mk_exp], [expo_mk_exp]), the
-    logarithms of products and powers ([dh_map_gmul], [dh_map_exp]), and the
-    powers of non-products: their base, exponent and logarithms
-    ([dh_map_Ngmul], [exp_frac_Ngmul]). *)
+    logarithms of powers ([dh_map_exp]), and the powers of non-products: their
+    base, exponent and logarithms ([dh_map_Ngmul], [exp_frac_Ngmul]). *)
 
 From stdpp Require Import sorting list numbers.
 From cryptis Require Import lib.
@@ -114,9 +113,6 @@ have [_ [_ [_ [ee [_ [_ ae]]]]]] := wf_exp_parts _ _ _ wpt ept.
 by rewrite ept /= ee; apply: wf_mod_of_frac.
 Qed.
 
-Lemma dh_map_gmul s : (∀ t, t ∈ s → wf t) → dh_map (gmul s) = dh_sum s.
-Proof. by move=> h; apply: dh_map_dh_of; apply: wf_dh_sum. Qed.
-
 Lemma dh_map_exp_frac b r :
   wf b → wf_frac r →
   dh_map (exp_frac b r) = Vec.scale r (dh_map b).
@@ -132,33 +128,7 @@ Proof. by move=> wb we; apply: dh_map_exp_frac => //; apply: frac_of_atoms. Qed.
 Lemma dh_map_inj t1 t2 : wf t1 → wf t2 → dh_map t1 = dh_map t2 → t1 = t2.
 Proof. by move=> w1 w2 e; rewrite -(dh_of_dh_map _ w1) e dh_of_dh_map. Qed.
 
-(** ** Logarithms of products *)
-
 Add Ring poly_ring_L : (Poly.poly_ring_theory (T := pre_term)).
-
-Lemma dh_sum_inv_singleton t :
-  dh_sum (SMS.inv {[+ t +]}) = Vec.opp (dh_map t).
-Proof.
-apply/FMap.fmap_eq => k.
-by rewrite lookup_dh_sum Vec.lookup_opp Frac.ssum_inv Frac.ssum_singleton.
-Qed.
-
-Lemma dh_sum_pair (t1 t2 : pre_term) :
-  dh_sum {[+ t1; t2 +]} =
-  Vec.add (dh_map t1) (dh_map t2).
-Proof.
-apply/FMap.fmap_eq => k.
-by rewrite lookup_dh_sum Frac.ssum_disj_union
-  !Frac.ssum_singleton Vec.lookup_add.
-Qed.
-
-Lemma gmul_empty : gmul ∅ = PT0 O0GOne.
-Proof.
-rewrite /gmul; have -> : dh_sum ∅ = ∅.
-  apply/FMap.fmap_eq => k.
-  by rewrite lookup_dh_sum Frac.ssum_empty FMap.lookup_empty.
-exact: dh_of_empty.
-Qed.
 
 (** ** Powers of non-products
 
