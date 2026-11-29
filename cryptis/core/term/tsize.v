@@ -44,9 +44,8 @@ Definition tsizeE := tsize_eq.
 
 Lemma tsize_atoms_lt x t : is_mod t → x ∈ atoms t → tsize x < tsize t.
 Proof.
-rewrite is_mod_unfold => Mt /elem_of_atoms [y [-> yt]].
-have [wy _] := PreTerm.atoms_wf _ _ (wf_unfold_term t) yt.
-rewrite /tsize fold_termK //; exact: PreTerm.tsize_atoms_lt.
+rewrite is_mod_unfold => Mt /elem_of_atoms xt.
+exact: PreTerm.tsize_vars_lt Mt xt.
 Qed.
 
 Lemma term_lt_rect (T : term -> Type) :

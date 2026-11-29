@@ -713,9 +713,6 @@ Proof. by case: b. Qed.
 
 Definition one := PT0 O0One.
 
-(** The atoms of a pre-term are the variables of its fraction. *)
-Definition atoms pt : list pre_term := Frac.vars (frac_of pt).
-
 Definition dh_sum (s : SMS.sms pre_term) : dhmap := Vec.ssum dh_map s.
 
 Definition gmul (s : SMS.sms pre_term) : pre_term := dh_of (dh_sum s).
@@ -810,35 +807,6 @@ Proof.
 move=> /wf_canon /canon_props [_ [_ [_ [h _]]]]; apply/Frac.all_vars_iff.
 move=> x /h [cx fx]; apply/andb_True; split; first exact/wf_canon.
 exact/Is_true_negb.
-Qed.
-
-Lemma elem_of_atoms x pt :
-  x ∈ atoms pt ↔
-  ∃ m : MSet.mset pre_term, (m ∈ Poly.car (Frac.num (frac_of pt)) ∨
-        m ∈ Poly.car (Frac.den (frac_of pt))) ∧ x ∈ m.
-Proof.
-rewrite /atoms /Frac.vars elem_of_app !Poly.elem_of_vars.
-split.
-- by case=> -[m [mp xm]]; exists m; split=> //; [left|right].
-- by case=> m [[mp|mp] xm]; [left|right]; exists m.
-Qed.
-
-Lemma atoms_wf pt x : wf pt → x ∈ atoms pt → wf x ∧ negb (is_mod x).
-Proof.
-move=> wpt /elem_of_atoms [m [mp xm]].
-by have /andb_True := frac_of_atoms pt wpt m x mp xm.
-Qed.
-
-Lemma atoms_atom pt x : negb (is_mod pt) → x ∈ atoms pt ↔ x = pt.
-Proof.
-move=> npt; rewrite elem_of_atoms (frac_of_Nmod _ npt) Frac.varE.
-rewrite Frac.car_num_var Frac.car_den_of_poly; split.
-- case=> m [[/SMS.elem_of_singleton ->|/SMS.elem_of_singleton ->]].
-    by move/MSet.elem_of_singleton.
-  by move=> e; case: (MSet.not_elem_of_empty _ e).
-- move=> ->; exists {[+ pt +]}; split.
-    by left; apply/SMS.elem_of_singleton.
-  exact/MSet.elem_of_singleton.
 Qed.
 
 Lemma frac_of_one : frac_of one = Frac.one.

@@ -5,9 +5,9 @@ From cryptis.core.pre_term Require Export base with_stdpp normalize gfactors
   tsize.
 
 (* The pre-term layer is split by topic: [base.v] defines the datatype and its
-   order, [normalize.v] normal forms and atoms, [gfactors.v] exponentials and
-   their logarithms, and [tsize.v] sizes.  We reassemble the pieces into a
-   single [PreTerm] module here, so that clients can keep referring to
+   order, [normalize.v] normal forms, [gfactors.v] exponentials and their
+   logarithms, and [tsize.v] sizes.  We reassemble the pieces into a single
+   [PreTerm] module here, so that clients can keep referring to
    [PreTerm.foo]. *)
 Module PreTerm.
 Include base.PreTerm.

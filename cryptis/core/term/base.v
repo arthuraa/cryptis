@@ -398,37 +398,39 @@ Qed.
 (** The atoms of an exponent are the variables of its fraction. *)
 Definition atoms t : list term := Frac.vars (frac_of t).
 
-Lemma elem_of_atoms x t :
-  x ∈ atoms t ↔
-  ∃ y, x = fold_term y ∧ y ∈ PreTerm.atoms (unfold_term t).
+Lemma elem_of_pre_frac_vars y t :
+  y ∈ Frac.vars (pre_frac t) ↔ ∃ x, y = unfold_term x ∧ x ∈ atoms t.
 Proof.
-have E y : y ∈ PreTerm.atoms (unfold_term t) ↔
-    ∃ z, y = unfold_term z ∧ z ∈ Frac.vars (frac_of t).
-  rewrite /PreTerm.atoms /Frac.vars num_pre_frac den_pre_frac elem_of_app.
-  rewrite !Poly.elem_of_vars_map; try exact: unfold_term_inj.
-  split.
-  - case=> [[z [-> zv]]|[z [-> zv]]]; exists z; split=> //;
-      apply/elem_of_app; by [left|right].
-  - by case=> z [-> /elem_of_app [zv|zv]]; [left|right]; exists z.
+rewrite /atoms /Frac.vars num_pre_frac den_pre_frac elem_of_app.
+rewrite !Poly.elem_of_vars_map; try exact: unfold_term_inj.
 split.
-- move=> xv; exists (unfold_term x); split; first by rewrite unfold_termK.
-  by apply/E; exists x.
-- by case=> y [-> /E [z [-> zv]]]; rewrite unfold_termK.
+- case=> [[x [-> xv]]|[x [-> xv]]]; exists x; split=> //;
+    apply/elem_of_app; by [left|right].
+- by case=> x [-> /elem_of_app [xv|xv]]; [left|right]; exists x.
+Qed.
+
+Lemma elem_of_atoms x t : x ∈ atoms t ↔ unfold_term x ∈ Frac.vars (pre_frac t).
+Proof.
+rewrite elem_of_pre_frac_vars; split; first by move=> xt; exists x.
+by case=> y [/unfold_term_inj ->].
 Qed.
 
 Lemma atoms_Nmod t x : x ∈ atoms t → negb (is_mod x).
 Proof.
-move=> /elem_of_atoms [y [-> yt]].
-have [wy ny] := PreTerm.atoms_wf _ _ (wf_unfold_term t) yt.
-by rewrite is_mod_unfold fold_termK.
+rewrite elem_of_atoms is_mod_unfold => xt.
+have := PreTerm.frac_of_atoms _ (wf_unfold_term t).
+by move=> /Frac.all_vars_iff /(_ _ xt) /andb_True [].
 Qed.
 
 Lemma atoms_atom t x : negb (is_mod t) → x ∈ atoms t ↔ x = t.
 Proof.
-rewrite is_mod_unfold => nt; rewrite elem_of_atoms; split.
-- by move=> [y [-> /(PreTerm.atoms_atom _ _ nt) ->]]; exact: unfold_termK.
-- move=> ->; exists (unfold_term t); split; first by rewrite unfold_termK.
-  exact/(PreTerm.atoms_atom _ _ nt).
+move=> nt; rewrite /atoms (frac_of_Nmod _ nt) Frac.varE /Frac.vars elem_of_app.
+rewrite !Poly.elem_of_vars Frac.car_num_var Frac.car_den_of_poly; split.
+- case=> -[m [/SMS.elem_of_singleton -> xm]].
+    exact/MSet.elem_of_singleton.
+  by case: (MSet.not_elem_of_empty _ xm).
+- move=> ->; left; exists {[+ t +]}; split; first exact/SMS.elem_of_singleton.
+  exact/MSet.elem_of_singleton.
 Qed.
 
 (** ** Terms from fractions

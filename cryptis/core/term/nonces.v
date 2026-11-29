@@ -123,17 +123,14 @@ have E : nonces_of_term t ≡
   by rewrite [nonces_of_term]unlock; apply: nonces_of_pre_term_atoms.
 rewrite E => x; rewrite !elem_of_union_list.
 split.
-- case=> X [/list_elem_of_fmap [y [-> yr]] xy].
-  have [wy _] := PreTerm.atoms_wf _ _ (wf_unfold_term t) yr.
-  exists (nonces_of_term (fold_term y)); split.
-    apply: (list_elem_of_fmap_2 nonces_of_term (atoms t) (fold_term y)).
-    by apply/elem_of_atoms; exists y.
-  by rewrite (nonces_of_term_fold wy).
-- case=> X [/list_elem_of_fmap [z [-> /elem_of_atoms [y [-> yr]]]] xz].
-  have [wy _] := PreTerm.atoms_wf _ _ (wf_unfold_term t) yr.
-  exists (nonces_of_pre_term y); split.
-    exact: (list_elem_of_fmap_2 nonces_of_pre_term _ y yr).
-  by rewrite -(nonces_of_term_fold wy).
+- case=> X [/list_elem_of_fmap [y [-> /elem_of_pre_frac_vars [z [-> zt]]]] xz].
+  exists (nonces_of_term z); split.
+    exact: (list_elem_of_fmap_2 nonces_of_term (atoms t) z zt).
+  by rewrite [nonces_of_term]unlock.
+- case=> X [/list_elem_of_fmap [z [-> /elem_of_atoms zt]] xz].
+  exists (nonces_of_pre_term (unfold_term z)); split.
+    exact: (list_elem_of_fmap_2 nonces_of_pre_term _ _ zt).
+  by move: xz; rewrite [nonces_of_term]unlock.
 Qed.
 
 (** ** Diffie-Hellman maps *)
@@ -240,18 +237,16 @@ rewrite nonces_of_term_dh elem_of_dh_nonces; split.
   exists (fold_term pk); split; first by apply/Z; rewrite ek.
   rewrite (nonces_of_term_fold wk).
   case: h => [xk|[py [pyv xpy]]]; first by left.
-  have Epy : py ∈ PreTerm.atoms (unfold_term (log (fold_term pk) t)).
-    by rewrite /PreTerm.atoms -E ek.
-  have [wy _] := PreTerm.atoms_wf _ _ (wf_unfold_term _) Epy.
-  right; exists (fold_term py); split; first by apply/elem_of_atoms; exists py.
-  by rewrite (nonces_of_term_fold wy).
+  have /elem_of_pre_frac_vars [y [Ey yl]] :
+      py ∈ Frac.vars (PreTerm.frac_of (unfold_term (log (fold_term pk) t))).
+    by rewrite -E ek.
+  right; exists y; split=> //.
+  by rewrite [nonces_of_term]unlock -Ey.
 - case=> k [nk h]; exists (unfold_term k); split; first exact/Z.
-  case: h => [xk|[y [yl xy]]].
+  case: h => [xk|[y [/elem_of_atoms yl xy]]].
     by left; move: xk; rewrite [nonces_of_term]unlock.
-  right; move: yl xy => /elem_of_atoms [py [-> pyl]] xy.
-  have [wy _] := PreTerm.atoms_wf _ _ (wf_unfold_term _) pyl.
-  exists py; split; first by rewrite E.
-  by move: xy; rewrite (nonces_of_term_fold wy).
+  right; exists (unfold_term y); split; first by rewrite E.
+  by move: xy; rewrite [nonces_of_term]unlock.
 Qed.
 
 Lemma elem_of_union_list_nonces x u ts :
@@ -283,11 +278,9 @@ Qed.
   y ∈ Frac.vars (PreTerm.frac_of (unfold_term t)) →
   x ∈ nonces_of_pre_term y → x ∈ nonces_of_term t.
 Proof.
-move=> yt xy; have [wy _] := PreTerm.atoms_wf _ _ (wf_unfold_term t) yt.
-rewrite nonces_of_term_atoms.
-apply: (elem_of_union_list_nonces (u := fold_term y)).
-  by apply/elem_of_atoms; exists y.
-by rewrite (nonces_of_term_fold wy).
+move=> /elem_of_pre_frac_vars [z [-> zt]] xz; rewrite nonces_of_term_atoms.
+apply: (elem_of_union_list_nonces (u := z)) => //.
+by rewrite [nonces_of_term]unlock.
 Qed.
 
 Lemma nonces_of_term_TMul_subseteq t1 t2 :
@@ -372,9 +365,9 @@ move=> /elem_of_union [xt|xe]; apply/nonces_of_term_dh/elem_of_dh_nonces.
   by move: xt; rewrite [nonces_of_term]unlock.
 - exists (unfold_term t); rewrite lk; split=> //; right.
   move: xe; rewrite nonces_of_term_atoms => /elem_of_union_list.
-  case=> X [/list_elem_of_fmap [z [-> /elem_of_atoms [y [-> yt]]]] xz].
-  have [wy _] := PreTerm.atoms_wf _ _ (wf_unfold_term e) yt.
-  by exists y; split=> //; rewrite -(nonces_of_term_fold wy).
+  case=> X [/list_elem_of_fmap [z [-> /elem_of_atoms zt]] xz].
+  exists (unfold_term z); split=> //.
+  by move: xz; rewrite [nonces_of_term]unlock.
 Qed.
 
 Definition nonces_of_termE :=

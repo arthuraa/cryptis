@@ -331,11 +331,12 @@ move=> ar en; case: (decide (r = Frac.one)) => [->|n1].
 rewrite (tsize_mk_exp _ _ _ n1 ar en); lia.
 Qed.
 
-(** ** Sizes of atoms *)
+(** ** Sizes of the variables of fractions *)
 
-Lemma tsize_atoms_lt pt x : is_mod pt → x ∈ atoms pt → tsize x < tsize pt.
+Lemma tsize_vars_lt pt x :
+  is_mod pt → x ∈ Frac.vars (frac_of pt) → tsize x < tsize pt.
 Proof.
-move=> M; rewrite /atoms /Frac.vars (tsize_mod _ M) elem_of_app.
+move=> M; rewrite /Frac.vars (tsize_mod _ M) elem_of_app.
 case=> /Poly.elem_of_vars [m [mr /MSet.elem_of_elements xm]].
 - have : tsize x ≤ mono_size m := sum_list_with_in _ _ _ xm.
   have := poly_size_ge _ _ mr; lia.
