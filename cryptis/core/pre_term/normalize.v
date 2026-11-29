@@ -205,19 +205,6 @@ Proof. by case: t => [[]|[] ?|[] ? ?]. Qed.
 Lemma dh_map_base t : is_dh t = false → dh_map t = {[t := Frac.one]}.
 Proof. by case: t => [[]|[] ?|[] ? ?]. Qed.
 
-Lemma frac_of_encode_poly p :
-  (∀ x, x ∈ Poly.vars p → is_mod x = false) →
-  frac_of (encode_poly p) = Frac.of_poly p.
-Proof.
-move=> h; rewrite /encode_poly -Frac.peval_var.
-apply: (Poly.eval_hom frac_of).
-- by move=> a b.
-- by move=> a.
-- by move=> a b.
-- move=> m x mp xm /=; apply: frac_of_atom; apply: h.
-  by apply/Poly.elem_of_vars; exists m.
-Qed.
-
 #[local] Lemma frac_of_mod_of_frac_atoms r :
   (∀ x, x ∈ Frac.vars r → is_mod x = false) →
   frac_of (mod_of_frac r) = r.
@@ -455,15 +442,6 @@ case: s => [[]|[] s1|[] s1 s2] //= _.
 - by move=> [h1 h2]; rewrite normalize_dh_map // normalize_frac_of.
 Qed.
 
-Lemma fall_encode_poly P p :
-  (∀ x, x ∈ Poly.vars p → P x ∧ is_mod x = false) → fall P (encode_poly p).
-Proof.
-move=> h; apply: Poly.eval_ind => // m x mp xm.
-have [px fx] : P x ∧ is_mod x = false.
-  by apply: h; apply/Poly.elem_of_vars; exists m.
-by rewrite /= fall_leaf.
-Qed.
-
 Lemma fall_mod_of_frac P r :
   (∀ x, x ∈ Frac.vars r → P x ∧ is_mod x = false) →
   fall P (mod_of_frac r).
@@ -694,8 +672,8 @@ Proof. exact: (proj1 (canon_props _ (canon_normalize t))). Qed.
 
 (** ** Recognizers *)
 
-(* [is_exp] and [is_gmul] are exclusive: [public] recurses on the factors of a
-   group product, and the only factor of an exponential is itself. *)
+(* [is_exp] recognizes the powers by a monic exponent and [is_gmul] the other
+   Diffie-Hellman terms, so the two are exclusive. *)
 Definition is_exp pt :=
   if pt is PT2 O2Exp _ e then Poly.is_mono (Frac.num (frac_of e)) else false.
 Definition is_gmul pt := is_dh pt && negb (is_exp pt).
@@ -745,23 +723,6 @@ Definition gmul (s : SMS.sms pre_term) : pre_term := dh_of (dh_sum s).
 Definition exp_frac b (r : frac) : pre_term := dh_of (Vec.scale r (dh_map b)).
 
 Definition exp b e : pre_term := exp_frac b (frac_of e).
-
-(** The factors of a logarithm [p / q] are the fractions [n / q] for the
-    monomials [n] of [p], each normalized to a positive numerator. *)
-Definition exp_factor b (q : poly) (n : MSet.mset pre_term) :
-    SMS.sms pre_term :=
-  let r := Frac.make (Poly.mono n) q in
-  if Poly.first_neg (Frac.num r) then SMS.inv {[+ mk_exp b (Frac.opp r) +]}
-  else {[+ mk_exp b r +]}.
-
-Definition dh_factors (m : dhmap) : SMS.sms pre_term :=
-  foldr (λ p acc, SMS.bind (exp_factor p.1 (Frac.den p.2))
-                           (Poly.car (Frac.num p.2)) ⊎ acc)
-    ∅ (FMap.to_list m).
-
-Definition gfactors pt : SMS.sms pre_term :=
-  if is_exp pt then {[+ pt +]}
-  else if is_dh pt then dh_factors (dh_map pt) else {[+ pt +]}.
 
 Definition base pt :=
   if is_exp pt then (if pt is PT2 _ b _ then b else pt) else pt.
@@ -964,19 +925,6 @@ Qed.
 
 Lemma wf_exp b e : wf b → wf e → wf (exp b e).
 Proof. by move=> wb we; apply wf_exp_frac => //; apply: frac_of_atoms. Qed.
-
-Lemma dh_map_mk_exp b r :
-  negb (is_dh b) → wf_frac r →
-  r ≠ Frac.zero → dh_map (mk_exp b r) = {[b := r]}.
-Proof.
-move=> gb ar nr; rewrite /mk_exp; case: bool_decide_reflect => [->|n1].
-  exact: dh_map_Ndh.
-apply/FMap.fmap_eq => k.
-rewrite dh_map_exp2 Vec.lookup_scale (dh_map_Ndh _ gb) frac_of_mod_of_frac //.
-rewrite !FMap.lookup_singleton.
-by case: bool_decide;
-  [exact: (left_id Frac.one Frac.mul)|exact: Frac.mul_zero_l].
-Qed.
 
 Lemma dh_of_singleton b r :
   r ≠ Frac.zero → dh_of {[b := r]} = mk_exp b r.

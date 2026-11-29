@@ -61,23 +61,6 @@ Proof. by rewrite unlock nonces_of_termE. Qed.
 Lemma minted_TGInv t : minted (TGInv t) ⊣⊢ minted t.
 Proof. by rewrite unlock nonces_of_termE. Qed.
 
-Lemma minted_TMul s :
-  (∀ u, u ∈ s → negb (is_mod u)) ->
-  minted (TMul s) ⊣⊢ [∗ list] t ∈ elements s, minted t.
-Proof.
-move => ic.
-rewrite unlock (nonces_of_term_TMul ic).
-by rewrite big_sepS_union_list_pers big_sepL_fmap.
-Qed.
-
-Lemma minted_base_exps t :
-  minted t ⊣⊢
-  minted (base t) ∧ [∗ list] t' ∈ elements (exps t), minted t'.
-Proof.
-rewrite unlock (nonces_of_term_base_exps t) big_sepS_union_pers.
-by rewrite big_sepS_union_list_pers big_sepL_fmap.
-Qed.
-
 Lemma all_minted_TMul s :
   ([∗ list] t ∈ elements s, minted t) ⊢ minted (TMul s).
 Proof.
@@ -141,29 +124,6 @@ move: (list_elem_of_lookup_2 _ _ _ Hk) => /SMS.elem_of_elements.
 by case/SMS.elem_of_disj_union => /SMS.elem_of_singleton ->.
 Qed.
 
-Lemma minted_factors t :
-  minted t ⊣⊢ [∗ list] t' ∈ elements (factors t), minted t'.
-Proof.
-rewrite unlock (nonces_of_term_factors t).
-by rewrite big_sepS_union_list_pers big_sepL_fmap.
-Qed.
-
-Lemma minted_gfactors t :
-  minted t ⊣⊢ [∗ list] t' ∈ elements (gfactors t), minted t'.
-Proof.
-rewrite unlock (nonces_of_term_gfactors t).
-by rewrite big_sepS_union_list_pers big_sepL_fmap.
-Qed.
-
-Lemma minted_TGMul s :
-  (∀ u, u ∈ s → negb (is_gmul u)) → (∀ u, u ∈ s → mono_den_logs u) →
-  minted (TGMul s) ⊣⊢ [∗ list] t ∈ elements s, minted t.
-Proof.
-move=> Ng L; rewrite minted_gfactors (gfactors_TGMul _ L).
-rewrite (SMS.bind_ext _ (λ u, {[+ u +]})) ?SMS.bind_unit //.
-by move=> u us; rewrite gfactors_Ngmul //; exact: Ng.
-Qed.
-
 Lemma minted_atoms t :
   minted t ⊣⊢ [∗ list] t' ∈ atoms t, minted t'.
 Proof.
@@ -208,6 +168,12 @@ move=> nk; iIntros "#m"; iSplit.
   by iApply (subterm_minted with "m"); exact: subterm_log_base.
 iIntros "!> %y %yv"; iApply (subterm_minted with "m").
 by apply: subterm_log; apply/elem_of_atoms_frac.
+Qed.
+
+Lemma minted_bases t : minted t ⊢ [∗ set] k ∈ bases t, minted k.
+Proof.
+iIntros "#m"; iApply big_sepS_intro; iIntros "!> %k %kt".
+by iDestruct (minted_dh (proj1 (elem_of_bases k t) kt) with "m") as "[$ _]".
 Qed.
 
 Lemma minted_nonces_of_term t :

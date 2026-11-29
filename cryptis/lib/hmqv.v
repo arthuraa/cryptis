@@ -775,15 +775,14 @@ case: (decide (m_a = m_a')) => eA; case: (decide (m_b = m_b')) => eB.
 Qed.
 
 
-(** ** Group factors of the key
+(** ** Monomials of the key's logarithm
 
     The logarithm of the key at [g] is [(α + p_b⋅m_b)⋅σ] for a well-formed
     claimed long-term key [g^p_b], where [α] is that of the peer share and
     [σ = x_a + m_a⋅p_a].  With [D] its denominator, its numerator is the
     part [α⋅σ⋅D], free of [m_b], plus [m_b⋅p_b⋅σ⋅D].  A monomial of the second
     part with the most occurrences of [x_a] (or [p_a]) survives in the
-    numerator, and gives a group factor with [x_a] (or [p_a]) and [p_b] in
-    its exponent. *)
+    numerator, with [x_a] (or [p_a]) and [p_b] in it. *)
 
 Add Ring kf_ring : (Frac.frac_ring_theory (T := term)).
 Add Field kf_field : (Frac.frac_field_theory (T := term)).
@@ -880,10 +879,26 @@ case: hn => ->.
   by rewrite bool_decide_eq_true_2.
 Qed.
 
-#[local] Lemma hmqv_K_gfactor_peer t_a t_b (p_a x_a p_b a : nonce) P_a X_a X_b :
+#[local] Lemma pair_subseteq (a b : term) (ν : MSet.mset term) :
+  1 + (if bool_decide (a = b) then 1 else 0) ≤ MSet.count a ν →
+  1 ≤ MSet.count b ν →
+  {[+ a; b +]} ⊆ ν.
+Proof.
+move=> ca cb; apply/MSet.subseteq_count => z.
+rewrite MSet.count_disj_union !MSet.count_singleton.
+case: (decide (z = a)) => [ez|za].
+  by subst z; rewrite bool_decide_eq_true_2.
+rewrite bool_decide_eq_false_2 //.
+case: (decide (z = b)) => [ez|zb]; first by subst z; rewrite
+  bool_decide_eq_true_2 //; lia.
+by rewrite bool_decide_eq_false_2 //; lia.
+Qed.
+
+#[local] Lemma hmqv_K_log_peer t_a t_b (p_a x_a p_b a : nonce) P_a X_a X_b :
   negb (is_exp g) → negb (is_gmul g) → t_a ≠ t_b → a = x_a ∨ a = p_a →
-  ∃ u, u ∈ gfactors (hmqv_K t_a t_b p_a x_a P_a X_a (TExp g p_b) X_b) ∧
-       {[+ TNonce a; TNonce p_b +]} ⊆ SMS.pos (exps u).
+  ∃ ν, ν ∈ Poly.car (Frac.num (frac_of (log g
+            (hmqv_K t_a t_b p_a x_a P_a X_a (TExp g p_b) X_b)))) ∧
+       {[+ TNonce a; TNonce p_b +]} ⊆ ν.
 Proof.
 move=> gNX gNm tab ha.
 set K := hmqv_K t_a t_b p_a x_a P_a X_a (TExp g p_b) X_b.
@@ -952,11 +967,9 @@ have νN : ν ∈ Poly.car (Frac.num r).
   - exact/SMS.elem_of_count.
   - move=> m1 m2 e; apply: MSet.count_inj => z.
     by move/(f_equal (MSet.count z)): e; rewrite !MSet.count_disj_union; lia.
-have [u [uK G]] := gfactors_of_log νN.
-exists u; split; first exact: uK.
-have ca := count_expo_gfactor G (y := TNonce a) I.
-have cb := count_expo_gfactor G (y := TNonce p_b) I.
-rewrite -/r -/D -/ua in ca; rewrite -/r -/D -/ub in cb.
+exists ν; split; first exact: νN.
+have cρ : 1 ≤ MSet.count ua ρ'.
+  by have := PolyGcd.deg_mul ua _ _ nsp nD; lia.
 have cy z : z ≠ y → MSet.count z ν = MSet.count z ({[+ ub +]} ⊎ ρ').
   move=> zy; rewrite /ν MSet.count_disj_union MSet.count_singleton.
   by rewrite bool_decide_eq_false_2.
@@ -964,37 +977,34 @@ have ya : ua ≠ y.
   by move=> e; exact: (hash_nonce a t_b X_b P_a (eq_sym e)).
 have yb : ub ≠ y.
   by move=> e; exact: (hash_nonce p_b t_b X_b P_a (eq_sym e)).
-have Dle := PolyGcd.content_le_deg ua _ nD.
-have dSD := PolyGcd.deg_mul ua _ _ nsp nD.
-have cSD := proj1 (MSet.subseteq_count _ _)
-  (PolyGcd.content_sub _ ρ' ρ'SD) ub.
-rewrite (PolyGcd.content_mul _ _ nsp nD) MSet.count_disj_union in cSD.
-apply: pos_exps_two.
-- rewrite ca (cy _ ya) MSet.count_disj_union MSet.count_singleton.
+apply: pair_subseteq.
+- rewrite (cy _ ya) MSet.count_disj_union MSet.count_singleton.
   case: bool_decide => /=; lia.
-- rewrite cb (cy _ yb) MSet.count_disj_union MSet.count_singleton.
+- rewrite (cy _ yb) MSet.count_disj_union MSet.count_singleton.
   rewrite bool_decide_eq_true_2 //; lia.
 Qed.
 
-Lemma hmqv_K_gfactor_mixed t_a t_b (p_a x_a p_b : nonce) P_a X_a X_b :
+Lemma hmqv_K_log_mixed t_a t_b (p_a x_a p_b : nonce) P_a X_a X_b :
   negb (is_exp g) → negb (is_gmul g) → t_a ≠ t_b →
-  ∃ u, u ∈ gfactors (hmqv_K t_a t_b p_a x_a P_a X_a (TExp g p_b) X_b) ∧
-       {[+ TNonce x_a; TNonce p_b +]} ⊆ SMS.pos (exps u).
-Proof. by move=> gNX gNm tab; apply: hmqv_K_gfactor_peer => //; left. Qed.
+  ∃ ν, ν ∈ Poly.car (Frac.num (frac_of (log g
+            (hmqv_K t_a t_b p_a x_a P_a X_a (TExp g p_b) X_b)))) ∧
+       {[+ TNonce x_a; TNonce p_b +]} ⊆ ν.
+Proof. by move=> gNX gNm tab; apply: hmqv_K_log_peer => //; left. Qed.
 
-Lemma hmqv_K_gfactor_static t_a t_b (p_a x_a p_b : nonce) P_a X_a X_b :
+Lemma hmqv_K_log_static t_a t_b (p_a x_a p_b : nonce) P_a X_a X_b :
   negb (is_exp g) → negb (is_gmul g) → t_a ≠ t_b →
-  ∃ u, u ∈ gfactors (hmqv_K t_a t_b p_a x_a P_a X_a (TExp g p_b) X_b) ∧
-       {[+ TNonce p_a; TNonce p_b +]} ⊆ SMS.pos (exps u).
-Proof. by move=> gNX gNm tab; apply: hmqv_K_gfactor_peer => //; right. Qed.
+  ∃ ν, ν ∈ Poly.car (Frac.num (frac_of (log g
+            (hmqv_K t_a t_b p_a x_a P_a X_a (TExp g p_b) X_b)))) ∧
+       {[+ TNonce p_a; TNonce p_b +]} ⊆ ν.
+Proof. by move=> gNX gNm tab; apply: hmqv_K_log_peer => //; right. Qed.
 
 (** With honest shares, the logarithm of the key at [g] is a polynomial, and
     its monomial [x_b⋅x_a] survives. *)
-Lemma hmqv_K_gfactor_eph t_a t_b (p_a x_a p_b x_b : nonce) P_a X_a :
+Lemma hmqv_K_log_eph t_a t_b (p_a x_a p_b x_b : nonce) P_a X_a :
   negb (is_exp g) → negb (is_gmul g) →
-  ∃ u, u ∈ gfactors (hmqv_K t_a t_b p_a x_a P_a X_a (TExp g p_b)
-                            (TExp g x_b)) ∧
-       {[+ TNonce x_a; TNonce x_b +]} ⊆ SMS.pos (exps u).
+  ∃ ν, ν ∈ Poly.car (Frac.num (frac_of (log g
+            (hmqv_K t_a t_b p_a x_a P_a X_a (TExp g p_b) (TExp g x_b))))) ∧
+       {[+ TNonce x_a; TNonce x_b +]} ⊆ ν.
 Proof.
 move=> gNX gNm.
 set K := hmqv_K t_a t_b p_a x_a P_a X_a (TExp g p_b) (TExp g x_b).
@@ -1034,18 +1044,8 @@ assert (νN : ν ∈ Poly.car (Frac.num r)).
   - case/MSet.elem_of_disj_union => /MSet.elem_of_singleton e.
     + exact: (hash_nonce x_b t_b (TExp g x_b) P_a e).
     + exact: (hash_nonce x_a t_b (TExp g x_b) P_a e).
-have [u [uK G]] := gfactors_of_log νN.
-exists u; split; first exact: uK.
-have c0 z : MSet.count z (PolyGcd.content (Frac.den r)) = 0.
-  rewrite er Frac.den_of_poly Poly.oneE PolyGcd.content_mono.
-  exact: MSet.count_empty.
-have ca := count_expo_gfactor G (y := TNonce x_a) I.
-have cb := count_expo_gfactor G (y := TNonce x_b) I.
-rewrite -/r c0 /ν MSet.count_disj_union !MSet.count_singleton -/ux in ca.
-rewrite -/r c0 /ν MSet.count_disj_union !MSet.count_singleton -/uxb in cb.
-rewrite (bool_decide_eq_true_2 (ux = ux)) // in ca.
-rewrite (bool_decide_eq_true_2 (uxb = uxb)) // in cb.
-apply: pos_exps_two; rewrite ?ca ?cb; case: bool_decide => /=; lia.
+exists ν; split; first exact: νN.
+apply/MSet.subseteq_count => z; rewrite /ν !MSet.count_disj_union; lia.
 Qed.
 
 End HMQV.
@@ -1139,12 +1139,9 @@ Lemma public_hmqv_K_eph N g t_a t_b (p_a x_a p_b x_b : nonce) P_a X_a :
   public x_a ∨ public x_b.
 Proof.
 move=> gNX gNm; iIntros "#[_ e_a] #[_ e_b] #p_K".
-have [u [uK sub]] :=
-  @hmqv_K_gfactor_eph N g t_a t_b p_a x_a p_b x_b P_a X_a gNX gNm.
-iEval (rewrite public_gfactors) in "p_K".
-iDestruct "p_K" as "[_ #fs]".
-iApply (public_dh_secret_gen2 sub with "e_a e_b").
-by iApply (big_sepL_elem_of with "fs"); apply/SMS.elem_of_elements.
+have [ν [νK sub]] :=
+  @hmqv_K_log_eph N g t_a t_b p_a x_a p_b x_b P_a X_a gNX gNm.
+by iApply (public_dh_secret_gen2 νK sub with "e_a e_b p_K").
 Qed.
 
 (** A key exchanged between an arbitrary pair of parties with well-formed
@@ -1159,13 +1156,10 @@ Lemma public_hmqv_K_static N g t_a t_b (p_a x_a p_b : nonce) P_a X_a X_b :
   public p_a ∨ public p_b.
 Proof.
 move=> gNX gNm tab.
-have [u [uK ab_ss]] :=
-  @hmqv_K_gfactor_static N g t_a t_b p_a x_a p_b P_a X_a X_b gNX gNm tab.
+have [ν [νK ab_ss]] :=
+  @hmqv_K_log_static N g t_a t_b p_a x_a p_b P_a X_a X_b gNX gNm tab.
 iIntros "#[_ pred_a] #[_ pred_b] #p_K".
-iEval (rewrite public_gfactors) in "p_K".
-iDestruct "p_K" as "[_ #fs]".
-iApply (public_dh_secret_gen2 ab_ss with "pred_a pred_b").
-by iApply (big_sepL_elem_of with "fs"); apply/SMS.elem_of_elements.
+by iApply (public_dh_secret_gen2 νK ab_ss with "pred_a pred_b p_K").
 Qed.
 
 (** Whatever the peer's share, the mixed factor binds the key to a party's
@@ -1180,13 +1174,10 @@ Lemma public_hmqv_K_mixed N g t_a t_b (p_a x_a p_b : nonce) P_a X_a X_b :
   public x_a ∨ public p_b.
 Proof.
 move=> gNX gNm tab.
-have [u [uK ab_mixed]] :=
-  @hmqv_K_gfactor_mixed N g t_a t_b p_a x_a p_b P_a X_a X_b gNX gNm tab.
+have [ν [νK ab_mixed]] :=
+  @hmqv_K_log_mixed N g t_a t_b p_a x_a p_b P_a X_a X_b gNX gNm tab.
 iIntros "#[_ pred_x] #[_ pred_p] #p_K".
-iEval (rewrite public_gfactors) in "p_K".
-iDestruct "p_K" as "[_ #fs]".
-iApply (public_dh_secret_gen2 ab_mixed with "pred_x pred_p").
-by iApply (big_sepL_elem_of with "fs"); apply/SMS.elem_of_elements.
+by iApply (public_dh_secret_gen2 νK ab_mixed with "pred_x pred_p p_K").
 Qed.
 
 Lemma public_hmqv_K_forged N g t_a t_b (p_a x_a p_b : nonce) P_a X_a X_b :

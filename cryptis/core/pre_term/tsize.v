@@ -1,8 +1,7 @@
 (** Sizes of pre-terms
 
     [tsize] is the measure of the well-founded inductions on terms: every
-    subterm, factor, group factor and stripped exponent of a pre-term is
-    smaller than it. *)
+    subterm and every atom of a pre-term is smaller than it. *)
 
 From mathcomp Require Import ssreflect.
 From stdpp Require Import list_numbers.
@@ -15,14 +14,11 @@ Import base.PreTerm normalize.PreTerm gfactors.PreTerm.
 Local Abbreviation poly := (Poly.poly pre_term).
 Local Abbreviation frac := (Frac.frac pre_term).
 
-(* A polynomial is as large as its monomials plus one per [+] between them, so
-   that a Laurent monomial keeps its size and a unit part [p] with at least two
-   monomials outweighs the monomials it multiplies.  A Diffie-Hellman pre-term
-   is larger than each of its factors [b ^ (n / q)] ([gfactors]), measured
-   before [n / q] is reduced.  Field and group products are measured through
-   their readings rather than their trees, because the tree of [2 * x] is no
-   larger than that of [2]; the leaves of a reading are lower than the
-   pre-term, so [tsize] recurses on [height]. *)
+(* A polynomial is as large as its monomials plus one per [+] between them.
+   Field and group products are measured through their readings rather than
+   their trees, because the tree of [2 * x] is no larger than that of [2];
+   the leaves of a reading are lower than the pre-term, so [tsize] recurses on
+   [height]. *)
 Section Sizes.
 
 Variable size : pre_term → nat.
@@ -278,16 +274,6 @@ rewrite /mono_size_with -sum_list_with_app; apply: sum_list_with_Permutation.
 exact: MSet.elements_disj_union.
 Qed.
 
-Lemma mono_size_subseteq (m n : MSet.mset pre_term) :
-  m ⊆ n → mono_size m ≤ mono_size n.
-Proof.
-move=> /MSet.subseteq_count mn.
-have -> : n = m ⊎ (n ∖ m).
-  apply: MSet.count_inj => x.
-  by rewrite MSet.count_disj_union MSet.count_difference; have := mn x; lia.
-rewrite mono_size_disj_union; lia.
-Qed.
-
 Lemma poly_size_monoE X : poly_size (Poly.mono X) = mono_size X.
 Proof.
 rewrite /poly_size_with Poly.car_mono SMS.pos_singleton SMS.neg_singleton.
@@ -309,39 +295,6 @@ rewrite /poly_size_with => /SMS.elem_of_pos_neg [] /MSet.elem_of_elements h.
 - set N := sum_list_with _ (elements (SMS.neg _)).
   have : mono_size n ≤ N := sum_list_with_in _ _ _ h.
   lia.
-Qed.
-
-Lemma sum_map_mono h (X : MSet.mset (MSet.mset pre_term)) :
-  sum_list_with mono_size (elements X) ≤
-  sum_list_with mono_size (elements (MSet.map (λ m, h ⊎ m) X)) ∧
-  length (elements X) = length (elements (MSet.map (λ m, h ⊎ m) X)).
-Proof.
-have P : elements (MSet.map (λ m, h ⊎ m) X) ≡ₚ (λ m, h ⊎ m) <$> elements X.
-  exact: MSet.elements_map_perm.
-rewrite (sum_list_with_Permutation _ _ _ P) (Permutation_length P) length_fmap.
-have E (a : MSet.mset pre_term) l :
-  sum_list_with mono_size (a :: l) =
-    mono_size a + sum_list_with mono_size l by [].
-split=> //; elim: (elements X) => [|m ms IH] //.
-rewrite fmap_cons !E mono_size_disj_union; lia.
-Qed.
-
-Lemma poly_size_mul_mono h (q : poly) :
-  poly_size q ≤ poly_size (Poly.mono h * q)%P.
-Proof.
-have finj : ∀ a b, h ⊎ a = h ⊎ b → a = b.
-  move=> a b e; apply: MSet.count_inj => x.
-  by have := f_equal (MSet.count x) e; rewrite !MSet.count_disj_union; lia.
-have [ep en] := SMS.pos_map_inj (λ m, h ⊎ m) (Poly.car q) finj.
-rewrite /poly_size_with Poly.car_mul_mono ep en.
-have [s1 l1] := sum_map_mono h (SMS.pos (Poly.car q)).
-have [s2 l2] := sum_map_mono h (SMS.neg (Poly.car q)).
-lia.
-Qed.
-
-Lemma poly_size_opp (q : poly) : poly_size (- q)%P = poly_size q.
-Proof.
-by rewrite /poly_size_with Poly.car_opp SMS.pos_inv SMS.neg_inv; lia.
 Qed.
 
 (** ** Sizes of encodings *)
@@ -378,73 +331,7 @@ move=> ar en; case: (decide (r = Frac.one)) => [->|n1].
 rewrite (tsize_mk_exp _ _ _ n1 ar en); lia.
 Qed.
 
-(** ** Sizes of factors *)
-
-(** The factor [b ^ (n / q)] of a logarithm is at most as large as [n / q]
-    before reduction. *)
-Lemma tsize_exp_factor b (q : poly) n x :
-  q ≠ Poly.zero → wf_frac (Frac.make (Poly.mono n) q) →
-  x ∈ exp_factor b q n → tsize x ≤ factor_size b n q.
-Proof.
-move=> nq ar xe.
-have [r' [n' [-> [Er' Hr']]]] := elem_of_exp_factor b q n x nq xe.
-set r := Frac.make (Poly.mono n) q in Hr' ar.
-have ar' : wf_frac r' by case: Hr' => ->; last exact: Frac.all_vars_opp.
-have [e1 e2] := Frac.make_cancel (Poly.mono n) q nq.
-have den_r' : Frac.den r' = Frac.den r.
-  by case: Hr' => ->; rewrite ?Frac.den_opp.
-have num_r' : Poly.mono n' = Frac.num r ∨ Poly.mono n' = (- Frac.num r)%P.
-  by rewrite -Er'; case: Hr' => ->; [left|right; rewrite Frac.num_opp].
-have [G [EG Eq]] := Poly.cancel_spec (Poly.mono n) q.
-rewrite -e1 -e2 -/r in EG Eq.
-have nn : n' ⊆ n.
-  have : PolyGcd.dvd (Frac.num r) (Poly.mono n).
-    by exists G; rewrite {1}EG; exact: (comm Poly.mul).
-  move=> /PolyGcd.dvd_mono [n'' [sub E'']].
-  suff -> : n' = n'' by [].
-  apply: Poly.mono_pm_inj.
-  by case: num_r' E'' => -> [] ->; rewrite ?Poly.opp_opp; tauto.
-have qq : poly_size (Frac.den r') ≤ poly_size q.
-  have : PolyGcd.dvd G (Poly.mono n) by exists (Frac.num r).
-  move=> /PolyGcd.dvd_mono [h [_ [EGh|EGh]]]; rewrite den_r' Eq EGh.
-    exact: poly_size_mul_mono.
-  by rewrite Poly.mul_opp_l poly_size_opp; exact: poly_size_mul_mono.
-have := tsize_mk_exp_le b r' n' ar' Er'.
-have := tsize_mod_of_frac_le r' ar'.
-rewrite Er' poly_size_monoE.
-have := mono_size_subseteq _ _ nn.
-rewrite /factor_size_with; lia.
-Qed.
-
-Lemma tsize_gfactors_lt pt x :
-  wf pt → is_gmul pt → x ∈ gfactors pt → tsize x < tsize pt.
-Proof.
-move=> wpt /andb_True [D X]; rewrite (gfactors_dh _ wpt) (tsize_gmul _ D X).
-move=> /elem_of_dh_factors [b [r [n [br [nr xe]]]]].
-have /FMap.elem_of_to_list [mb r0] := br.
-have [_ [_ ar]] := wf_dh_map _ wpt b ltac:(by rewrite mb).
-rewrite mb in ar.
-have := tsize_exp_factor b (Frac.den r) n x (Frac.den_neq0 r)
-  (Frac.all_vars_make_mono _ _ _ nr ar) xe.
-have : entry_size_with tsize b r ≤ dh_size (dh_map pt).
-  exact: (sum_list_with_in (b, r) (λ e, entry_size_with tsize e.1 e.2) _ br).
-rewrite /entry_size_with.
-move: nr => /SMS.elem_of_pos_neg [] /MSet.elem_of_elements np.
-- set P := sum_list_with _ (elements (SMS.pos _)).
-  have : factor_size b n (Frac.den r) ≤ P := sum_list_with_in _ _ _ np.
-  lia.
-- set N := sum_list_with _ (elements (SMS.neg _)).
-  have : factor_size b n (Frac.den r) ≤ N := sum_list_with_in _ _ _ np.
-  lia.
-Qed.
-
-Lemma tsize_gfactors_le pt x : wf pt → x ∈ gfactors pt → tsize x ≤ tsize pt.
-Proof.
-move=> wpt xp; case G: (is_gmul pt).
-  by apply: Nat.lt_le_incl; apply: tsize_gfactors_lt => //; rewrite G.
-rewrite gfactors_Ngmul in xp; last by rewrite G.
-by move/SMS.elem_of_singleton: xp => ->.
-Qed.
+(** ** Sizes of atoms *)
 
 Lemma tsize_atoms_lt pt x : is_mod pt → x ∈ atoms pt → tsize x < tsize pt.
 Proof.

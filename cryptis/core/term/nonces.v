@@ -17,8 +17,8 @@ Unset Printing Implicit Defensive.
 Implicit Types (t k : term) (ts : list term).
 
 (* nonces_of_term and its theory.  The nonces of a term are those of its
-   atoms ([nonces_of_term_atoms]), of its factors ([nonces_of_term_factors])
-   and of its group factors ([nonces_of_term_gfactors]). *)
+   atoms ([nonces_of_term_atoms]), and those of its bases and of the atoms of
+   their logarithms ([elem_of_nonces_of_term_log]). *)
 
 lock Definition nonces_of_term (t : term) :=
   nonces_of_pre_term (unfold_term t).
@@ -220,6 +220,40 @@ rewrite [nonces_of_term]unlock /dh_map.
 exact: nonces_of_pre_term_dh (wf_unfold_term t).
 Qed.
 
+Lemma elem_of_nonces_of_term_log x t :
+  x ∈ nonces_of_term t ↔
+  ∃ k, frac_of (log k t) ≠ Frac.zero ∧
+       (x ∈ nonces_of_term k ∨
+        ∃ y, y ∈ atoms (log k t) ∧ x ∈ nonces_of_term y).
+Proof.
+have E k : dh_map t !!! unfold_term k = PreTerm.frac_of (unfold_term (log k t)).
+  by rewrite dh_map_log unfold_frac_of.
+have Z k : frac_of (log k t) ≠ Frac.zero ↔
+          dh_map t !!! unfold_term k ≠ Frac.zero.
+  rewrite dh_map_log; split=> nz e; apply: nz.
+    by apply: (Frac.map_inj _ unfold_term_inj); rewrite e Frac.map_zero.
+  by rewrite e Frac.map_zero.
+rewrite nonces_of_term_dh elem_of_dh_nonces; split.
+- case=> pk [nk h].
+  have [wk _] := PreTerm.wf_dh_map _ (wf_unfold_term t) _ nk.
+  have ek : unfold_term (fold_term pk) = pk := fold_termK _ wk.
+  exists (fold_term pk); split; first by apply/Z; rewrite ek.
+  rewrite (nonces_of_term_fold wk).
+  case: h => [xk|[py [pyv xpy]]]; first by left.
+  have Epy : py ∈ PreTerm.atoms (unfold_term (log (fold_term pk) t)).
+    by rewrite /PreTerm.atoms -E ek.
+  have [wy _] := PreTerm.atoms_wf _ _ (wf_unfold_term _) Epy.
+  right; exists (fold_term py); split; first by apply/elem_of_atoms; exists py.
+  by rewrite (nonces_of_term_fold wy).
+- case=> k [nk h]; exists (unfold_term k); split; first exact/Z.
+  case: h => [xk|[y [yl xy]]].
+    by left; move: xk; rewrite [nonces_of_term]unlock.
+  right; move: yl xy => /elem_of_atoms [py [-> pyl]] xy.
+  have [wy _] := PreTerm.atoms_wf _ _ (wf_unfold_term _) pyl.
+  exists py; split; first by rewrite E.
+  by move: xy; rewrite (nonces_of_term_fold wy).
+Qed.
+
 Lemma elem_of_union_list_nonces x u ts :
   u ∈ ts → x ∈ nonces_of_term u → x ∈ ⋃ map nonces_of_term ts.
 Proof.
@@ -322,18 +356,6 @@ move=> x; split; first exact: sub.
 by rewrite -{1}(TGInvK t); exact: sub.
 Qed.
 
-Lemma nonces_of_term_TMul s :
-  (∀ u, u ∈ s → negb (is_mod u)) →
-  nonces_of_term (TMul s) = ⋃ map nonces_of_term (elements s).
-Proof.
-move=> Hs; apply: leibniz_equiv => x; split.
-  exact: nonces_of_term_TMul_subseteq.
-case/elem_of_union_list=> X [/list_elem_of_fmap [u [-> /SMS.elem_of_elements]]].
-move=> us xu; rewrite nonces_of_term_atoms.
-apply: (elem_of_union_list_nonces (u := u)) xu.
-by apply: (factors_atoms _ (Hs u us)); rewrite factors_TMul_atoms.
-Qed.
-
 Lemma nonces_of_term_TExp t e :
   negb (is_exp t) → negb (is_gmul t) → frac_of e ≠ Frac.zero →
   nonces_of_term (TExp t e) = nonces_of_term t ∪ nonces_of_term e.
@@ -394,66 +416,6 @@ rewrite elem_of_dh_nonces EB EE; split.
   rewrite FMap.lookup_singleton bool_decide_eq_true_2 //; split.
     exact: Frac.mono_num_neq0 (PreTerm.mono_num_expo _ (wf_unfold_term t) Nt).
   by case: h => [xb|[y [yr xy]]]; [left|right; exists y].
-Qed.
-
-(** ** Factors *)
-
-Lemma nonces_of_term_factors_sub t u :
-  u ∈ factors t → nonces_of_term u ⊆ nonces_of_term t.
-Proof.
-move=> /elem_of_factors_unfold ut x.
-rewrite (nonces_of_term_atoms u) => /elem_of_union_list.
-case=> X [/list_elem_of_fmap [z [-> /elem_of_atoms [y [-> yu]]]] xz].
-have [wy _] := PreTerm.atoms_wf _ _ (wf_unfold_term u) yu.
-move: xz; rewrite (nonces_of_term_fold wy) => xy.
-exact: nonces_of_frac_var
-  (PreTerm.factors_atoms_sub _ _ _ (wf_unfold_term t) ut yu) xy.
-Qed.
-
-Lemma nonces_of_term_factors t :
-  nonces_of_term t = ⋃ map nonces_of_term (elements (factors t)).
-Proof.
-apply: leibniz_equiv => x; split.
-- move=> xt; apply: (@nonces_of_term_TMul_subseteq (factors t) x).
-  by rewrite factorsK.
-- case/elem_of_union_list=> X [/list_elem_of_fmap [u [-> ]]].
-  by move=> /SMS.elem_of_elements ut; exact: nonces_of_term_factors_sub.
-Qed.
-
-(** ** Group factors *)
-
-Lemma nonces_of_term_gfactors_sub t u :
-  u ∈ gfactors t → nonces_of_term u ⊆ nonces_of_term t.
-Proof.
-move=> /elem_of_gfactors_unfold ut x.
-have [b [r [nb [Eu [nr vr]]]]] := PreTerm.gfactors_dh_vars _ _
-  (wf_unfold_term t) ut.
-rewrite !nonces_of_term_dh /dh_map Eu !elem_of_dh_nonces.
-case=> k [+ h]; rewrite FMap.lookup_singleton.
-case: bool_decide_reflect => [ek|_]; last by move=> /(_ eq_refl).
-subst k => _; exists b; split=> //.
-case: h => [xb|[y [yr xy]]]; first by left.
-right; exists y; split=> //; apply: vr.
-by move: yr; rewrite FMap.lookup_singleton bool_decide_eq_true_2.
-Qed.
-
-Lemma nonces_of_term_gfactors t :
-  nonces_of_term t = ⋃ map nonces_of_term (elements (gfactors t)).
-Proof.
-apply: leibniz_equiv => x; split.
-- move=> xt; apply: (@nonces_of_term_TGMul_subseteq (gfactors t) x).
-  by rewrite gfactorsK.
-- case/elem_of_union_list=> X [/list_elem_of_fmap [u [-> ]]].
-  move=> /SMS.elem_of_elements ut xu.
-  exact: (nonces_of_term_gfactors_sub ut xu).
-Qed.
-
-Lemma nonces_of_term_base_exps t :
-  nonces_of_term t =
-  nonces_of_term (base t) ∪ ⋃ map nonces_of_term (elements (exps t)).
-Proof.
-rewrite {1}nonces_of_term_base_expo.
-by rewrite [nonces_of_term (expo t)]nonces_of_term_factors.
 Qed.
 
 Definition nonces_of_termE :=

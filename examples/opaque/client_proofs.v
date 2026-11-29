@@ -94,8 +94,7 @@ iAssert (public (TExp g x_u)) as "#pubX_u".
   - by iApply minted_TInt.
   - iRight.
     iApply "Hexpx_u"; iPureIntro.
-    rewrite (exps_TExp_expN _ _ (mono_num_atom (TNonce x_u) I)) //.
-    by rewrite factors_Nmod // SMS.elements_singleton.
+    by exists g, (TNonce x_u).
   - by rewrite public_TInt; auto. }
 iAssert (minted (TExp g x_u)) as "#mintedX_u"; first by iApply public_minted.
 wp_apply wp_H'; wp_apply wp_texp; wp_pures.

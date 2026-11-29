@@ -148,14 +148,14 @@ iDestruct "inv" as "[[#p_ga #p_gb]|inv]".
 - iAssert (|={⊤}=> (public skI ∨ public skR) ∗
              term_token ga (↑nsl_dhN.@"compromised"))%I
     with "[c1 comp_token]" as "> [#comp comp_token]".
-  { iPoseProof (public_exp_inv_same (t1 := a) with "p_ga") as "[#p_a|H]";
-      first by rewrite (exps_TExp1 Nm_a) SMS.pos_singleton
-                       MSet.elem_of_singleton.
+  { iPoseProof (public_inv_same (@log_TExp_single (TInt 0) (TNonce a) I Nm_a)
+                  (proj2 (MSet.elem_of_singleton _ _) eq_refl) with "p_ga")
+    as "[#p_a|H]".
     - iDestruct ("s_a" with "p_a") as "#c".
       iMod (lc_fupd_elim_later_pers with "c1 c") as "#c'".
       by iDestruct (term_meta_token with "comp_token c'") as "[]".
-    - iDestruct "H" as "(%t3 & _ & _ & #p)".
-      iPoseProof ("pred_a" $! t3 with "p") as "#ks".
+    - iDestruct "H" as "(%μ & _ & _ & #p)".
+      iPoseProof ("pred_a" $! _ with "p") as "#ks".
       iMod (lc_fupd_elim_later_pers with "c1 ks") as "#[comp _]".
       by iFrame. }
   iMod (term_meta_set (nsl_dhN.@"compromised") true with "comp_token")
