@@ -1,10 +1,10 @@
 (** Pre-term normalization
     ======================
 
-    A pre-term is read as an exponent ([frac_of], a rational function over
-    atoms) or as a Diffie-Hellman group element ([dh_map], a map from bases
+    A pre-term is read as an exponent ([to_frac], a rational function over
+    atoms) or as a Diffie-Hellman group element ([to_vec], a map from bases
     to logarithms); every head that a reading does not interpret is an atom,
-    or a base.  [mod_of_frac] and [dh_of] write canonical values back as
+    or a base.  [of_frac] and [of_vec] write canonical values back as
     pre-terms, by evaluating fractions and finite linear combinations in
     pre-term syntax ([Frac.eval], [Vec.eval]), and [normalize] evaluates each
     operation on the readings of its normalized arguments and writes the
@@ -76,23 +76,23 @@ Definition is_dh t : bool :=
   | _ => false
   end.
 
-Fixpoint frac_of t : frac :=
+Fixpoint to_frac t : frac :=
   match t with
   | PT0 O0Zero => Frac.zero
   | PT0 O0One => Frac.one
-  | PT1 O1Opp t1 => Frac.opp (frac_of t1)
-  | PT1 O1Inv t1 => Frac.inv (frac_of t1)
-  | PT2 O2Add t1 t2 => Frac.add (frac_of t1) (frac_of t2)
-  | PT2 O2Mul t1 t2 => Frac.mul (frac_of t1) (frac_of t2)
+  | PT1 O1Opp t1 => Frac.opp (to_frac t1)
+  | PT1 O1Inv t1 => Frac.inv (to_frac t1)
+  | PT2 O2Add t1 t2 => Frac.add (to_frac t1) (to_frac t2)
+  | PT2 O2Mul t1 t2 => Frac.mul (to_frac t1) (to_frac t2)
   | _ => Frac.var t
   end.
 
-Fixpoint dh_map t : dhmap :=
+Fixpoint to_vec t : dhmap :=
   match t with
   | PT0 O0GOne => ∅
-  | PT1 O1GInv t1 => Vec.opp (dh_map t1)
-  | PT2 O2GMul t1 t2 => Vec.add (dh_map t1) (dh_map t2)
-  | PT2 O2Exp t1 t2 => Vec.scale (frac_of t2) (dh_map t1)
+  | PT1 O1GInv t1 => Vec.opp (to_vec t1)
+  | PT2 O2GMul t1 t2 => Vec.add (to_vec t1) (to_vec t2)
+  | PT2 O2Exp t1 t2 => Vec.scale (to_frac t2) (to_vec t1)
   | _ => {[t := Frac.one]}
   end.
 
@@ -105,90 +105,86 @@ Fixpoint dh_map t : dhmap :=
 Definition encode_poly (p : Poly.poly pre_term) : pre_term :=
   Poly.eval (PT2 O2Add) (PT0 O0Zero) (PT1 O1Opp) (PT2 O2Mul) (PT0 O0One) id p.
 
-Definition mod_of_frac (r : frac) : pre_term :=
+Definition of_frac (r : frac) : pre_term :=
   Frac.eval (PT2 O2Add) (PT0 O0Zero) (PT1 O1Opp) (PT2 O2Mul) (PT0 O0One)
     (PT1 O1Inv) id r.
 
 (** A base with logarithm [1] is the base itself, so that a power of an atom
     to the [1] has the normal form of the atom. *)
 Definition mk_exp b (r : frac) : pre_term :=
-  if bool_decide (r = Frac.one) then b else PT2 O2Exp b (mod_of_frac r).
+  if bool_decide (r = Frac.one) then b else PT2 O2Exp b (of_frac r).
 
-Definition dh_of (m : dhmap) : pre_term :=
-  Vec.eval (PT2 O2GMul) (PT0 O0GOne) (λ r b, PT2 O2Exp b (mod_of_frac r)) id m.
+Definition of_vec (m : dhmap) : pre_term :=
+  Vec.eval (PT2 O2GMul) (PT0 O0GOne) (λ r b, PT2 O2Exp b (of_frac r)) id m.
 
-Lemma dh_ofE m :
-  dh_of m =
+Lemma of_vecE m :
+  of_vec m =
   fold_tree (PT2 O2GMul) (PT0 O0GOne)
     ((λ e, mk_exp e.1 e.2) <$> FMap.to_list m).
-Proof. by rewrite /dh_of Vec.evalE FMap.evalE. Qed.
+Proof. by rewrite /of_vec Vec.evalE FMap.evalE. Qed.
+
+(** ** Smart constructors *)
+
+Definition opp t := of_frac (Frac.opp (to_frac t)).
+Definition inv t := of_frac (Frac.inv (to_frac t)).
+Definition add t1 t2 := of_frac (Frac.add (to_frac t1) (to_frac t2)).
+Definition mul t1 t2 := of_frac (Frac.mul (to_frac t1) (to_frac t2)).
+Definition ginv t := of_vec (Vec.opp (to_vec t)).
+Definition gmul t1 t2 := of_vec (Vec.add (to_vec t1) (to_vec t2)).
+Definition exp t1 t2 := of_vec (Vec.scale (to_frac t2) (to_vec t1)).
 
 (** ** Normalization *)
 
 Fixpoint normalize t : pre_term :=
   match t with
-  | PT0 O0Zero => mod_of_frac Frac.zero
-  | PT0 O0One => mod_of_frac Frac.one
-  | PT0 O0GOne => dh_of ∅
+  | PT0 O0Zero => of_frac Frac.zero
+  | PT0 O0One => of_frac Frac.one
+  | PT0 O0GOne => of_vec ∅
   | PT0 o => PT0 o
-  | PT1 O1Opp t1 => mod_of_frac (Frac.opp (frac_of (normalize t1)))
-  | PT1 O1Inv t1 => mod_of_frac (Frac.inv (frac_of (normalize t1)))
-  | PT1 O1GInv t1 => dh_of (Vec.opp (dh_map (normalize t1)))
+  | PT1 O1Opp t1 => opp (normalize t1)
+  | PT1 O1Inv t1 => inv (normalize t1)
+  | PT1 O1GInv t1 => ginv (normalize t1)
   | PT1 o t1 => PT1 o (normalize t1)
-  | PT2 O2Add t1 t2 =>
-    mod_of_frac
-      (Frac.add (frac_of (normalize t1)) (frac_of (normalize t2)))
-  | PT2 O2Mul t1 t2 =>
-    mod_of_frac
-      (Frac.mul (frac_of (normalize t1)) (frac_of (normalize t2)))
-  | PT2 O2GMul t1 t2 =>
-    dh_of (Vec.add (dh_map (normalize t1)) (dh_map (normalize t2)))
-  | PT2 O2Exp t1 t2 =>
-    dh_of (Vec.scale (frac_of (normalize t2)) (dh_map (normalize t1)))
+  | PT2 O2Add t1 t2 => add (normalize t1) (normalize t2)
+  | PT2 O2Mul t1 t2 => mul (normalize t1) (normalize t2)
+  | PT2 O2GMul t1 t2 => gmul (normalize t1) (normalize t2)
+  | PT2 O2Exp t1 t2 => exp (normalize t1) (normalize t2)
   | PT2 o t1 t2 => PT2 o (normalize t1) (normalize t2)
   end.
 
 (** Each equation below holds by computation; rewriting with them keeps
-    [simpl] away from [mod_of_frac], [dh_of] and [∅]. *)
+    [simpl] away from the smart constructors, [of_frac], [of_vec] and
+    [∅]. *)
 
-Lemma normalize_zero : normalize (PT0 O0Zero) = mod_of_frac Frac.zero.
+Lemma normalize_zero : normalize (PT0 O0Zero) = of_frac Frac.zero.
 Proof. by []. Qed.
 
-Lemma normalize_one : normalize (PT0 O0One) = mod_of_frac Frac.one.
+Lemma normalize_one : normalize (PT0 O0One) = of_frac Frac.one.
 Proof. by []. Qed.
 
-Lemma normalize_opp t :
-  normalize (PT1 O1Opp t) = mod_of_frac (Frac.opp (frac_of (normalize t))).
+Lemma normalize_opp t : normalize (PT1 O1Opp t) = opp (normalize t).
 Proof. by []. Qed.
 
-Lemma normalize_inv t :
-  normalize (PT1 O1Inv t) = mod_of_frac (Frac.inv (frac_of (normalize t))).
+Lemma normalize_inv t : normalize (PT1 O1Inv t) = inv (normalize t).
 Proof. by []. Qed.
 
 Lemma normalize_add t1 t2 :
-  normalize (PT2 O2Add t1 t2) =
-  mod_of_frac
-    (Frac.add (frac_of (normalize t1)) (frac_of (normalize t2))).
+  normalize (PT2 O2Add t1 t2) = add (normalize t1) (normalize t2).
 Proof. by []. Qed.
 
 Lemma normalize_mul t1 t2 :
-  normalize (PT2 O2Mul t1 t2) =
-  mod_of_frac
-    (Frac.mul (frac_of (normalize t1)) (frac_of (normalize t2))).
+  normalize (PT2 O2Mul t1 t2) = mul (normalize t1) (normalize t2).
 Proof. by []. Qed.
 
-Lemma normalize_ginv t :
-  normalize (PT1 O1GInv t) = dh_of (Vec.opp (dh_map (normalize t))).
+Lemma normalize_ginv t : normalize (PT1 O1GInv t) = ginv (normalize t).
 Proof. by []. Qed.
 
 Lemma normalize_gmul t1 t2 :
-  normalize (PT2 O2GMul t1 t2) =
-  dh_of (Vec.add (dh_map (normalize t1)) (dh_map (normalize t2))).
+  normalize (PT2 O2GMul t1 t2) = gmul (normalize t1) (normalize t2).
 Proof. by []. Qed.
 
 Lemma normalize_exp t1 t2 :
-  normalize (PT2 O2Exp t1 t2) =
-  dh_of (Vec.scale (frac_of (normalize t2)) (dh_map (normalize t1))).
+  normalize (PT2 O2Exp t1 t2) = exp (normalize t1) (normalize t2).
 Proof. by []. Qed.
 
 (** ** Round trips *)
@@ -199,37 +195,37 @@ Add Ring flat_frac_ring : (Frac.frac_ring_theory (T := pre_term)).
 
 Implicit Types (r : frac) (m : dhmap) (p : Poly.poly pre_term).
 
-#[local] Lemma frac_of_atom t : is_mod t = false → frac_of t = Frac.var t.
+#[local] Lemma to_frac_atom t : is_mod t = false → to_frac t = Frac.var t.
 Proof. by case: t => [[]|[] ?|[] ? ?]. Qed.
 
-Lemma dh_map_base t : is_dh t = false → dh_map t = {[t := Frac.one]}.
+Lemma to_vec_base t : is_dh t = false → to_vec t = {[t := Frac.one]}.
 Proof. by case: t => [[]|[] ?|[] ? ?]. Qed.
 
-#[local] Lemma frac_of_mod_of_frac_atoms r :
+#[local] Lemma to_frac_of_frac_atoms r :
   (∀ x, x ∈ Frac.vars r → is_mod x = false) →
-  frac_of (mod_of_frac r) = r.
+  to_frac (of_frac r) = r.
 Proof.
-move=> h; rewrite /mod_of_frac -[RHS]Frac.eval_var_id.
-apply: (Frac.eval_hom frac_of).
+move=> h; rewrite /of_frac -[RHS]Frac.eval_var_id.
+apply: (Frac.eval_hom to_frac).
 - by move=> a b.
 - by move=> a.
 - by move=> a b.
 - by move=> a.
-- by move=> x xr /=; apply: frac_of_atom; apply: h.
+- by move=> x xr /=; apply: to_frac_atom; apply: h.
 Qed.
 
-#[local] Lemma dh_map_dh_of_atoms m :
+#[local] Lemma to_vec_of_vec_atoms m :
   (∀ k, m !!! k ≠ Frac.zero → is_dh k = false) →
   (∀ k x, x ∈ Frac.vars (m !!! k) → is_mod x = false) →
-  dh_map (dh_of m) = m.
+  to_vec (of_vec m) = m.
 Proof.
-move=> hk hv; rewrite /dh_of -[RHS]Vec.eval_basis_id.
-apply: (Vec.eval_hom dh_map).
+move=> hk hv; rewrite /of_vec -[RHS]Vec.eval_basis_id.
+apply: (Vec.eval_hom to_vec).
 - by move=> a b.
 - move=> k r /FMap.elem_of_to_list [kr nr] /=.
-  by rewrite dh_map_base // hk // kr.
+  by rewrite to_vec_base // hk // kr.
 - move=> k r /FMap.elem_of_to_list [kr nr] /=.
-  rewrite dh_map_base ?hk ?kr // frac_of_mod_of_frac_atoms // => x.
+  rewrite to_vec_base ?hk ?kr // to_frac_of_frac_atoms // => x.
   by rewrite -kr; apply: hv.
 Qed.
 
@@ -238,10 +234,10 @@ Lemma lookup_add_neq0 m1 m2 k :
   m1 !!! k ≠ Frac.zero ∨ m2 !!! k ≠ Frac.zero.
 Proof. exact: Vec.lookup_add_neq0. Qed.
 
-Lemma mod_of_frac_var a : mod_of_frac (Frac.var a) = a.
+Lemma of_frac_var a : of_frac (Frac.var a) = a.
 Proof. exact: Frac.eval_var. Qed.
 
-Lemma dh_of_single k : dh_of {[k := Frac.one]} = k.
+Lemma of_vec_single k : of_vec {[k := Frac.one]} = k.
 Proof. exact: (Vec.eval_basis _ _ _ id k). Qed.
 
 End RoundTrips.
@@ -284,21 +280,21 @@ Proof. by case: t => [[]|[] ?|[] ? ?]. Qed.
 Lemma dh_not_mod t : is_dh t = true → is_mod t = false.
 Proof. by case: t => [[]|[] ?|[] ? ?]. Qed.
 
-Lemma dh_map_gone : dh_map (PT0 O0GOne) = ∅.
+Lemma to_vec_O0GOne : to_vec (PT0 O0GOne) = ∅.
 Proof. by []. Qed.
 
-Lemma dh_map_ginv t : dh_map (PT1 O1GInv t) = Vec.opp (dh_map t).
+Lemma to_vec_O1GInv t : to_vec (PT1 O1GInv t) = Vec.opp (to_vec t).
 Proof. by []. Qed.
 
-Lemma dh_map_gmul2 t1 t2 :
-  dh_map (PT2 O2GMul t1 t2) = Vec.add (dh_map t1) (dh_map t2).
+Lemma to_vec_O2GMul t1 t2 :
+  to_vec (PT2 O2GMul t1 t2) = Vec.add (to_vec t1) (to_vec t2).
 Proof. by []. Qed.
 
-Lemma dh_map_exp2 t1 t2 :
-  dh_map (PT2 O2Exp t1 t2) = Vec.scale (frac_of t2) (dh_map t1).
+Lemma to_vec_O2Exp t1 t2 :
+  to_vec (PT2 O2Exp t1 t2) = Vec.scale (to_frac t2) (to_vec t1).
 Proof. by []. Qed.
 
-Lemma normalize_gone : normalize (PT0 O0GOne) = dh_of ∅.
+Lemma normalize_gone : normalize (PT0 O0GOne) = of_vec ∅.
 Proof. by []. Qed.
 
 Lemma fall_leaf P t : is_mod t = false → fall P t = P t.
@@ -323,7 +319,7 @@ Lemma vars_one_zero (r : frac) x :
   r = Frac.one ∨ r = Frac.zero → x ∉ Frac.vars r.
 Proof. by case=> ->; [exact: Frac.vars_one|exact: Frac.vars_zero]. Qed.
 
-Lemma fall_vars P t : fall P t → Frac.all_vars P (frac_of t).
+Lemma fall_vars P t : fall P t → Frac.all_vars P (to_frac t).
 Proof.
 elim: t => [o|o t IH|o t1 IH1 t2 IH2].
 - case: o => [n|a| | |] /=; try by move=> ?; apply: Frac.all_vars_var.
@@ -338,95 +334,96 @@ elim: t => [o|o t IH|o t1 IH1 t2 IH2].
 Qed.
 
 Lemma gall_ok_leaf Pb Pe t : is_dh t = false → Pb t →
-  (∀ k, dh_map t !!! k ≠ Frac.zero → Pb k) ∧
-  (∀ k, Frac.all_vars Pe (dh_map t !!! k)).
+  (∀ k, to_vec t !!! k ≠ Frac.zero → Pb k) ∧
+  (∀ k, Frac.all_vars Pe (to_vec t !!! k)).
 Proof.
-move=> gt pt; rewrite dh_map_base //.
+move=> gt pt; rewrite to_vec_base //.
 split=> k; rewrite FMap.lookup_singleton.
   by case: bool_decide_reflect => [->|].
 by case: bool_decide; [apply: Frac.all_vars_one|apply: Frac.all_vars_zero].
 Qed.
 
 Lemma gall_ok Pb Pe t : gall Pb Pe t →
-  (∀ k, dh_map t !!! k ≠ Frac.zero → Pb k) ∧
-  (∀ k, Frac.all_vars Pe (dh_map t !!! k)).
+  (∀ k, to_vec t !!! k ≠ Frac.zero → Pb k) ∧
+  (∀ k, Frac.all_vars Pe (to_vec t !!! k)).
 Proof.
 elim: t => [o|o t IH|o t1 IH1 t2 IH2].
 - case: o => [n|a| | |]; try by move=> h; apply: gall_ok_leaf.
-  move=> _; rewrite dh_map_gone; split=> k; rewrite FMap.lookup_empty //.
+  move=> _; rewrite to_vec_O0GOne; split=> k; rewrite FMap.lookup_empty //.
   exact: Frac.all_vars_zero.
 - case: o => [kt| | | |]; try by move=> h; apply: gall_ok_leaf.
-  move=> /IH [k1 v1]; split=> k; rewrite dh_map_ginv Vec.lookup_opp.
+  move=> /IH [k1 v1]; split=> k; rewrite to_vec_O1GInv Vec.lookup_opp.
     by move=> nk; apply: k1 => e; apply: nk; rewrite e Frac.opp_zero.
   exact: Frac.all_vars_opp.
 - case: o => [| | | | |]; try by move=> h; apply: gall_ok_leaf.
-  + move=> [/IH1 [k1 v1] /IH2 [k2 v2]]; split=> k; rewrite dh_map_gmul2.
+  + move=> [/IH1 [k1 v1] /IH2 [k2 v2]]; split=> k; rewrite to_vec_O2GMul.
       by case/lookup_add_neq0; [apply: k1|apply: k2].
     rewrite Vec.lookup_add; exact: Frac.all_vars_add.
-  + move=> [/IH1 [k1 v1] fe]; split=> k; rewrite dh_map_exp2 Vec.lookup_scale.
+  + move=> [/IH1 [k1 v1] fe]; split=> k; rewrite to_vec_O2Exp Vec.lookup_scale.
       by move=> nk; apply: k1 => z; apply: nk; rewrite z Frac.mul_zero_l.
     by apply: Frac.all_vars_mul => //; apply: fall_vars.
 Qed.
 
-#[local] Lemma normalize_frac_of s :
-  fall fixed_atom s → frac_of (normalize s) = frac_of s.
+#[local] Lemma normalize_to_frac s :
+  fall fixed_atom s → to_frac (normalize s) = to_frac s.
 Proof.
-have R : ∀ r, Frac.all_vars fixed_atom r → frac_of (mod_of_frac r) = r.
-  move=> r /Frac.all_vars_iff h; apply: frac_of_mod_of_frac_atoms => x /h [] //.
+have R : ∀ r, Frac.all_vars fixed_atom r → to_frac (of_frac r) = r.
+  move=> r /Frac.all_vars_iff h; apply: to_frac_of_frac_atoms => x /h [] //.
 elim: s => [o|o s IH|o s1 IH1 s2 IH2].
 - case: o => [n|a| | |]; try by move=> [h _]; rewrite h.
   + by move=> _; rewrite normalize_zero R //; apply: Frac.all_vars_zero.
   + by move=> _; rewrite normalize_one R //; apply: Frac.all_vars_one.
 - case: o => [kt| | | |]; try by move=> [h _]; rewrite h.
-  + move=> h; rewrite normalize_opp (IH h) R //; apply: Frac.all_vars_opp.
+  + move=> h; rewrite normalize_opp /opp (IH h) R //; apply: Frac.all_vars_opp.
     exact: fall_vars.
-  + move=> h; rewrite normalize_inv (IH h) R //; apply: Frac.all_vars_inv.
+  + move=> h; rewrite normalize_inv /inv (IH h) R //; apply: Frac.all_vars_inv.
     exact: fall_vars.
 - case: o => [| | | | |]; try by move=> [h _]; rewrite h.
-  + move=> [h1 h2]; rewrite normalize_add (IH1 h1) (IH2 h2) R //.
+  + move=> [h1 h2]; rewrite normalize_add /add (IH1 h1) (IH2 h2) R //.
     by apply: Frac.all_vars_add; apply: fall_vars.
-  + move=> [h1 h2]; rewrite normalize_mul (IH1 h1) (IH2 h2) R //.
+  + move=> [h1 h2]; rewrite normalize_mul /mul (IH1 h1) (IH2 h2) R //.
     by apply: Frac.all_vars_mul; apply: fall_vars.
 Qed.
 
 #[local] Lemma normalize_mod s : is_mod s = true → fall fixed_atom s →
-  normalize s = mod_of_frac (frac_of s).
+  normalize s = of_frac (to_frac s).
 Proof.
 case: s => [[]|[] s1|[] s1 s2] //= _.
-- by move=> h; rewrite normalize_frac_of.
-- by move=> h; rewrite normalize_frac_of.
-- by move=> [h1 h2]; rewrite !normalize_frac_of.
-- by move=> [h1 h2]; rewrite !normalize_frac_of.
+- by move=> h; rewrite /opp normalize_to_frac.
+- by move=> h; rewrite /inv normalize_to_frac.
+- by move=> [h1 h2]; rewrite /add !normalize_to_frac.
+- by move=> [h1 h2]; rewrite /mul !normalize_to_frac.
 Qed.
 
-#[local] Lemma normalize_dh_map s :
-  gall fixed_base fixed_atom s → dh_map (normalize s) = dh_map s.
+#[local] Lemma normalize_to_vec s :
+  gall fixed_base fixed_atom s → to_vec (normalize s) = to_vec s.
 Proof.
 have R : ∀ m,
     (∀ k, m !!! k ≠ Frac.zero → fixed_base k) →
     (∀ k, Frac.all_vars fixed_atom (m !!! k)) →
-    dh_map (dh_of m) = m.
-  move=> m hk hv; apply: dh_map_dh_of_atoms.
+    to_vec (of_vec m) = m.
+  move=> m hk hv; apply: to_vec_of_vec_atoms.
     by move=> k /hk [].
   by move=> k x /(proj1 (Frac.all_vars_iff _ _) (hv k)) [].
 elim: s => [o|o s IH|o s1 IH1 s2 IH2].
 - case: o => [n|a| | |]; try by move=> [h _]; rewrite h.
-  move=> _; rewrite normalize_gone dh_map_gone R //.
+  move=> _; rewrite normalize_gone to_vec_O0GOne R //.
   + by move=> k; rewrite FMap.lookup_empty.
   + by move=> k; rewrite FMap.lookup_empty; exact: Frac.all_vars_zero.
 - case: o => [kt| | | |]; try by move=> [h _]; rewrite h.
-  move=> h; rewrite normalize_ginv dh_map_ginv (IH h).
+  move=> h; rewrite normalize_ginv /ginv to_vec_O1GInv (IH h).
   have [k1 v1] := gall_ok _ _ s h.
   apply: R => k; rewrite Vec.lookup_opp.
     by move=> nk; apply: k1 => e; apply: nk; rewrite e Frac.opp_zero.
   exact: Frac.all_vars_opp.
 - case: o => [| | | | |]; try by move=> [h _]; rewrite h.
-  + move=> [h1 h2]; rewrite normalize_gmul dh_map_gmul2 (IH1 h1) (IH2 h2).
+  + move=> [h1 h2].
+    rewrite normalize_gmul /gmul to_vec_O2GMul (IH1 h1) (IH2 h2).
     have [k1 v1] := gall_ok _ _ _ h1; have [k2 v2] := gall_ok _ _ _ h2.
     apply: R => k; first by case/lookup_add_neq0; [apply: k1|apply: k2].
     rewrite Vec.lookup_add; exact: Frac.all_vars_add.
   + move=> [h1 h2].
-    rewrite normalize_exp dh_map_exp2 (IH1 h1) (normalize_frac_of _ h2).
+    rewrite normalize_exp /exp to_vec_O2Exp (IH1 h1) (normalize_to_frac _ h2).
     have [k1 v1] := gall_ok _ _ _ h1.
     apply: R => k; rewrite Vec.lookup_scale.
       by move=> nk; apply: k1 => z; apply: nk; rewrite z Frac.mul_zero_l.
@@ -434,26 +431,26 @@ elim: s => [o|o s IH|o s1 IH1 s2 IH2].
 Qed.
 
 #[local] Lemma normalize_dh s : is_dh s = true → gall fixed_base fixed_atom s →
-  normalize s = dh_of (dh_map s).
+  normalize s = of_vec (to_vec s).
 Proof.
 case: s => [[]|[] s1|[] s1 s2] //= _.
-- by move=> h; rewrite normalize_dh_map.
-- by move=> [h1 h2]; rewrite !normalize_dh_map.
-- by move=> [h1 h2]; rewrite normalize_dh_map // normalize_frac_of.
+- by move=> h; rewrite /ginv normalize_to_vec.
+- by move=> [h1 h2]; rewrite /gmul !normalize_to_vec.
+- by move=> [h1 h2]; rewrite /exp normalize_to_vec // normalize_to_frac.
 Qed.
 
-Lemma fall_mod_of_frac P r :
+Lemma fall_of_frac P r :
   (∀ x, x ∈ Frac.vars r → P x ∧ is_mod x = false) →
-  fall P (mod_of_frac r).
+  fall P (of_frac r).
 Proof.
 move=> h; apply: Frac.eval_ind => // x /h [px fx].
 by rewrite /= fall_leaf.
 Qed.
 
-Lemma gall_dh_of Pb Pe m :
+Lemma gall_of_vec Pb Pe m :
   (∀ k, m !!! k ≠ Frac.zero → Pb k ∧ is_dh k = false) →
   (∀ k x, x ∈ Frac.vars (m !!! k) → Pe x ∧ is_mod x = false) →
-  gall Pb Pe (dh_of m).
+  gall Pb Pe (of_vec m).
 Proof.
 move=> hk hv; apply: Vec.eval_ind => //.
 - move=> k r /FMap.elem_of_to_list [kr nr].
@@ -462,45 +459,45 @@ move=> hk hv; apply: Vec.eval_ind => //.
 - move=> k r /FMap.elem_of_to_list [kr nr].
   have [pb gb] := hk k ltac:(by rewrite kr).
   split; first by rewrite gall_leaf.
-  by apply: fall_mod_of_frac => x; rewrite -kr; apply: hv.
+  by apply: fall_of_frac => x; rewrite -kr; apply: hv.
 Qed.
 
-#[local] Lemma normalize_mod_of_frac r :
+#[local] Lemma normalize_of_frac r :
   (∀ x, x ∈ Frac.vars r → fixed_atom x) →
-  normalize (mod_of_frac r) = mod_of_frac r.
+  normalize (of_frac r) = of_frac r.
 Proof.
 move=> h.
 have hf : ∀ x, x ∈ Frac.vars r → is_mod x = false by move=> x /h [].
-have fe : fall fixed_atom (mod_of_frac r).
-  by apply: fall_mod_of_frac => x xr; split; [apply: h|apply: hf].
-case E: (is_mod (mod_of_frac r)).
-  by rewrite normalize_mod // frac_of_mod_of_frac_atoms.
-have er : r = Frac.var (mod_of_frac r).
-  by rewrite -{1}(frac_of_mod_of_frac_atoms r hf) frac_of_atom.
-have : mod_of_frac r ∈ Frac.vars r by rewrite {2}er; apply/vars_var.
+have fe : fall fixed_atom (of_frac r).
+  by apply: fall_of_frac => x xr; split; [apply: h|apply: hf].
+case E: (is_mod (of_frac r)).
+  by rewrite normalize_mod // to_frac_of_frac_atoms.
+have er : r = Frac.var (of_frac r).
+  by rewrite -{1}(to_frac_of_frac_atoms r hf) to_frac_atom.
+have : of_frac r ∈ Frac.vars r by rewrite {2}er; apply/vars_var.
 by move=> /h [].
 Qed.
 
-#[local] Lemma normalize_dh_of m :
+#[local] Lemma normalize_of_vec m :
   (∀ k, m !!! k ≠ Frac.zero → fixed_base k) →
   (∀ k x, x ∈ Frac.vars (m !!! k) → fixed_atom x) →
-  normalize (dh_of m) = dh_of m.
+  normalize (of_vec m) = of_vec m.
 Proof.
 move=> hk hv.
 have hkg : ∀ k, m !!! k ≠ Frac.zero → is_dh k = false by move=> k /hk [].
 have hvf : ∀ k x, x ∈ Frac.vars (m !!! k) → is_mod x = false.
   by move=> k x /hv [].
-have ge : gall fixed_base fixed_atom (dh_of m).
-  apply: gall_dh_of => [k nk|k x xv]; split.
+have ge : gall fixed_base fixed_atom (of_vec m).
+  apply: gall_of_vec => [k nk|k x xv]; split.
   - exact: hk.
   - exact: hkg.
   - exact: hv xv.
   - exact: hvf xv.
-case E: (is_dh (dh_of m)).
-  by rewrite normalize_dh // dh_map_dh_of_atoms.
-have em : m = {[dh_of m := Frac.one]}.
-  by rewrite -{1}(dh_map_dh_of_atoms m hkg hvf) dh_map_base.
-have : m !!! dh_of m ≠ Frac.zero.
+case E: (is_dh (of_vec m)).
+  by rewrite normalize_dh // to_vec_of_vec_atoms.
+have em : m = {[of_vec m := Frac.one]}.
+  by rewrite -{1}(to_vec_of_vec_atoms m hkg hvf) to_vec_base.
+have : m !!! of_vec m ≠ Frac.zero.
   rewrite [X in X !!! _]em FMap.lookup_singleton bool_decide_true //.
   exact: Frac.one_neq0.
 by move=> /hk [].
@@ -532,27 +529,27 @@ Inductive canon : pre_term → Prop :=
 | canon_frac r :
   (∀ x, x ∈ Frac.vars r → canon x) →
   (∀ x, x ∈ Frac.vars r → is_mod x = false) →
-  canon (mod_of_frac r)
+  canon (of_frac r)
 | canon_dh m :
   (∀ k, m !!! k ≠ Frac.zero → canon k) →
   (∀ k, m !!! k ≠ Frac.zero → is_dh k = false) →
   (∀ k x, x ∈ Frac.vars (m !!! k) → canon x) →
   (∀ k x, x ∈ Frac.vars (m !!! k) → is_mod x = false) →
-  canon (dh_of m).
+  canon (of_vec m).
 
 Definition nf_props n : Prop :=
   normalize n = n ∧
-  mod_of_frac (frac_of n) = n ∧
-  dh_of (dh_map n) = n ∧
-  (∀ x, x ∈ Frac.vars (frac_of n) → canon x ∧ is_mod x = false) ∧
-  (∀ k, dh_map n !!! k ≠ Frac.zero → canon k ∧ is_dh k = false) ∧
-  (∀ k x, x ∈ Frac.vars (dh_map n !!! k) → canon x ∧ is_mod x = false).
+  of_frac (to_frac n) = n ∧
+  of_vec (to_vec n) = n ∧
+  (∀ x, x ∈ Frac.vars (to_frac n) → canon x ∧ is_mod x = false) ∧
+  (∀ k, to_vec n !!! k ≠ Frac.zero → canon k ∧ is_dh k = false) ∧
+  (∀ k x, x ∈ Frac.vars (to_vec n !!! k) → canon x ∧ is_mod x = false).
 
 Lemma nf_props_atom n : canon n → is_mod n = false → is_dh n = false →
   normalize n = n → nf_props n.
 Proof.
-move=> cn fn gn nn; rewrite /nf_props frac_of_atom // dh_map_base //.
-rewrite mod_of_frac_var dh_of_single.
+move=> cn fn gn nn; rewrite /nf_props to_frac_atom // to_vec_base //.
+rewrite of_frac_var of_vec_single.
 split=> //; split=> //; split=> //; split.
   by move=> x /vars_var ->.
 split=> k; rewrite FMap.lookup_singleton.
@@ -573,12 +570,12 @@ elim=> {n}.
     exact: canon_free2.
   by case: o fo go => //= *; rewrite (proj1 IH1) (proj1 IH2).
 - move=> r cr IH fr.
-  have pr := frac_of_mod_of_frac_atoms r fr.
-  have nr : normalize (mod_of_frac r) = mod_of_frac r.
-    apply: normalize_mod_of_frac => x xr.
+  have pr := to_frac_of_frac_atoms r fr.
+  have nr : normalize (of_frac r) = of_frac r.
+    apply: normalize_of_frac => x xr.
     by split; [exact: (proj1 (IH x xr))|exact: fr].
-  case E: (is_mod (mod_of_frac r)).
-    rewrite /nf_props pr dh_map_base ?mod_not_dh // dh_of_single.
+  case E: (is_mod (of_frac r)).
+    rewrite /nf_props pr to_vec_base ?mod_not_dh // of_vec_single.
     split=> //; split=> //; split=> //; split.
       by move=> x xr; split; [apply: cr|apply: fr].
     split=> k; rewrite FMap.lookup_singleton.
@@ -587,25 +584,25 @@ elim=> {n}.
       exact: canon_frac.
     move=> x xv; exfalso; move: xv; apply: vars_one_zero.
     by case: bool_decide; [left|right].
-  have er : r = Frac.var (mod_of_frac r) by rewrite -{1}pr frac_of_atom.
+  have er : r = Frac.var (of_frac r) by rewrite -{1}pr to_frac_atom.
   by apply: IH; rewrite {2}er; apply/vars_var.
 - move=> m ck IHk gk cv IHv fv.
-  have pm := dh_map_dh_of_atoms m gk fv.
-  have nm : normalize (dh_of m) = dh_of m.
-    apply: normalize_dh_of => [k nk|k x xv]; split.
+  have pm := to_vec_of_vec_atoms m gk fv.
+  have nm : normalize (of_vec m) = of_vec m.
+    apply: normalize_of_vec => [k nk|k x xv]; split.
     + exact: (proj1 (IHk k nk)).
     + exact: gk.
     + exact: (proj1 (IHv k x xv)).
     + exact: fv xv.
-  case E: (is_dh (dh_of m)).
-    rewrite /nf_props pm frac_of_atom ?dh_not_mod // mod_of_frac_var.
+  case E: (is_dh (of_vec m)).
+    rewrite /nf_props pm to_frac_atom ?dh_not_mod // of_frac_var.
     split=> //; split=> //; split=> //; split.
       move=> x /vars_var ->; split; last exact: dh_not_mod.
       exact: canon_dh.
     by split=> [k nk|k x xv]; split;
       [apply: ck|apply: gk|apply: cv xv|apply: fv xv].
-  have em : m = {[dh_of m := Frac.one]}.
-    by rewrite -{1}pm dh_map_base.
+  have em : m = {[of_vec m := Frac.one]}.
+    by rewrite -{1}pm to_vec_base.
   apply: IHk.
   rewrite [X in X !!! _]em FMap.lookup_singleton bool_decide_true //.
   exact: Frac.one_neq0.
@@ -615,23 +612,23 @@ Lemma canon_normalize t : canon (normalize t).
 Proof.
 have frac_case : ∀ r,
     (∀ x, x ∈ Frac.vars r → canon x ∧ is_mod x = false) →
-    canon (mod_of_frac r).
+    canon (of_frac r).
   by move=> r h; apply: canon_frac => x /h [].
 have av : ∀ n, canon n →
-    Frac.all_vars (λ x, canon x ∧ is_mod x = false) (frac_of n).
+    Frac.all_vars (λ x, canon x ∧ is_mod x = false) (to_frac n).
   by move=> n /canon_props [_ [_ [_ [h _]]]]; apply/Frac.all_vars_iff.
 have dh_case : ∀ m,
     (∀ k, m !!! k ≠ Frac.zero → canon k ∧ is_dh k = false) →
     (∀ k, Frac.all_vars (λ x, canon x ∧ is_mod x = false) (m !!! k)) →
-    canon (dh_of m).
+    canon (of_vec m).
   move=> m hk hv; apply: canon_dh => [k /hk []|k /hk []|k x|k x] //.
   - by move=> /(proj1 (Frac.all_vars_iff _ _) (hv k)) [].
   - by move=> /(proj1 (Frac.all_vars_iff _ _) (hv k)) [].
 have dk : ∀ n, canon n → ∀ k,
-    dh_map n !!! k ≠ Frac.zero → canon k ∧ is_dh k = false.
+    to_vec n !!! k ≠ Frac.zero → canon k ∧ is_dh k = false.
   by move=> n /canon_props [_ [_ [_ [_ [h _]]]]].
 have dv : ∀ n, canon n → ∀ k,
-    Frac.all_vars (λ x, canon x ∧ is_mod x = false) (dh_map n !!! k).
+    Frac.all_vars (λ x, canon x ∧ is_mod x = false) (to_vec n !!! k).
   move=> n /canon_props [_ [_ [_ [_ [_ h]]]]] k; apply/Frac.all_vars_iff.
   exact: h k.
 elim: t => [o|o t IH|o t1 IH1 t2 IH2].
@@ -672,22 +669,11 @@ Proof. exact: (proj1 (canon_props _ (canon_normalize t))). Qed.
 
 (** ** Recognizers *)
 
-(* [is_exp] recognizes the powers by a monic exponent and [is_gmul] the other
-   Diffie-Hellman terms, so the two are exclusive. *)
-Definition is_exp pt :=
-  if pt is PT2 O2Exp _ e then Poly.is_mono (Frac.num (frac_of e)) else false.
-Definition is_gmul pt := is_dh pt && negb (is_exp pt).
 Definition is_nonce pt := if pt is PT0 (O0Nonce _) then true else false.
 
 (** [is_non_free] recognizes the heads that [term] represents indirectly
     ([TNonFree] in [core/term/base.v]). *)
 Definition is_non_free pt := is_mod pt || is_dh pt.
-
-Lemma is_exp_Ngmul pt : is_exp pt → negb (is_gmul pt).
-Proof. by rewrite /is_gmul; case: (is_exp pt); case: (is_dh pt). Qed.
-
-Lemma is_exp_Nmod pt : is_exp pt → negb (is_mod pt).
-Proof. by case: pt => [[]|[] ?|[] ? ?]. Qed.
 
 Lemma Is_true_negb b : negb b ↔ b = false.
 Proof. by case: b. Qed.
@@ -695,16 +681,6 @@ Proof. by case: b. Qed.
 (** ** Derived operations *)
 
 Definition one := PT0 O0One.
-
-Definition exp_frac b (r : frac) : pre_term := dh_of (Vec.scale r (dh_map b)).
-
-Definition exp b e : pre_term := exp_frac b (frac_of e).
-
-Definition base pt :=
-  if is_exp pt then (if pt is PT2 _ b _ then b else pt) else pt.
-
-Definition expo pt :=
-  if is_exp pt then (if pt is PT2 _ _ e then e else one) else one.
 
 (** [wf] recognizes the normal forms. *)
 Definition wf pt : bool := bool_decide (normalize pt = pt).
@@ -762,38 +738,31 @@ move=> /Frac.all_vars_iff h x /h /andb_True [/wf_canon cx /Is_true_negb fx].
 by split.
 Qed.
 
-Lemma frac_of_Nmod pt : negb (is_mod pt) → frac_of pt = Frac.var pt.
-Proof. by move=> /Is_true_negb; exact: frac_of_atom. Qed.
+Lemma to_frac_Nmod pt : negb (is_mod pt) → to_frac pt = Frac.var pt.
+Proof. by move=> /Is_true_negb; exact: to_frac_atom. Qed.
 
-Lemma frac_of_mod_of_frac r : wf_frac r → frac_of (mod_of_frac r) = r.
+Lemma to_frac_of_frac r : wf_frac r → to_frac (of_frac r) = r.
 Proof.
-move=> /Frac.all_vars_iff h; apply: frac_of_mod_of_frac_atoms => x /h.
+move=> /Frac.all_vars_iff h; apply: to_frac_of_frac_atoms => x /h.
 by move=> /andb_True [_ /Is_true_negb].
 Qed.
 
-Lemma wf_mod_of_frac r :
-  wf_frac r → wf (mod_of_frac r).
+Lemma wf_of_frac r :
+  wf_frac r → wf (of_frac r).
 Proof.
 move=> /canon_wf_atoms h; apply/wf_canon; apply: canon_frac => x /h [] //.
 Qed.
 
-Lemma mod_of_frac_frac_of pt : wf pt → mod_of_frac (frac_of pt) = pt.
+Lemma of_frac_to_frac pt : wf pt → of_frac (to_frac pt) = pt.
 Proof. by move=> /wf_canon /canon_props [_ []]. Qed.
 
-Lemma frac_of_atoms pt :
-  wf pt → wf_frac (frac_of pt).
+Lemma to_frac_atoms pt :
+  wf pt → wf_frac (to_frac pt).
 Proof.
 move=> /wf_canon /canon_props [_ [_ [_ [h _]]]]; apply/Frac.all_vars_iff.
 move=> x /h [cx fx]; apply/andb_True; split; first exact/wf_canon.
 exact/Is_true_negb.
 Qed.
-
-Lemma frac_of_one : frac_of one = Frac.one.
-Proof. by []. Qed.
-
-Lemma lookup_to_list m k :
-  m !!! k = FMap.lookup_list Frac.zero k (FMap.to_list m).
-Proof. by rewrite FMap.lookupE FMap.to_listE. Qed.
 
 (** The keys of a well-formed map are bases, and its logarithms have
     normal atoms. *)
@@ -820,26 +789,29 @@ move=> w; split.
 by move=> k x; apply: canon_wf_atoms; apply: wf_dh_atoms.
 Qed.
 
-Lemma dh_map_Ndh b : negb (is_dh b) → dh_map b = {[b := Frac.one]}.
-Proof. by move=> /Is_true_negb; exact: dh_map_base. Qed.
+Lemma to_vec_Ndh b : negb (is_dh b) → to_vec b = {[b := Frac.one]}.
+Proof. by move=> /Is_true_negb; exact: to_vec_base. Qed.
 
-Lemma wf_dh_of m : wf_dh m → wf (dh_of m).
+Lemma wf_of_vec m : wf_dh m → wf (of_vec m).
 Proof.
 move=> /wf_dh_canon [hk hv]; apply/wf_canon.
 apply: canon_dh => [k /hk []|k /hk []|k x /hv []|k x /hv []] //.
 Qed.
 
-Lemma dh_map_dh_of m : wf_dh m → dh_map (dh_of m) = m.
+Lemma to_vec_of_vec m : wf_dh m → to_vec (of_vec m) = m.
 Proof.
-move=> /wf_dh_canon [hk hv]; apply: dh_map_dh_of_atoms.
+move=> /wf_dh_canon [hk hv]; apply: to_vec_of_vec_atoms.
   by move=> k /hk [].
 by move=> k x /hv [].
 Qed.
 
-Lemma dh_of_dh_map pt : wf pt → dh_of (dh_map pt) = pt.
+Lemma of_vec_to_vec pt : wf pt → of_vec (to_vec pt) = pt.
 Proof. by move=> /wf_canon /canon_props [_ [_ []]]. Qed.
 
-Lemma wf_dh_map pt : wf pt → wf_dh (dh_map pt).
+Lemma to_vec_inj t1 t2 : wf t1 → wf t2 → to_vec t1 = to_vec t2 → t1 = t2.
+Proof. by move=> w1 w2 e; rewrite -(of_vec_to_vec _ w1) e of_vec_to_vec. Qed.
+
+Lemma wf_to_vec pt : wf pt → wf_dh (to_vec pt).
 Proof.
 move=> /wf_canon /canon_props [_ [_ [_ [_ [hk hv]]]]] k nk.
 have [ck gk] := hk k nk; split; first exact/wf_canon.
@@ -877,86 +849,102 @@ have [wk [gk ak]] := w k n; split=> //; split=> //.
 exact: Frac.all_vars_mul.
 Qed.
 
-Lemma wf_exp_frac b r :
-  wf b → wf_frac r → wf (exp_frac b r).
+(** ** Smart constructors on normal forms *)
+
+Lemma wf_opp t : wf t → wf (opp t).
 Proof.
-by move=> wb ar; apply wf_dh_of; apply: wf_dh_scale => //; apply: wf_dh_map.
+move=> wt; apply: wf_of_frac; apply: Frac.all_vars_opp.
+exact: to_frac_atoms.
+Qed.
+
+Lemma wf_inv t : wf t → wf (inv t).
+Proof.
+move=> wt; apply: wf_of_frac; apply: Frac.all_vars_inv.
+exact: to_frac_atoms.
+Qed.
+
+Lemma wf_add t1 t2 : wf t1 → wf t2 → wf (add t1 t2).
+Proof.
+by move=> w1 w2; apply: wf_of_frac; apply: Frac.all_vars_add;
+  apply: to_frac_atoms.
+Qed.
+
+Lemma wf_mul t1 t2 : wf t1 → wf t2 → wf (mul t1 t2).
+Proof.
+by move=> w1 w2; apply: wf_of_frac; apply: Frac.all_vars_mul;
+  apply: to_frac_atoms.
+Qed.
+
+Lemma wf_ginv t : wf t → wf (ginv t).
+Proof. by move=> wt; apply: wf_of_vec; apply: wf_dh_opp; apply: wf_to_vec. Qed.
+
+Lemma wf_gmul t1 t2 : wf t1 → wf t2 → wf (gmul t1 t2).
+Proof.
+by move=> w1 w2; apply: wf_of_vec; apply: wf_dh_add; apply: wf_to_vec.
 Qed.
 
 Lemma wf_exp b e : wf b → wf e → wf (exp b e).
-Proof. by move=> wb we; apply wf_exp_frac => //; apply: frac_of_atoms. Qed.
+Proof.
+by move=> wb we; apply: wf_of_vec; apply: wf_dh_scale;
+  [exact: to_frac_atoms|exact: wf_to_vec].
+Qed.
 
-Lemma dh_of_singleton b r :
-  r ≠ Frac.zero → dh_of {[b := r]} = mk_exp b r.
-Proof. by move=> nr; rewrite /dh_of Vec.evalE FMap.eval_singleton. Qed.
+Lemma to_frac_opp t : wf t → to_frac (opp t) = Frac.opp (to_frac t).
+Proof.
+move=> wt; apply: to_frac_of_frac; apply: Frac.all_vars_opp.
+exact: to_frac_atoms.
+Qed.
 
-Lemma mod_of_frac_zero : mod_of_frac Frac.zero = PT0 O0Zero.
+Lemma to_frac_inv t : wf t → to_frac (inv t) = Frac.inv (to_frac t).
+Proof.
+move=> wt; apply: to_frac_of_frac; apply: Frac.all_vars_inv.
+exact: to_frac_atoms.
+Qed.
+
+Lemma to_frac_add t1 t2 :
+  wf t1 → wf t2 → to_frac (add t1 t2) = Frac.add (to_frac t1) (to_frac t2).
+Proof.
+move=> w1 w2; apply: to_frac_of_frac; apply: Frac.all_vars_add;
+  exact: to_frac_atoms.
+Qed.
+
+Lemma to_frac_mul t1 t2 :
+  wf t1 → wf t2 → to_frac (mul t1 t2) = Frac.mul (to_frac t1) (to_frac t2).
+Proof.
+move=> w1 w2; apply: to_frac_of_frac; apply: Frac.all_vars_mul;
+  exact: to_frac_atoms.
+Qed.
+
+Lemma to_vec_ginv t : wf t → to_vec (ginv t) = Vec.opp (to_vec t).
+Proof.
+by move=> wt; apply: to_vec_of_vec; apply: wf_dh_opp; apply: wf_to_vec.
+Qed.
+
+Lemma to_vec_gmul t1 t2 :
+  wf t1 → wf t2 → to_vec (gmul t1 t2) = Vec.add (to_vec t1) (to_vec t2).
+Proof.
+by move=> w1 w2; apply: to_vec_of_vec; apply: wf_dh_add; apply: wf_to_vec.
+Qed.
+
+Lemma to_vec_exp b e :
+  wf b → wf e → to_vec (exp b e) = Vec.scale (to_frac e) (to_vec b).
+Proof.
+by move=> wb we; apply: to_vec_of_vec; apply: wf_dh_scale;
+  [exact: to_frac_atoms|exact: wf_to_vec].
+Qed.
+
+Lemma of_vec_singleton b r :
+  r ≠ Frac.zero → of_vec {[b := r]} = mk_exp b r.
+Proof. by move=> nr; rewrite /of_vec Vec.evalE FMap.eval_singleton. Qed.
+
+Lemma of_frac_zero : of_frac Frac.zero = PT0 O0Zero.
 Proof. exact: Frac.eval_zero. Qed.
 
-Lemma mod_of_frac_one : mod_of_frac Frac.one = PT0 O0One.
+Lemma of_frac_one : of_frac Frac.one = PT0 O0One.
 Proof. exact: Frac.eval_one. Qed.
 
-Lemma dh_of_empty : dh_of ∅ = PT0 O0GOne.
+Lemma of_vec_empty : of_vec ∅ = PT0 O0GOne.
 Proof. exact: Vec.eval_empty. Qed.
-
-
-(** An encoded fraction whose head is not a field operation is a lone
-    atom. *)
-Lemma mod_of_frac_Nmod r : is_mod (mod_of_frac r) = false →
-  ∃ a, r = Poly.var a ∧ mod_of_frac r = a.
-Proof.
-rewrite /mod_of_frac Frac.evalE; case: bool_decide_reflect => [d1|//].
-rewrite Poly.evalE SMS.evalE.
-destruct (elements (SMS.neg (Poly.car (Frac.num r)))) as [|n N] eqn:EN;
-  last by destruct (elements (SMS.pos (Poly.car (Frac.num r)))).
-rewrite MSet.evalE.
-destruct (elements (SMS.pos (Poly.car (Frac.num r)))) as [|M [|M' Ms]] eqn:EP;
-  rewrite //= MSet.evalE.
-destruct (elements M) as [|a [|a' l]] eqn:EM => //= _.
-exists a; split=> //.
-apply: Frac.num_den_inj; rewrite ?Frac.num_of_poly ?Frac.den_of_poly //.
-apply: Poly.car_inj; rewrite Poly.varE Poly.car_mono; apply: SMS.sms_eq.
-  rewrite SMS.pos_singleton -(MSet.of_list_elements (SMS.pos _)) EP.
-  rewrite MSet.of_list_cons MSet.of_list_nil (right_id ∅ (⊎)).
-  rewrite -(MSet.of_list_elements M) EM.
-  by rewrite MSet.of_list_cons MSet.of_list_nil (right_id ∅ (⊎)).
-by rewrite SMS.neg_singleton (MSet.elements_empty_inv _ EN).
-Qed.
-
-(** A normal map written as a power is a single entry. *)
-Lemma dh_of_exp_shape m b e : wf_dh m → dh_of m = PT2 O2Exp b e →
-  m = {[b := frac_of e]} ∧ frac_of e ≠ Frac.one ∧ frac_of e ≠ Frac.zero ∧
-  e = mod_of_frac (frac_of e).
-Proof.
-move=> wm; rewrite /dh_of Vec.evalE FMap.evalE.
-have hl : ∀ k v, (k, v) ∈ FMap.to_list m → m !!! k = v ∧ v ≠ Frac.zero.
-  by move=> k v /FMap.elem_of_to_list.
-case E: (FMap.to_list m) hl => [|[k v] [|kv l]] //= hl.
-have [mk nv] := hl k v (list_elem_of_here _ _).
-have [_ [gk av]] := wm k ltac:(by rewrite mk).
-rewrite mk in av.
-case: bool_decide_reflect => [v1|n1] ek.
-  by move: gk; rewrite ek.
-case: ek => <- <-; rewrite frac_of_mod_of_frac //.
-split=> //; apply/FMap.fmap_eq => k'.
-by rewrite lookup_to_list E FMap.lookup_singleton /=; case: bool_decide.
-Qed.
-
-Lemma wf_exp_parts pt b e : wf pt → pt = PT2 O2Exp b e →
-  dh_map pt = {[b := frac_of e]} ∧ frac_of e ≠ Frac.one ∧
-  frac_of e ≠ Frac.zero ∧ e = mod_of_frac (frac_of e) ∧
-  wf b ∧ negb (is_dh b) ∧
-  wf_frac (frac_of e).
-Proof.
-move=> wpt ept; have wm := wf_dh_map _ wpt.
-have [em [n1 [n0 ee]]] :=
-  dh_of_exp_shape _ _ _ wm (eq_trans (dh_of_dh_map _ wpt) ept).
-have [wb [gb ab]] :
-  wf b ∧ negb (is_dh b) ∧
-  wf_frac (dh_map pt !!! b).
-  by apply: wm; rewrite em FMap.lookup_singleton bool_decide_true.
-by rewrite em FMap.lookup_singleton bool_decide_true // in ab.
-Qed.
 
 End API.
 

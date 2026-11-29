@@ -120,6 +120,13 @@ Qed.
 Lemma scale_scale a r v : scale r (scale a v) = scale (Frac.mul a r) v.
 Proof. by apply/FMap.fmap_eq => k; rewrite !lookup_scale; ring. Qed.
 
+Lemma scale_singleton r k (x : Frac.frac V) :
+  scale r {[k := x]} = {[k := Frac.mul x r]}.
+Proof.
+apply/FMap.fmap_eq => k'; rewrite lookup_scale !FMap.lookup_singleton.
+by case: bool_decide => //; ring.
+Qed.
+
 End Vec.
 
 Section SSum.

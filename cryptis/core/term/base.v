@@ -126,7 +126,8 @@ elim/term_ind': t.
 Qed.
 Hint Resolve wf_unfold_term : core.
 
-Lemma wf_unfold_terms ts : Forall (fun pt => PreTerm.wf pt) (unfold_term <$> ts).
+Lemma wf_unfold_terms ts :
+  Forall (λ pt, PreTerm.wf pt) (unfold_term <$> ts).
 Proof.
 elim: ts => /= [|t ts IH]; first by constructor.
 by constructor; [exact: wf_unfold_term|exact: IH].
@@ -285,44 +286,39 @@ Qed.
 
 Abbreviation tfrac := (Frac.frac term).
 
-(** [dh_map t] reads [t] as an element of the Diffie-Hellman group over
+(** [pre_vec t] reads [t] as an element of the Diffie-Hellman group over
     pre-terms. *)
-Definition dh_map (t : term) : PreTerm.dhmap := PreTerm.dh_map (unfold_term t).
-
-#[local] Lemma wf_dh_map t : PreTerm.wf_dh (dh_map t).
-Proof. exact: PreTerm.wf_dh_map _ (wf_unfold_term t). Qed.
+#[local] Abbreviation pre_vec t := (PreTerm.to_vec (unfold_term t)).
 
 (* The Diffie-Hellman group: [TGMul] is the group operation.  It lives in the
    *base* of an exponential, where [TExp] distributes over it; the field
    operations [TMul] and [TSum] below live in the exponent, where it does
    not. *)
-lock Definition TGOne := fold_term (PreTerm.dh_of ∅).
+lock Definition TGOne := fold_term (PreTerm.of_vec ∅).
 lock Definition TGMul t1 t2 :=
-  fold_term (PreTerm.dh_of (Vec.add (dh_map t1) (dh_map t2))).
-lock Definition TGInv t := fold_term (PreTerm.dh_of (Vec.opp (dh_map t))).
+  fold_term (PreTerm.gmul (unfold_term t1) (unfold_term t2)).
+lock Definition TGInv t := fold_term (PreTerm.ginv (unfold_term t)).
 
 lock Definition TExp b e :=
   fold_term (PreTerm.exp (unfold_term b) (unfold_term e)).
 
 Lemma unfold_TGOne : unfold_term TGOne = PreTerm.PT0 O0GOne.
 Proof.
-rewrite [TGOne]unlock unfold_fold -PreTerm.dh_of_empty.
-by apply: PreTerm.normalize_wf; exact: PreTerm.wf_dh_of PreTerm.wf_dh_empty.
+rewrite [TGOne]unlock unfold_fold -PreTerm.of_vec_empty.
+by apply: PreTerm.normalize_wf; exact: PreTerm.wf_of_vec PreTerm.wf_dh_empty.
 Qed.
 
 Lemma unfold_TGMul t1 t2 :
-  unfold_term (TGMul t1 t2) =
-  PreTerm.dh_of (Vec.add (dh_map t1) (dh_map t2)).
+  unfold_term (TGMul t1 t2) = PreTerm.gmul (unfold_term t1) (unfold_term t2).
 Proof.
 rewrite [TGMul]unlock unfold_fold PreTerm.normalize_wf //.
-by apply: PreTerm.wf_dh_of; apply: PreTerm.wf_dh_add; exact: wf_dh_map.
+by apply: PreTerm.wf_gmul; exact: wf_unfold_term.
 Qed.
 
-Lemma unfold_TGInv t :
-  unfold_term (TGInv t) = PreTerm.dh_of (Vec.opp (dh_map t)).
+Lemma unfold_TGInv t : unfold_term (TGInv t) = PreTerm.ginv (unfold_term t).
 Proof.
 rewrite [TGInv]unlock unfold_fold PreTerm.normalize_wf //.
-by apply: PreTerm.wf_dh_of; apply: PreTerm.wf_dh_opp; exact: wf_dh_map.
+by apply: PreTerm.wf_ginv; exact: wf_unfold_term.
 Qed.
 
 Lemma unfold_TExp b e :
@@ -351,26 +347,26 @@ Proof. by case: t. Qed.
 Lemma is_dh_unfold t : is_dh t = PreTerm.is_dh (unfold_term t).
 Proof. by case: t. Qed.
 
-(** [frac_of t] is the fraction that [t] denotes, over its atoms.  It is
-    injective ([frac_of_inj]) and turns products, sums and inverses into field
+(** [to_frac t] is the fraction that [t] denotes, over its atoms.  It is
+    injective ([to_frac_inj]) and turns products, sums and inverses into field
     operations, so identities between exponents follow from field identities.
     *)
-Definition frac_of t : tfrac :=
-  Frac.map fold_term (PreTerm.frac_of (unfold_term t)).
+Definition to_frac t : tfrac :=
+  Frac.map fold_term (PreTerm.to_frac (unfold_term t)).
 
-#[local] Abbreviation pre_frac t := (PreTerm.frac_of (unfold_term t)).
+#[local] Abbreviation pre_frac t := (PreTerm.to_frac (unfold_term t)).
 
-Lemma unfold_frac_of t :
-  Frac.map unfold_term (frac_of t) = PreTerm.frac_of (unfold_term t).
+Lemma unfold_to_frac t :
+  Frac.map unfold_term (to_frac t) = PreTerm.to_frac (unfold_term t).
 Proof.
 apply: Frac.map_cancel => m x mr xm; apply: fold_termK.
-by have /andb_True [] := PreTerm.frac_of_atoms _ (wf_unfold_term t) m x mr xm.
+by have /andb_True [] := PreTerm.to_frac_atoms _ (wf_unfold_term t) m x mr xm.
 Qed.
 
-Lemma frac_of_inj t1 t2 : frac_of t1 = frac_of t2 → t1 = t2.
+Lemma to_frac_inj t1 t2 : to_frac t1 = to_frac t2 → t1 = t2.
 Proof.
-move=> /(f_equal (Frac.map unfold_term)); rewrite !unfold_frac_of.
-move=> /(f_equal PreTerm.mod_of_frac); rewrite !PreTerm.mod_of_frac_frac_of //.
+move=> /(f_equal (Frac.map unfold_term)); rewrite !unfold_to_frac.
+move=> /(f_equal PreTerm.of_frac); rewrite !PreTerm.of_frac_to_frac //.
 exact: unfold_term_inj.
 Qed.
 
@@ -378,28 +374,28 @@ Qed.
    monomial, so transporting numerators and denominators uses that
    [unfold_term] preserves the order of terms. *)
 #[local] Lemma num_pre_frac t :
-  Frac.num (pre_frac t) = Poly.map unfold_term (Frac.num (frac_of t)).
+  Frac.num (pre_frac t) = Poly.map unfold_term (Frac.num (to_frac t)).
 Proof.
-rewrite -unfold_frac_of.
+rewrite -unfold_to_frac.
 exact: (Frac.num_map unfold_term fold_term unfold_termK (λ a b h, h)).
 Qed.
 
 #[local] Lemma den_pre_frac t :
-  Frac.den (pre_frac t) = Poly.map unfold_term (Frac.den (frac_of t)).
+  Frac.den (pre_frac t) = Poly.map unfold_term (Frac.den (to_frac t)).
 Proof.
-rewrite -unfold_frac_of.
+rewrite -unfold_to_frac.
 exact: (Frac.den_map unfold_term fold_term unfold_termK (λ a b h, h)).
 Qed.
 
-Lemma frac_of_Nmod t : negb (is_mod t) → frac_of t = Frac.var t.
+Lemma to_frac_Nmod t : negb (is_mod t) → to_frac t = Frac.var t.
 Proof.
 rewrite is_mod_unfold => nt.
 apply: (Frac.map_inj unfold_term unfold_term_inj).
-by rewrite unfold_frac_of Frac.map_var PreTerm.frac_of_Nmod.
+by rewrite unfold_to_frac Frac.map_var PreTerm.to_frac_Nmod.
 Qed.
 
 (** The atoms of an exponent are the variables of its fraction. *)
-Definition atoms t : list term := Frac.vars (frac_of t).
+Definition atoms t : list term := Frac.vars (to_frac t).
 
 Lemma elem_of_pre_frac_vars y t :
   y ∈ Frac.vars (pre_frac t) ↔ ∃ x, y = unfold_term x ∧ x ∈ atoms t.
@@ -421,13 +417,13 @@ Qed.
 Lemma atoms_Nmod t x : x ∈ atoms t → negb (is_mod x).
 Proof.
 rewrite elem_of_atoms is_mod_unfold => xt.
-have := PreTerm.frac_of_atoms _ (wf_unfold_term t).
+have := PreTerm.to_frac_atoms _ (wf_unfold_term t).
 by move=> /Frac.all_vars_iff /(_ _ xt) /andb_True [].
 Qed.
 
 Lemma atoms_atom t x : negb (is_mod t) → x ∈ atoms t ↔ x = t.
 Proof.
-move=> nt; rewrite /atoms (frac_of_Nmod _ nt) Frac.varE /Frac.vars elem_of_app.
+move=> nt; rewrite /atoms (to_frac_Nmod _ nt) Frac.varE /Frac.vars elem_of_app.
 rewrite !Poly.elem_of_vars Frac.car_num_var Frac.car_den_of_poly; split.
 - case=> -[m [/SMS.elem_of_singleton -> xm]].
     exact/MSet.elem_of_singleton.
@@ -439,10 +435,10 @@ Qed.
 (** ** Terms from fractions
 
     [TFrac r] is the term that the fraction [r] denotes: it inverts
-    [frac_of] ([TFrac_frac_of]), and [frac_of] inverts it on fractions over
-    atoms ([frac_of_TFrac]). *)
+    [to_frac] ([TFrac_to_frac]), and [to_frac] inverts it on fractions over
+    atoms ([to_frac_TFrac]). *)
 lock Definition TFrac (r : tfrac) : term :=
-  fold_term (PreTerm.mod_of_frac (Frac.map unfold_term r)).
+  fold_term (PreTerm.of_frac (Frac.map unfold_term r)).
 
 #[local] Lemma wf_frac_map_unfold (r : tfrac) :
   Frac.all_vars (λ x, negb (is_mod x)) r →
@@ -458,212 +454,204 @@ Qed.
   pre_frac (TFrac r) = Frac.map unfold_term r.
 Proof.
 move=> /wf_frac_map_unfold W.
-rewrite [TFrac]unlock fold_termK; last exact: PreTerm.wf_mod_of_frac.
-exact: PreTerm.frac_of_mod_of_frac.
+rewrite [TFrac]unlock fold_termK; last exact: PreTerm.wf_of_frac.
+exact: PreTerm.to_frac_of_frac.
 Qed.
 
-Lemma frac_of_TFrac r :
-  Frac.all_vars (λ x, negb (is_mod x)) r → frac_of (TFrac r) = r.
+Lemma to_frac_TFrac r :
+  Frac.all_vars (λ x, negb (is_mod x)) r → to_frac (TFrac r) = r.
 Proof.
 move=> A; apply: (Frac.map_inj unfold_term unfold_term_inj).
-by rewrite unfold_frac_of pre_frac_TFrac.
+by rewrite unfold_to_frac pre_frac_TFrac.
 Qed.
 
-Lemma TFrac_frac_of t : TFrac (frac_of t) = t.
+Lemma TFrac_to_frac t : TFrac (to_frac t) = t.
 Proof.
-rewrite [TFrac]unlock unfold_frac_of PreTerm.mod_of_frac_frac_of.
+rewrite [TFrac]unlock unfold_to_frac PreTerm.of_frac_to_frac.
   exact: unfold_termK.
 exact: wf_unfold_term.
 Qed.
 
-Lemma elem_of_atoms_frac x t : x ∈ atoms t ↔ x ∈ Frac.vars (frac_of t).
+Lemma elem_of_atoms_frac x t : x ∈ atoms t ↔ x ∈ Frac.vars (to_frac t).
 Proof. done. Qed.
 
-Lemma all_vars_frac_of t : Frac.all_vars (λ x, negb (is_mod x)) (frac_of t).
+Lemma all_vars_to_frac t : Frac.all_vars (λ x, negb (is_mod x)) (to_frac t).
 Proof. by apply/Frac.all_vars_iff => x /elem_of_atoms_frac /atoms_Nmod. Qed.
 
 #[local] Lemma unfold_TFrac r :
   Frac.all_vars (λ x, negb (is_mod x)) r →
-  unfold_term (TFrac r) = PreTerm.mod_of_frac (Frac.map unfold_term r).
+  unfold_term (TFrac r) = PreTerm.of_frac (Frac.map unfold_term r).
 Proof.
 move=> /wf_frac_map_unfold W.
-by rewrite [TFrac]unlock fold_termK //; exact: PreTerm.wf_mod_of_frac.
+by rewrite [TFrac]unlock fold_termK //; exact: PreTerm.wf_of_frac.
 Qed.
 
 (** ** Field operations *)
 Definition TOne := TFrac Frac.one.
 Definition TZero := TFrac Frac.zero.
-Definition TMul t1 t2 := TFrac (Frac.mul (frac_of t1) (frac_of t2)).
-Definition TSum t1 t2 := TFrac (Frac.add (frac_of t1) (frac_of t2)).
-Definition TInv t := TFrac (Frac.inv (frac_of t)).
-Definition TOpp t := TFrac (Frac.opp (frac_of t)).
-
-Arguments TMul : simpl never.
-Arguments TSum : simpl never.
-Arguments TInv : simpl never.
-Arguments TOpp : simpl never.
-
-Lemma frac_of_TOne : frac_of TOne = Frac.one.
-Proof. exact: frac_of_TFrac (Frac.all_vars_one _). Qed.
-
-Lemma frac_of_TZero : frac_of TZero = Frac.zero.
-Proof. exact: frac_of_TFrac (Frac.all_vars_zero _). Qed.
-
-Lemma frac_of_TMul t1 t2 :
-  frac_of (TMul t1 t2) = Frac.mul (frac_of t1) (frac_of t2).
-Proof.
-by apply: frac_of_TFrac; apply: Frac.all_vars_mul; exact: all_vars_frac_of.
-Qed.
-
-Lemma frac_of_TSum t1 t2 :
-  frac_of (TSum t1 t2) = Frac.add (frac_of t1) (frac_of t2).
-Proof.
-by apply: frac_of_TFrac; apply: Frac.all_vars_add; exact: all_vars_frac_of.
-Qed.
-
-Lemma frac_of_TInv t : frac_of (TInv t) = Frac.inv (frac_of t).
-Proof.
-by apply: frac_of_TFrac; apply: Frac.all_vars_inv; exact: all_vars_frac_of.
-Qed.
-
-Lemma frac_of_TOpp t : frac_of (TOpp t) = Frac.opp (frac_of t).
-Proof.
-by apply: frac_of_TFrac; apply: Frac.all_vars_opp; exact: all_vars_frac_of.
-Qed.
-
-Lemma TInvK t : TInv (TInv t) = t.
-Proof. by apply: frac_of_inj; rewrite !frac_of_TInv Frac.inv_inv. Qed.
+lock Definition TMul t1 t2 :=
+  fold_term (PreTerm.mul (unfold_term t1) (unfold_term t2)).
+lock Definition TSum t1 t2 :=
+  fold_term (PreTerm.add (unfold_term t1) (unfold_term t2)).
+lock Definition TInv t := fold_term (PreTerm.inv (unfold_term t)).
+lock Definition TOpp t := fold_term (PreTerm.opp (unfold_term t)).
 
 (* The HeapLang primitives compute the field operations on pre-terms. *)
 Lemma unfold_TOne : unfold_term TOne = PreTerm.one.
 Proof.
 rewrite /TOne unfold_TFrac; last exact: Frac.all_vars_one.
-by rewrite Frac.map_one PreTerm.mod_of_frac_one.
+by rewrite Frac.map_one PreTerm.of_frac_one.
 Qed.
 
 Lemma unfold_TZero : unfold_term TZero = PreTerm.PT0 O0Zero.
 Proof.
 rewrite /TZero unfold_TFrac; last exact: Frac.all_vars_zero.
-by rewrite Frac.map_zero PreTerm.mod_of_frac_zero.
+by rewrite Frac.map_zero PreTerm.of_frac_zero.
 Qed.
 
 Lemma unfold_TMul t1 t2 :
-  unfold_term (TMul t1 t2) =
-  PreTerm.mod_of_frac (Frac.mul (PreTerm.frac_of (unfold_term t1))
-                                (PreTerm.frac_of (unfold_term t2))).
+  unfold_term (TMul t1 t2) = PreTerm.mul (unfold_term t1) (unfold_term t2).
 Proof.
-rewrite /TMul unfold_TFrac; last by apply: Frac.all_vars_mul;
-  exact: all_vars_frac_of.
-by rewrite (Frac.map_mul _ unfold_term_inj) !unfold_frac_of.
+rewrite [TMul]unlock unfold_fold PreTerm.normalize_wf //.
+by apply: PreTerm.wf_mul; exact: wf_unfold_term.
 Qed.
 
 Lemma unfold_TSum t1 t2 :
-  unfold_term (TSum t1 t2) =
-  PreTerm.mod_of_frac (Frac.add (PreTerm.frac_of (unfold_term t1))
-                                (PreTerm.frac_of (unfold_term t2))).
+  unfold_term (TSum t1 t2) = PreTerm.add (unfold_term t1) (unfold_term t2).
 Proof.
-rewrite /TSum unfold_TFrac; last by apply: Frac.all_vars_add;
-  exact: all_vars_frac_of.
-by rewrite (Frac.map_add _ unfold_term_inj) !unfold_frac_of.
+rewrite [TSum]unlock unfold_fold PreTerm.normalize_wf //.
+by apply: PreTerm.wf_add; exact: wf_unfold_term.
 Qed.
 
-Lemma unfold_TInv t :
-  unfold_term (TInv t) =
-  PreTerm.mod_of_frac (Frac.inv (PreTerm.frac_of (unfold_term t))).
+Lemma unfold_TInv t : unfold_term (TInv t) = PreTerm.inv (unfold_term t).
 Proof.
-rewrite /TInv unfold_TFrac; last by apply: Frac.all_vars_inv;
-  exact: all_vars_frac_of.
-by rewrite (Frac.map_inv _ unfold_term_inj) unfold_frac_of.
+rewrite [TInv]unlock unfold_fold PreTerm.normalize_wf //.
+by apply: PreTerm.wf_inv; exact: wf_unfold_term.
 Qed.
 
-Lemma unfold_TOpp t :
-  unfold_term (TOpp t) =
-  PreTerm.mod_of_frac (Frac.opp (PreTerm.frac_of (unfold_term t))).
+Lemma unfold_TOpp t : unfold_term (TOpp t) = PreTerm.opp (unfold_term t).
 Proof.
-rewrite /TOpp unfold_TFrac; last by apply: Frac.all_vars_opp;
-  exact: all_vars_frac_of.
-by rewrite (Frac.map_opp _ unfold_term_inj) unfold_frac_of.
+rewrite [TOpp]unlock unfold_fold PreTerm.normalize_wf //.
+by apply: PreTerm.wf_opp; exact: wf_unfold_term.
 Qed.
+
+Lemma to_frac_TOne : to_frac TOne = Frac.one.
+Proof. exact: to_frac_TFrac (Frac.all_vars_one _). Qed.
+
+Lemma to_frac_TZero : to_frac TZero = Frac.zero.
+Proof. exact: to_frac_TFrac (Frac.all_vars_zero _). Qed.
+
+Lemma to_frac_TMul t1 t2 :
+  to_frac (TMul t1 t2) = Frac.mul (to_frac t1) (to_frac t2).
+Proof.
+apply: (Frac.map_inj unfold_term unfold_term_inj).
+rewrite (Frac.map_mul _ unfold_term_inj) !unfold_to_frac unfold_TMul.
+by rewrite PreTerm.to_frac_mul //; exact: wf_unfold_term.
+Qed.
+
+Lemma to_frac_TSum t1 t2 :
+  to_frac (TSum t1 t2) = Frac.add (to_frac t1) (to_frac t2).
+Proof.
+apply: (Frac.map_inj unfold_term unfold_term_inj).
+rewrite (Frac.map_add _ unfold_term_inj) !unfold_to_frac unfold_TSum.
+by rewrite PreTerm.to_frac_add //; exact: wf_unfold_term.
+Qed.
+
+Lemma to_frac_TInv t : to_frac (TInv t) = Frac.inv (to_frac t).
+Proof.
+apply: (Frac.map_inj unfold_term unfold_term_inj).
+rewrite (Frac.map_inv _ unfold_term_inj) !unfold_to_frac unfold_TInv.
+by rewrite PreTerm.to_frac_inv //; exact: wf_unfold_term.
+Qed.
+
+Lemma to_frac_TOpp t : to_frac (TOpp t) = Frac.opp (to_frac t).
+Proof.
+apply: (Frac.map_inj unfold_term unfold_term_inj).
+rewrite (Frac.map_opp _ unfold_term_inj) !unfold_to_frac unfold_TOpp.
+by rewrite PreTerm.to_frac_opp //; exact: wf_unfold_term.
+Qed.
+
+Lemma TInvK t : TInv (TInv t) = t.
+Proof. by apply: to_frac_inj; rewrite !to_frac_TInv Frac.inv_inv. Qed.
 
 (** ** Diffie-Hellman maps and logarithms
 
-    [log k t] is the exponent of the base [k] in [t], read off [dh_map t];
-    the algebra of logarithms is in [algebra.v]. *)
+    [log k t] is the exponent of the base [k] in [t], read off the
+    Diffie-Hellman map of [t]; the algebra of logarithms is in
+    [algebra.v]. *)
 
 Set Implicit Arguments.
 Unset Strict Implicit.
 Unset Printing Implicit Defensive.
 
-Lemma dh_map_inj t1 t2 : dh_map t1 = dh_map t2 → t1 = t2.
+#[local] Lemma pre_vec_inj t1 t2 : pre_vec t1 = pre_vec t2 → t1 = t2.
 Proof.
 move=> e; apply: unfold_term_inj.
-exact: (PreTerm.dh_map_inj _ _ (wf_unfold_term _) (wf_unfold_term _) e).
+exact: (PreTerm.to_vec_inj _ _ (wf_unfold_term _) (wf_unfold_term _) e).
 Qed.
 
-Lemma dh_map_TGOne : dh_map TGOne = ∅.
-Proof. by rewrite /dh_map unfold_TGOne. Qed.
+#[local] Lemma pre_vec_TGOne : pre_vec TGOne = ∅.
+Proof. by rewrite unfold_TGOne. Qed.
 
-Lemma dh_map_TGMul t1 t2 :
-  dh_map (TGMul t1 t2) = Vec.add (dh_map t1) (dh_map t2).
+#[local] Lemma pre_vec_TGMul t1 t2 :
+  pre_vec (TGMul t1 t2) = Vec.add (pre_vec t1) (pre_vec t2).
 Proof.
-rewrite [dh_map (TGMul _ _)]/dh_map unfold_TGMul PreTerm.dh_map_dh_of //.
-by apply: PreTerm.wf_dh_add; exact: wf_dh_map.
+by rewrite unfold_TGMul PreTerm.to_vec_gmul //; exact: wf_unfold_term.
 Qed.
 
-Lemma dh_map_TGInv t : dh_map (TGInv t) = Vec.opp (dh_map t).
+#[local] Lemma pre_vec_TGInv t : pre_vec (TGInv t) = Vec.opp (pre_vec t).
 Proof.
-rewrite [dh_map (TGInv _)]/dh_map unfold_TGInv PreTerm.dh_map_dh_of //.
-by apply: PreTerm.wf_dh_opp; exact: wf_dh_map.
+by rewrite unfold_TGInv PreTerm.to_vec_ginv //; exact: wf_unfold_term.
 Qed.
 
-Lemma dh_map_TExp b e (k : PreTerm.pre_term) :
-  dh_map (TExp b e) !!! k =
-  Frac.mul (dh_map b !!! k) (Frac.map unfold_term (frac_of e)).
+#[local] Lemma pre_vec_TExp b e (k : PreTerm.pre_term) :
+  pre_vec (TExp b e) !!! k =
+  Frac.mul (pre_vec b !!! k) (Frac.map unfold_term (to_frac e)).
 Proof.
-by rewrite /dh_map unfold_TExp PreTerm.dh_map_exp // Vec.lookup_scale
-  unfold_frac_of.
+by rewrite unfold_TExp PreTerm.to_vec_exp // Vec.lookup_scale
+  unfold_to_frac.
 Qed.
 
-#[local] Lemma wf_mod_of_frac_dh_map t (k : PreTerm.pre_term) :
-  PreTerm.wf (PreTerm.mod_of_frac (dh_map t !!! k)).
+#[local] Lemma wf_of_frac_pre_vec t (k : PreTerm.pre_term) :
+  PreTerm.wf (PreTerm.of_frac (pre_vec t !!! k)).
 Proof.
-case: (decide (dh_map t !!! k = Frac.zero)) => [->|nz].
-  by apply: PreTerm.wf_mod_of_frac; exact: Frac.all_vars_zero.
-have [_ [_ ar]] := PreTerm.wf_dh_map _ (wf_unfold_term t) k nz.
-exact: PreTerm.wf_mod_of_frac.
+case: (decide (pre_vec t !!! k = Frac.zero)) => [->|nz].
+  by apply: PreTerm.wf_of_frac; exact: Frac.all_vars_zero.
+have [_ [_ ar]] := PreTerm.wf_to_vec _ (wf_unfold_term t) k nz.
+exact: PreTerm.wf_of_frac.
 Qed.
 
 (** The exponent of the base [k] in [t]. *)
 Definition log k t : term :=
-  fold_term (PreTerm.mod_of_frac (dh_map t !!! unfold_term k)).
+  fold_term (PreTerm.of_frac (pre_vec t !!! unfold_term k)).
 
 #[local] Lemma pre_frac_log k t :
-  pre_frac (log k t) = dh_map t !!! unfold_term k.
+  pre_frac (log k t) = pre_vec t !!! unfold_term k.
 Proof.
-rewrite /log fold_termK; last exact: wf_mod_of_frac_dh_map.
-case: (decide (dh_map t !!! unfold_term k = Frac.zero)) => [->|nz].
-  by apply: PreTerm.frac_of_mod_of_frac; exact: Frac.all_vars_zero.
-have [_ [_ ar]] := PreTerm.wf_dh_map _ (wf_unfold_term t) _ nz.
-exact: PreTerm.frac_of_mod_of_frac.
+rewrite /log fold_termK; last exact: wf_of_frac_pre_vec.
+case: (decide (pre_vec t !!! unfold_term k = Frac.zero)) => [->|nz].
+  by apply: PreTerm.to_frac_of_frac; exact: Frac.all_vars_zero.
+have [_ [_ ar]] := PreTerm.wf_to_vec _ (wf_unfold_term t) _ nz.
+exact: PreTerm.to_frac_of_frac.
 Qed.
 
-Lemma dh_map_log k t :
-  dh_map t !!! unfold_term k = Frac.map unfold_term (frac_of (log k t)).
-Proof. by rewrite unfold_frac_of pre_frac_log. Qed.
+Lemma to_vec_log k t :
+  pre_vec t !!! unfold_term k = Frac.map unfold_term (to_frac (log k t)).
+Proof. by rewrite unfold_to_frac pre_frac_log. Qed.
 
 (** The bases at which [t] has a nonzero logarithm. *)
-Definition bases t : gset term := set_map fold_term (FMap.supp (dh_map t)).
+Definition bases t : gset term := set_map fold_term (FMap.supp (pre_vec t)).
 
-Lemma elem_of_bases k t : k ∈ bases t ↔ frac_of (log k t) ≠ Frac.zero.
+Lemma elem_of_bases k t : k ∈ bases t ↔ to_frac (log k t) ≠ Frac.zero.
 Proof.
-have E : frac_of (log k t) ≠ Frac.zero ↔
-          dh_map t !!! unfold_term k ≠ Frac.zero.
-  rewrite dh_map_log; split=> nz e; apply: nz.
+have E : to_frac (log k t) ≠ Frac.zero ↔
+          pre_vec t !!! unfold_term k ≠ Frac.zero.
+  rewrite to_vec_log; split=> nz e; apply: nz.
     by apply: (Frac.map_inj _ unfold_term_inj); rewrite e Frac.map_zero.
   by rewrite e Frac.map_zero.
 rewrite /bases E elem_of_map; split.
 - move=> [pk [-> /FMap.elem_of_supp nz]].
-  have [wk _] := PreTerm.wf_dh_map _ (wf_unfold_term t) _ nz.
+  have [wk _] := PreTerm.wf_to_vec _ (wf_unfold_term t) _ nz.
   by rewrite fold_termK.
 - move=> nz; exists (unfold_term k); split; first by rewrite unfold_termK.
   exact/FMap.elem_of_supp.
@@ -675,54 +663,54 @@ Qed.
 
 Lemma log_inj t1 t2 : (∀ k, log k t1 = log k t2) → t1 = t2.
 Proof.
-move=> e; apply: dh_map_inj; apply/FMap.fmap_eq => k.
+move=> e; apply: pre_vec_inj; apply/FMap.fmap_eq => k.
 case: (decide (PreTerm.wf k)) => [wk|nk].
   by rewrite -(fold_termK _ wk) -!pre_frac_log e.
-have z t : dh_map t !!! k = Frac.zero.
-  case: (decide (dh_map t !!! k = Frac.zero)) => // nz; case: nk.
-  by case: (PreTerm.wf_dh_map _ (wf_unfold_term t) _ nz).
+have z t : pre_vec t !!! k = Frac.zero.
+  case: (decide (pre_vec t !!! k = Frac.zero)) => // nz; case: nk.
+  by case: (PreTerm.wf_to_vec _ (wf_unfold_term t) _ nz).
 by rewrite !z.
 Qed.
 
-Lemma frac_of_log_TGOne k : frac_of (log k TGOne) = Frac.zero.
+Lemma to_frac_log_TGOne k : to_frac (log k TGOne) = Frac.zero.
 Proof.
 apply: (Frac.map_inj unfold_term unfold_term_inj).
-rewrite unfold_frac_of pre_frac_log dh_map_TGOne FMap.lookup_empty.
+rewrite unfold_to_frac pre_frac_log pre_vec_TGOne FMap.lookup_empty.
 by rewrite Frac.map_zero.
 Qed.
 
-Lemma frac_of_log_TGMul k t1 t2 :
-  frac_of (log k (TGMul t1 t2)) =
-  Frac.add (frac_of (log k t1)) (frac_of (log k t2)).
+Lemma to_frac_log_TGMul k t1 t2 :
+  to_frac (log k (TGMul t1 t2)) =
+  Frac.add (to_frac (log k t1)) (to_frac (log k t2)).
 Proof.
 apply: (Frac.map_inj unfold_term unfold_term_inj).
-rewrite (Frac.map_add _ unfold_term_inj) !unfold_frac_of !pre_frac_log.
-by rewrite dh_map_TGMul Vec.lookup_add.
+rewrite (Frac.map_add _ unfold_term_inj) !unfold_to_frac !pre_frac_log.
+by rewrite pre_vec_TGMul Vec.lookup_add.
 Qed.
 
-Lemma frac_of_log_TGInv k t :
-  frac_of (log k (TGInv t)) = Frac.opp (frac_of (log k t)).
+Lemma to_frac_log_TGInv k t :
+  to_frac (log k (TGInv t)) = Frac.opp (to_frac (log k t)).
 Proof.
 apply: (Frac.map_inj unfold_term unfold_term_inj).
-rewrite (Frac.map_opp _ unfold_term_inj) !unfold_frac_of !pre_frac_log.
-by rewrite dh_map_TGInv Vec.lookup_opp.
+rewrite (Frac.map_opp _ unfold_term_inj) !unfold_to_frac !pre_frac_log.
+by rewrite pre_vec_TGInv Vec.lookup_opp.
 Qed.
 
-Lemma frac_of_log_TExp k b e :
-  frac_of (log k (TExp b e)) = Frac.mul (frac_of (log k b)) (frac_of e).
+Lemma to_frac_log_TExp k b e :
+  to_frac (log k (TExp b e)) = Frac.mul (to_frac (log k b)) (to_frac e).
 Proof.
 apply: (Frac.map_inj unfold_term unfold_term_inj).
-rewrite (Frac.map_mul _ unfold_term_inj) !unfold_frac_of !pre_frac_log.
-by rewrite dh_map_TExp unfold_frac_of.
+rewrite (Frac.map_mul _ unfold_term_inj) !unfold_to_frac !pre_frac_log.
+by rewrite pre_vec_TExp unfold_to_frac.
 Qed.
 
-Lemma frac_of_log_atom k u :
+Lemma to_frac_log_atom k u :
   negb (is_dh u) →
-  frac_of (log k u) = if bool_decide (u = k) then Frac.one else Frac.zero.
+  to_frac (log k u) = if bool_decide (u = k) then Frac.one else Frac.zero.
 Proof.
 rewrite is_dh_unfold => G.
 apply: (Frac.map_inj unfold_term unfold_term_inj).
-rewrite unfold_frac_of pre_frac_log /dh_map (PreTerm.dh_map_Ndh _ G).
+rewrite unfold_to_frac pre_frac_log (PreTerm.to_vec_Ndh _ G).
 rewrite FMap.lookup_singleton.
 case: (bool_decide_reflect (u = k)) => [->|ne].
   by rewrite bool_decide_eq_true_2 // Frac.map_one.
@@ -731,12 +719,12 @@ have ne' : unfold_term k ≠ unfold_term u.
 by rewrite bool_decide_eq_false_2 // Frac.map_zero.
 Qed.
 
-Lemma log_neq0_Ndh k t : frac_of (log k t) ≠ Frac.zero → negb (is_dh k).
+Lemma log_neq0_Ndh k t : to_frac (log k t) ≠ Frac.zero → negb (is_dh k).
 Proof.
 move=> nz.
-have nr : dh_map t !!! unfold_term k ≠ Frac.zero.
-  rewrite -pre_frac_log -unfold_frac_of -(Frac.map_zero unfold_term).
+have nr : pre_vec t !!! unfold_term k ≠ Frac.zero.
+  rewrite -pre_frac_log -unfold_to_frac -(Frac.map_zero unfold_term).
   by move=> /(Frac.map_inj _ unfold_term_inj).
-have [_ [gk _]] := PreTerm.wf_dh_map _ (wf_unfold_term t) _ nr.
+have [_ [gk _]] := PreTerm.wf_to_vec _ (wf_unfold_term t) _ nr.
 by rewrite is_dh_unfold.
 Qed.

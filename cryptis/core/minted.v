@@ -99,7 +99,7 @@ by rewrite big_sepS_union_list_pers big_sepL_fmap.
 Qed.
 
 Lemma minted_TExp t1 t2 :
-  negb (is_dh t1) → frac_of t2 ≠ Frac.zero →
+  negb (is_dh t1) → to_frac t2 ≠ Frac.zero →
   minted (TExp t1 t2) ⊣⊢ minted t1 ∧ minted t2.
 Proof.
 move=> nd ne.
@@ -124,7 +124,7 @@ Proof.
 move=> νA; iIntros "#mk #mν"; iApply all_minted_TExp; iSplit => //.
 iEval (rewrite minted_atoms); iApply big_sepL_forall.
 iIntros (? x xa%list_elem_of_lookup_2); iApply "mν"; iPureIntro.
-move: xa; rewrite elem_of_atoms_frac (frac_of_mono νA).
+move: xa; rewrite elem_of_atoms_frac (to_frac_mono νA).
 rewrite /Frac.vars Frac.num_of_poly Frac.den_of_poly elem_of_app.
 case=> /Poly.elem_of_vars [m [mr xm]]; last first.
   move: mr xm; rewrite Poly.oneE Poly.car_mono => /SMS.elem_of_singleton ->.
@@ -133,9 +133,9 @@ by move: mr xm; rewrite Poly.car_mono => /SMS.elem_of_singleton ->.
 Qed.
 
 Lemma minted_dh t k :
-  frac_of (log k t) ≠ Frac.zero →
+  to_frac (log k t) ≠ Frac.zero →
   minted t ⊢ minted k ∧
-    □ ∀ y, ⌜y ∈ Frac.vars (frac_of (log k t))⌝ → minted y.
+    □ ∀ y, ⌜y ∈ Frac.vars (to_frac (log k t))⌝ → minted y.
 Proof.
 move=> nk; iIntros "#m"; iSplit.
   by iApply (subterm_minted with "m"); exact: subterm_log_base.

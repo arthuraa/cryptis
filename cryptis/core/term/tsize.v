@@ -4,7 +4,7 @@ From mathcomp Require Import ssreflect.
 From Stdlib Require Import ZArith.ZArith Lia.
 From stdpp Require Import sorting gmap.
 From cryptis.lib Require Import list_sort mathcomp_compat fmap mset sms.
-From cryptis.lib Require Import poly poly_gcd frac.
+From cryptis.lib Require Import poly poly_gcd frac vec.
 From iris.heap_lang Require locations.
 From iris.heap_lang Require Import notation.
 From iris.heap_lang Require Import primitive_laws.
@@ -71,66 +71,38 @@ Proof. exact: term_lt_rect. Qed.
     of a base by a numerator monomial missing one atom ([tsize_public_dh]). *)
 
 #[local] Lemma tsize_dh_entry pt (k : PreTerm.pre_term) :
-  PreTerm.wf pt → PreTerm.is_dh pt →
-  PreTerm.dh_map pt !!! k ≠ Frac.zero →
+  PreTerm.is_dh pt →
+  PreTerm.to_vec pt !!! k ≠ Frac.zero →
   PreTerm.tsize k < PreTerm.tsize pt ∧
-  PreTerm.poly_size (Frac.den (PreTerm.dh_map pt !!! k)) < PreTerm.tsize pt ∧
-  ∀ ν, ν ∈ Poly.car (Frac.num (PreTerm.dh_map pt !!! k)) →
-    PreTerm.mono_size ν < PreTerm.tsize pt ∧
-    ((∃ x, ν = {[+ x +]}) ∨
-     S (PreTerm.tsize k + PreTerm.mono_size ν) < PreTerm.tsize pt).
+  PreTerm.poly_size (Frac.den (PreTerm.to_vec pt !!! k)) < PreTerm.tsize pt ∧
+  ∀ ν, ν ∈ Poly.car (Frac.num (PreTerm.to_vec pt !!! k)) →
+    S (S (PreTerm.tsize k + S (PreTerm.mono_size ν))) ≤ PreTerm.tsize pt.
 Proof.
-move=> wpt D nr; case X: (PreTerm.is_exp pt).
-- have xe : PreTerm.is_exp pt by rewrite X.
-  move: nr; rewrite (PreTerm.dh_map_Ngmul _ wpt (PreTerm.is_exp_Ngmul _ xe)).
-  rewrite FMap.lookup_singleton.
-  case: bool_decide_reflect => [->|_] nr; last by case: nr.
-  rewrite (PreTerm.tsize_exp _ xe).
-  case: (PreTerm.is_expP pt) X => [b e ept me|//] _.
-  have Eb : PreTerm.base pt = b by rewrite ept PreTerm.base_exp.
-  have Ee : PreTerm.expo pt = e.
-    by rewrite ept /PreTerm.expo [PreTerm.is_exp _]/= me.
-  rewrite Eb Ee; case M: (PreTerm.is_mod e).
-  + have [n0 en0] : ∃ n, Frac.num (PreTerm.frac_of e) = Poly.mono n.
-      by apply/Poly.is_monoP; rewrite me.
-    rewrite (PreTerm.tsize_mod e ltac:(by rewrite M)) en0.
-    rewrite PreTerm.poly_size_monoE Poly.car_mono.
-    split; first lia; split; first lia.
-    move=> ν /SMS.elem_of_singleton ->; split; first lia.
-    by right; lia.
-  + have ef : PreTerm.frac_of e = Frac.var e.
-      by apply: PreTerm.frac_of_Nmod; rewrite M.
-    rewrite ef Frac.varE Frac.den_of_poly PreTerm.poly_size_one.
-    rewrite Frac.num_of_poly Poly.varE Poly.car_mono.
-    split; first lia; split; first lia.
-    move=> ν /SMS.elem_of_singleton ->; rewrite PreTerm.mono_size_singleton.
-    by split; [lia|left; exists e].
-- rewrite (PreTerm.tsize_gmul _ D ltac:(by rewrite X)).
-  set r := PreTerm.dh_map pt !!! k in nr *.
-  have br : (k, r) ∈ FMap.to_list (PreTerm.dh_map pt).
-    by apply/FMap.elem_of_to_list.
-  have Ee : PreTerm.entry_size_with PreTerm.tsize k r ≤
-            PreTerm.dh_size (PreTerm.dh_map pt).
-    exact: (sum_list_with_in (k, r)
-      (λ e, PreTerm.entry_size_with PreTerm.tsize e.1 e.2) _ br).
-  have F ν : ν ∈ Poly.car (Frac.num r) →
-      PreTerm.factor_size k ν (Frac.den r) ≤
-      PreTerm.entry_size_with PreTerm.tsize k r.
-    rewrite /PreTerm.entry_size_with.
-    move=> /SMS.elem_of_pos_neg [] /MSet.elem_of_elements h.
-    + set P := sum_list_with _ (elements (SMS.pos _)).
-      have : PreTerm.factor_size k ν (Frac.den r) ≤ P :=
-        sum_list_with_in _ _ _ h.
-      lia.
-    + set N := sum_list_with _ (elements (SMS.neg _)).
-      have : PreTerm.factor_size k ν (Frac.den r) ≤ N :=
-        sum_list_with_in _ _ _ h.
-      lia.
-  have [ν0 ν0r] := Frac.num_car_exists _ nr.
-  have := F _ ν0r; rewrite /PreTerm.factor_size_with => F0.
-  split; first lia; split; first lia.
-  move=> ν νr; have := F _ νr; rewrite /PreTerm.factor_size_with => Fν.
-  by split; [lia|right; lia].
+move=> D nr; rewrite (PreTerm.tsize_dh _ D).
+set r := PreTerm.to_vec pt !!! k in nr *.
+have br : (k, r) ∈ FMap.to_list (PreTerm.to_vec pt).
+  by apply/FMap.elem_of_to_list.
+have Ee : PreTerm.entry_size_with PreTerm.tsize k r ≤
+          PreTerm.dh_size (PreTerm.to_vec pt).
+  exact: (sum_list_with_in (k, r)
+    (λ e, PreTerm.entry_size_with PreTerm.tsize e.1 e.2) _ br).
+have F ν : ν ∈ Poly.car (Frac.num r) →
+    PreTerm.factor_size k ν (Frac.den r) ≤
+    PreTerm.entry_size_with PreTerm.tsize k r.
+  rewrite /PreTerm.entry_size_with.
+  move=> /SMS.elem_of_pos_neg [] /MSet.elem_of_elements h.
+  + set P := sum_list_with _ (elements (SMS.pos _)).
+    have : PreTerm.factor_size k ν (Frac.den r) ≤ P :=
+      sum_list_with_in _ _ _ h.
+    lia.
+  + set N := sum_list_with _ (elements (SMS.neg _)).
+    have : PreTerm.factor_size k ν (Frac.den r) ≤ N :=
+      sum_list_with_in _ _ _ h.
+    lia.
+have [ν0 ν0r] := Frac.num_car_exists _ nr.
+have := F _ ν0r; rewrite /PreTerm.factor_size_with => F0.
+split; first lia; split; first lia.
+by move=> ν νr; have := F _ νr; rewrite /PreTerm.factor_size_with; lia.
 Qed.
 
 #[local] Lemma wf_frac_mono_map (ν : MSet.mset term) :
@@ -152,18 +124,10 @@ Qed.
   PreTerm.mk_exp (unfold_term k) (Poly.mono (MSet.map unfold_term ν)).
 Proof.
 move=> kD νA.
-have kD' : negb (PreTerm.is_dh (unfold_term k)).
-  by rewrite -is_dh_unfold.
-set u := TExp k (TFrac (Poly.mono ν)).
-have E : dh_map u =
-    {[unfold_term k := Frac.of_poly (Poly.mono (MSet.map unfold_term ν))]}.
-  apply/FMap.fmap_eq => pk; rewrite dh_map_TExp frac_of_mono //.
-  rewrite Frac.map_of_poly Poly.map_mono /dh_map (PreTerm.dh_map_Ndh _ kD').
-  rewrite !FMap.lookup_singleton.
-  case: bool_decide; first exact: (left_id Frac.one Frac.mul).
-  exact: Frac.mul_zero_l.
-rewrite -(PreTerm.dh_of_dh_map _ (wf_unfold_term u)) -/(dh_map u) E.
-apply: PreTerm.dh_of_singleton.
+have kD' : negb (PreTerm.is_dh (unfold_term k)) by rewrite -is_dh_unfold.
+rewrite unfold_TExp /PreTerm.exp (PreTerm.to_vec_Ndh _ kD') -unfold_to_frac.
+rewrite to_frac_mono // Frac.map_of_poly Poly.map_mono Vec.scale_singleton.
+rewrite (left_id Frac.one Frac.mul); apply: PreTerm.of_vec_singleton.
 by apply: Frac.mono_num_neq0; exists (MSet.map unfold_term ν);
   rewrite Frac.num_of_poly.
 Qed.
@@ -171,21 +135,18 @@ Qed.
 #[local] Lemma tsize_TExp_mono k ν :
   negb (is_dh k) → (∀ x, x ∈ ν → negb (is_mod x)) →
   tsize (TExp k (TFrac (Poly.mono ν))) ≤
-  S (tsize k + S (PreTerm.mono_size (MSet.map unfold_term ν))).
+  S (S (tsize k + S (PreTerm.mono_size (MSet.map unfold_term ν)))).
 Proof.
 move=> kD νA; rewrite /tsize (@unfold_TExp_mono k ν kD νA).
-have A := @wf_frac_mono_map ν νA.
-apply: Nat.le_trans (PreTerm.tsize_mk_exp_le _ _ _ A (Frac.num_of_poly _)) _.
-have := PreTerm.tsize_mod_of_frac_le _ A.
-rewrite Frac.num_of_poly Frac.den_of_poly PreTerm.poly_size_monoE.
-rewrite PreTerm.poly_size_one; lia.
+apply: PreTerm.tsize_mk_exp_mono; last exact: wf_frac_mono_map.
+by rewrite -is_dh_unfold.
 Qed.
 
 Lemma tsize_public_dh t k :
-  is_dh t → frac_of (log k t) ≠ Frac.zero →
+  is_dh t → to_frac (log k t) ≠ Frac.zero →
   tsize k < tsize t ∧
-  (∀ y, y ∈ Poly.vars (Frac.den (frac_of (log k t))) → tsize y < tsize t) ∧
-  ∀ ν, ν ∈ Poly.car (Frac.num (frac_of (log k t))) →
+  (∀ y, y ∈ Poly.vars (Frac.den (to_frac (log k t))) → tsize y < tsize t) ∧
+  ∀ ν, ν ∈ Poly.car (Frac.num (to_frac (log k t))) →
     (∀ x, x ∈ ν → tsize x < tsize t) ∧
     (∀ x, x ∈ ν →
        tsize (TExp k (TFrac (Poly.mono (ν ∖ {[+ x +]})))) <
@@ -193,15 +154,14 @@ Lemma tsize_public_dh t k :
 Proof.
 move=> D nz.
 have kD := log_neq0_Ndh nz.
-have wt := wf_unfold_term t.
 have D' : PreTerm.is_dh (unfold_term t) by rewrite -is_dh_unfold.
-have E := dh_map_log k t.
-set r := frac_of (log k t) in nz E *.
-have nr : PreTerm.dh_map (unfold_term t) !!! unfold_term k ≠ Frac.zero.
-  rewrite -/(dh_map t) E -(Frac.map_zero unfold_term).
+have E := to_vec_log k t.
+set r := to_frac (log k t) in nz E *.
+have nr : PreTerm.to_vec (unfold_term t) !!! unfold_term k ≠ Frac.zero.
+  rewrite E -(Frac.map_zero unfold_term).
   by move=> /(Frac.map_inj _ unfold_term_inj).
-have [Lk [Ld Ln]] := tsize_dh_entry _ _ wt D' nr.
-rewrite -/(dh_map t) E in Ld Ln.
+have [Lk [Ld Ln]] := tsize_dh_entry _ _ D' nr.
+rewrite E in Ld Ln.
 have minj X Y : MSet.map unfold_term X = MSet.map unfold_term Y → X = Y.
   exact: (MSet.map_inj unfold_term X Y unfold_term_inj).
 have nE := Frac.num_map unfold_term fold_term unfold_termK (λ a b h, h) r.
@@ -213,7 +173,7 @@ have ml ν x : x ∈ ν →
   move=> /MSet.elem_of_elements h.
   exact: (sum_list_with_in _ PreTerm.tsize _ h).
 have νA ν x : ν ∈ Poly.car (Frac.num r) → x ∈ ν → negb (is_mod x).
-  by move=> νr; apply: (all_vars_frac_of (log k t) ν x); left.
+  by move=> νr; apply: (all_vars_to_frac (log k t) ν x); left.
 split; first exact: Lk.
 split.
   move=> y /Poly.elem_of_vars [m [mr ym]].
@@ -228,7 +188,7 @@ have νr' : MSet.map unfold_term ν ∈
     Poly.car (Frac.num (Frac.map unfold_term r)).
   rewrite nE Poly.car_map !SMS.elem_of_count (SMS.count_map_inj _ _ _ minj).
   by rewrite -SMS.elem_of_count.
-have [Lν Sν] := Ln _ νr'.
+have Sν := Ln _ νr'.
 split; first by move=> x xν; have := ml ν x xν; rewrite /tsize; lia.
 move=> x xν.
 have Eν : ν = {[+ x +]} ⊎ ν ∖ {[+ x +]}.
@@ -246,21 +206,13 @@ have Ms : PreTerm.mono_size (MSet.map unfold_term ν) =
   rewrite {1}Eν MSet.map_disj_union MSet.map_singleton.
   by rewrite PreTerm.mono_size_disj_union PreTerm.mono_size_singleton.
 have := @tsize_TExp_mono k _ kD hμ; have := PreTerm.tsize_pos (unfold_term x).
-case: Sν => [[y Ey]|lt]; last by rewrite /tsize; lia.
-exfalso; apply: ne.
-have Ex : ν = {[+ x +]}.
-  apply: minj; rewrite Ey MSet.map_singleton.
-  have : unfold_term x ∈ MSet.map unfold_term ν.
-    by apply/MSet.elem_of_map; exists x.
-  by rewrite Ey => /MSet.elem_of_singleton ->.
-rewrite Ex; apply: MSet.count_inj => z.
-by rewrite MSet.count_difference MSet.count_empty; lia.
+by rewrite /tsize; lia.
 Qed.
 
 (** The bases and the atoms of the logarithms of a DH term are smaller than
     it; any other term is its only base, with logarithm [1]. *)
 Lemma tsize_log_lt k t :
-  is_dh t → frac_of (log k t) ≠ Frac.zero →
+  is_dh t → to_frac (log k t) ≠ Frac.zero →
   tsize k < tsize t ∧ ∀ x, x ∈ atoms (log k t) → tsize x < tsize t.
 Proof.
 move=> D nz; have [Lk [Ld Ln]] := tsize_public_dh t k D nz.
@@ -270,16 +222,16 @@ by have [Lx _] := Ln m mr; exact: Lx x xm.
 Qed.
 
 Lemma tsize_log_le k t :
-  frac_of (log k t) ≠ Frac.zero →
+  to_frac (log k t) ≠ Frac.zero →
   tsize k ≤ tsize t ∧ ∀ x, x ∈ atoms (log k t) → tsize x ≤ tsize t.
 Proof.
 move=> nz; case D: (is_dh t).
   have [Lk La] := tsize_log_lt k t ltac:(by rewrite D) nz.
   by split; [lia|move=> x /La; lia].
 have tD : negb (is_dh t) by rewrite D.
-move: nz; rewrite frac_of_log_atom //.
+move: nz; rewrite to_frac_log_atom //.
 case: bool_decide_reflect => [<- _|_]; last by move=> /(_ eq_refl).
 split; first lia.
-move=> x /elem_of_atoms_frac; rewrite frac_of_log_atom //.
+move=> x /elem_of_atoms_frac; rewrite to_frac_log_atom //.
 by rewrite bool_decide_eq_true_2 // => /(Frac.vars_one x).
 Qed.

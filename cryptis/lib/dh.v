@@ -22,8 +22,8 @@ Proof. by move=> nx y /MSet.elem_of_singleton ->. Qed.
   negb (is_mod x) →
   TExp k x = TExp k (TFrac (Poly.mono {[+ x +]})).
 Proof.
-move=> nx; congr TExp; apply: frac_of_inj.
-rewrite (frac_of_mono (single_atoms nx)) frac_of_Nmod //.
+move=> nx; congr TExp; apply: to_frac_inj.
+rewrite (to_frac_mono (single_atoms nx)) to_frac_Nmod //.
 by rewrite Frac.varE Poly.varE.
 Qed.
 
@@ -51,25 +51,25 @@ Qed.
 
 Lemma log_TExp_single g x :
   negb (is_dh g) → negb (is_mod x) →
-  {[+ x +]} ∈ Poly.car (Frac.num (frac_of (log g (TExp g x)))).
+  {[+ x +]} ∈ Poly.car (Frac.num (to_frac (log g (TExp g x)))).
 Proof.
 move=> gD nx.
-rewrite (TExp_single _ nx) (frac_of_log_TExp_mono _ gD (single_atoms nx)).
+rewrite (TExp_single _ nx) (to_frac_log_TExp_mono _ gD (single_atoms nx)).
 by rewrite bool_decide_eq_true_2 //; exact: mono_car.
 Qed.
 
 Lemma log_TExp_pair g a b :
   negb (is_dh g) → negb (is_mod a) → negb (is_mod b) →
   {[+ a; b +]} ∈
-  Poly.car (Frac.num (frac_of (log g (TExp g (TMul a b))))).
+  Poly.car (Frac.num (to_frac (log g (TExp g (TMul a b))))).
 Proof.
 move=> gD Nm_a Nm_b.
 have abA y : y ∈ ({[+ a; b +]} : MSet.mset term) → negb (is_mod y).
   by case/MSet.elem_of_disj_union => /MSet.elem_of_singleton ->.
 have -> : TMul a b = TFrac (Poly.mono {[+ a; b +]}).
-  apply: frac_of_inj; rewrite frac_of_TMul (frac_of_mono abA) !frac_of_Nmod //.
+  apply: to_frac_inj; rewrite to_frac_TMul (to_frac_mono abA) !to_frac_Nmod //.
   by rewrite !Frac.varE -Frac.of_poly_mul !Poly.varE Poly.mul_mono.
-rewrite (frac_of_log_TExp_mono _ gD abA) bool_decide_eq_true_2 //.
+rewrite (to_frac_log_TExp_mono _ gD abA) bool_decide_eq_true_2 //.
 exact: mono_car.
 Qed.
 
@@ -77,8 +77,8 @@ Qed.
   negb (is_dh g) → TNonce a ≠ TExp g a.
 Proof.
 move=> gD e.
-have := frac_of_log_TExp_mono (TNonce a) gD (single_atoms (x := TNonce a) I).
-rewrite -(@TExp_single g (TNonce a) I) -e frac_of_log_atom //.
+have := to_frac_log_TExp_mono (TNonce a) gD (single_atoms (x := TNonce a) I).
+rewrite -(@TExp_single g (TNonce a) I) -e to_frac_log_atom //.
 rewrite bool_decide_eq_true_2 //.
 case: bool_decide_reflect => _ e'; last exact: Frac.one_neq0 e'.
 move: e'; rewrite Frac.oneE Poly.oneE => /of_poly_mono_inj.
@@ -94,9 +94,9 @@ Qed.
   ∃ x, μ = {[+ x +]}.
 Proof.
 move=> kD μA [k' [x [k'D [nx E]]]]; exists x.
-have := frac_of_log_TExp_mono k kD μA.
+have := to_frac_log_TExp_mono k kD μA.
 rewrite E (TExp_single _ nx).
-rewrite (frac_of_log_TExp_mono _ k'D (single_atoms nx)).
+rewrite (to_frac_log_TExp_mono _ k'D (single_atoms nx)).
 rewrite (bool_decide_eq_true_2 (k = k)) //.
 case: bool_decide_reflect => _ e; last by case: (of_poly_mono_neq0 (eq_sym e)).
 by move/of_poly_mono_inj: e => ->.
@@ -335,7 +335,7 @@ Qed.
    Since multiplicities count, [a] may equal [b]: a share has a single atom, so
    its monomial never contains [a] twice. *)
 Lemma public_dh_secret_gen2 a b t k ν :
-  ν ∈ Poly.car (Frac.num (frac_of (log k t))) → {[+ a; b +]} ⊆ ν →
+  ν ∈ Poly.car (Frac.num (to_frac (log k t))) → {[+ a; b +]} ⊆ ν →
   □ (∀ u, exp_pred a u ↔ ▷ □ dh_key_share u) -∗
   □ (∀ u, exp_pred b u ↔ ▷ □ dh_key_share u) -∗
   public t -∗
@@ -345,7 +345,7 @@ iIntros "%νr %ab_ν #pred_a #pred_b #p".
 have nr := Frac.num_car_neq0 _ _ νr.
 have kD := log_neq0_Ndh nr.
 have νA y : y ∈ ν → negb (is_mod y).
-  by apply: (all_vars_frac_of (log k t) ν y); left.
+  by apply: (all_vars_to_frac (log k t) ν y); left.
 iPoseProof (public_minted with "p") as "#m".
 iDestruct (minted_dh nr with "m") as "[_ #mv]".
 iAssert (minted a ∧ minted b)%I as "#[ma mb]".
@@ -370,7 +370,7 @@ by case: (share_pair kD μA abμ contra).
 Qed.
 
 Lemma public_dh_secret_gen a b t k ν (Q : iProp) :
-  ν ∈ Poly.car (Frac.num (frac_of (log k t))) → {[+ a; b +]} ⊆ ν →
+  ν ∈ Poly.car (Frac.num (to_frac (log k t))) → {[+ a; b +]} ⊆ ν →
   □ (public a ↔ Q) -∗
   □ (∀ u, exp_pred a u ↔ ▷ □ dh_key_share u) -∗
   □ (public b ↔ Q) -∗

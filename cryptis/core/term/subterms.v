@@ -31,7 +31,7 @@ Inductive subterm (t : term) : term → Prop :=
 | STSeal2 k t' of subterm t t' : subterm t (TSeal k t')
 | STHash t' of subterm t t' : subterm t (THash t')
 | STAtom t' t'' of t'' ∈ atoms t' & subterm t t'' : subterm t t'
-| STLogBase t' k of frac_of (log k t') ≠ Frac.zero & subterm t k : subterm t t'
+| STLogBase t' k of to_frac (log k t') ≠ Frac.zero & subterm t k : subterm t t'
 | STLogAtom t' k t'' of t'' ∈ atoms (log k t') & subterm t t'' : subterm t t'.
 
 #[global] Instance subterm_refl : Reflexive subterm.
@@ -49,11 +49,11 @@ Proof. exact: STAtom. Qed.
 Lemma subterm_log x k t : x ∈ atoms (log k t) → subterm x t.
 Proof. by move=> xl; apply: (@STLogAtom _ _ k x). Qed.
 
-Lemma subterm_log_base k t : frac_of (log k t) ≠ Frac.zero → subterm k t.
+Lemma subterm_log_base k t : to_frac (log k t) ≠ Frac.zero → subterm k t.
 Proof. by move=> nk; apply: (@STLogBase _ _ k). Qed.
 
 #[local] Lemma atoms_log_neq0 x k t :
-  x ∈ atoms (log k t) → frac_of (log k t) ≠ Frac.zero.
+  x ∈ atoms (log k t) → to_frac (log k t) ≠ Frac.zero.
 Proof.
 by move=> /elem_of_atoms_frac xl e; move: xl; rewrite e => /(Frac.vars_zero x).
 Qed.

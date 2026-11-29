@@ -75,8 +75,8 @@ by change (x ∈ MSet.car ν); rewrite E; left.
 Qed.
 
 #[local] Lemma num_atoms t ν x :
-  ν ∈ Poly.car (Frac.num (frac_of t)) → x ∈ ν → negb (is_mod x).
-Proof. by move=> νr; apply: (all_vars_frac_of t ν x); left. Qed.
+  ν ∈ Poly.car (Frac.num (to_frac t)) → x ∈ ν → negb (is_mod x).
+Proof. by move=> νr; apply: (all_vars_to_frac t ν x); left. Qed.
 
 End Helpers.
 
@@ -325,15 +325,15 @@ Definition allows (P : term → iProp) k (ν : MSet.mset term) : iProp :=
       exp_pred x (TExp k (TFrac (Poly.mono ν))))).
 
 Definition public_dh (P : term → iProp) t : iProp :=
-  ∀ k, ([∗ list] y ∈ Poly.vars (Frac.den (frac_of (log k t))), P y) ∧
-       ∀ ν, ⌜ν ∈ Poly.car (Frac.num (frac_of (log k t)))⌝ → allows P k ν.
+  ∀ k, ([∗ list] y ∈ Poly.vars (Frac.den (to_frac (log k t))), P y) ∧
+       ∀ ν, ⌜ν ∈ Poly.car (Frac.num (to_frac (log k t)))⌝ → allows P k ν.
 
 (* A field element is public when the variables of its fraction are, and a
    DH term when its logarithms are ([public_dh]). *)
 Definition public_pre_aux P t : iProp :=
   minted t ∧ (
    (∃ T, ⌜decompose T t⌝ ∧ [∗ set] t' ∈ T, P t')
-   ∨ (⌜is_mod t⌝ ∧ [∗ list] x ∈ Frac.vars (frac_of t), P x)
+   ∨ (⌜is_mod t⌝ ∧ [∗ list] x ∈ Frac.vars (to_frac t), P x)
    ∨ (⌜is_dh t⌝ ∧ □ public_dh P t)
    ∨ match t with
      | TNonce a => ◇ pnonce a
@@ -405,7 +405,7 @@ iIntros "#wand %t [#m [H | [H | [H | H]]]]"; iSplit => //.
     by iApply "wand". }
   by iModIntro; iApply (big_sepS_impl with "H"); eauto.
 - iDestruct "H" as "(% & H)"; iRight; iLeft.
-  iAssert ([∗ list] x ∈ Frac.vars (frac_of t), <pers> P x)%I as "{H} #H".
+  iAssert ([∗ list] x ∈ Frac.vars (to_frac t), <pers> P x)%I as "{H} #H".
   { iApply (big_sepL_impl with "H"); iIntros "!> %k %x _".
     by iApply "wand". }
   by iModIntro; iSplit => //; iApply (big_sepL_impl with "H"); eauto.
@@ -424,7 +424,7 @@ Lemma public_eq t :
   public t ⊣⊢
   minted t ∧ (
       (∃ T, ⌜decompose T t⌝ ∧ [∗ set] t' ∈ T, public t')
-     ∨ (⌜is_mod t⌝ ∧ [∗ list] x ∈ Frac.vars (frac_of t), public x)
+     ∨ (⌜is_mod t⌝ ∧ [∗ list] x ∈ Frac.vars (to_frac t), public x)
      ∨ (⌜is_dh t⌝ ∧ □ public_dh public t)
      ∨ match t with
        | TNonce a => ◇ pnonce a
@@ -554,14 +554,14 @@ Lemma public_TOne : ⊢ public TOne.
 Proof.
 rewrite public_atoms_iff; iApply big_sepL_forall; iIntros (k x Hx).
 move: (list_elem_of_lookup_2 _ _ _ Hx) => /elem_of_atoms_frac.
-by rewrite frac_of_TOne => /(Frac.vars_one x).
+by rewrite to_frac_TOne => /(Frac.vars_one x).
 Qed.
 
 Lemma public_TZero : ⊢ public TZero.
 Proof.
 rewrite public_atoms_iff; iApply big_sepL_forall; iIntros (k x Hx).
 move: (list_elem_of_lookup_2 _ _ _ Hx) => /elem_of_atoms_frac.
-by rewrite frac_of_TZero => /(Frac.vars_zero x).
+by rewrite to_frac_TZero => /(Frac.vars_zero x).
 Qed.
 
 Lemma public_TOpp t : public (TOpp t) ⊣⊢ public t.
@@ -713,9 +713,9 @@ case D: (is_dh t).
   + by iDestruct "H" as "[_ $]".
   + by case: t D => //.
 - have tD : negb (is_dh t) by rewrite D.
-  have El k : frac_of (log k t) =
+  have El k : to_frac (log k t) =
       if bool_decide (t = k) then Frac.one else Frac.zero.
-    exact: frac_of_log_atom.
+    exact: to_frac_log_atom.
   have N1 : Poly.car (Frac.num (Frac.one : tfrac)) = {[+ ∅ +]}.
     by rewrite Frac.num_one Poly.oneE Poly.car_mono.
   apply: (anti_symm _).
@@ -754,10 +754,10 @@ move=> kD νA; rewrite public_public_dh /public_dh.
 apply: (anti_symm _).
 - iIntros "[#m #g]"; iSplit => //.
   iDestruct ("g" $! k) as "[_ g']"; iApply "g'"; iPureIntro.
-  rewrite (frac_of_log_TExp_mono _ kD νA) bool_decide_eq_true_2 //.
+  rewrite (to_frac_log_TExp_mono _ kD νA) bool_decide_eq_true_2 //.
   by rewrite Frac.num_of_poly Poly.car_mono; apply/SMS.elem_of_singleton.
 - iIntros "[#m #j]"; iSplit => //; iIntros "!> %k'".
-  rewrite (frac_of_log_TExp_mono _ kD νA); case: bool_decide_reflect => [<-|_].
+  rewrite (to_frac_log_TExp_mono _ kD νA); case: bool_decide_reflect => [<-|_].
   + rewrite Frac.den_of_poly Frac.num_of_poly Poly.car_mono; iSplit.
       iApply big_sepL_forall; iIntros (? y yv%list_elem_of_lookup_2).
       by case: (Poly.vars_one _ yv).
@@ -936,7 +936,7 @@ Qed.
 #[local] Lemma public_dh_TGInv P t : public_dh P (TGInv t) ⊣⊢ public_dh P t.
 Proof.
 rewrite /public_dh; f_equiv => k.
-rewrite frac_of_log_TGInv Frac.den_opp Frac.num_opp Poly.car_opp.
+rewrite to_frac_log_TGInv Frac.den_opp Frac.num_opp Poly.car_opp.
 f_equiv; f_equiv => ν; f_equiv; f_equiv.
 by rewrite !SMS.elem_of_count SMS.count_inv; lia.
 Qed.
@@ -955,8 +955,8 @@ iEval (rewrite public_public_dh) in "p1"; iDestruct "p1" as "[_ #g1]".
 iEval (rewrite public_public_dh) in "p2"; iDestruct "p2" as "[_ #g2]".
 iIntros "!> %k".
 set t := TGMul t1 t2.
-set r1 := frac_of (log k t1); set r2 := frac_of (log k t2).
-have Er : frac_of (log k t) = Frac.add r1 r2 by rewrite /t frac_of_log_TGMul.
+set r1 := to_frac (log k t1); set r2 := to_frac (log k t2).
+have Er : to_frac (log k t) = Frac.add r1 r2 by rewrite /t to_frac_log_TGMul.
 iDestruct ("g1" $! k) as "[d1 n1]"; iDestruct ("g2" $! k) as "[d2 n2]".
 set A := Poly.vars (Frac.den r1) ++ Poly.vars (Frac.den r2).
 iAssert (□ ∀ y, ⌜y ∈ A⌝ → public y)%I as "#pA".
@@ -1009,8 +1009,8 @@ rewrite [public (TExp _ _)]public_public_dh; iSplit => //.
 iEval (rewrite public_public_dh) in "p1"; iDestruct "p1" as "[_ #g1]".
 iIntros "!> %k".
 set t := TExp t1 t2.
-set r1 := frac_of (log k t1); set ε := frac_of t2.
-have Er : frac_of (log k t) = Frac.mul r1 ε by rewrite /t frac_of_log_TExp.
+set r1 := to_frac (log k t1); set ε := to_frac t2.
+have Er : to_frac (log k t) = Frac.mul r1 ε by rewrite /t to_frac_log_TExp.
 iDestruct ("g1" $! k) as "[d1 n1]".
 set A := Poly.vars (Frac.den r1) ++ Frac.vars ε.
 iAssert (□ ∀ y, ⌜y ∈ A⌝ → public y)%I as "#pA".
@@ -1058,7 +1058,7 @@ Qed.
 Lemma public_TGOne : ⊢ public TGOne.
 Proof.
 rewrite public_public_dh; iSplit; first by iApply minted_TGOne.
-iIntros "!> %k"; rewrite frac_of_log_TGOne; iSplit.
+iIntros "!> %k"; rewrite to_frac_log_TGOne; iSplit.
   iApply big_sepL_forall; iIntros (? y yv%list_elem_of_lookup_2).
   by move: yv; rewrite Frac.den_zero => yv; case: (Poly.vars_one _ yv).
 iIntros (ν) "%νr"; move: νr.
@@ -1157,15 +1157,15 @@ move=> kD Nm.
 have hX y : y ∈ ({[+ t2 +]} : MSet.mset term) → negb (is_mod y).
   by move=> /MSet.elem_of_singleton ->.
 have E : TExp t1 t2 = TExp t1 (TFrac (Poly.mono {[+ t2 +]})).
-  congr TExp; apply: frac_of_inj.
-  by rewrite (frac_of_mono hX) frac_of_Nmod // Frac.varE Poly.varE.
+  congr TExp; apply: to_frac_inj.
+  by rewrite (to_frac_mono hX) to_frac_Nmod // Frac.varE Poly.varE.
 have Ex : ({[+ t2 +]} : MSet.mset term) ∖ {[+ t2 +]} = ∅.
   apply: MSet.count_inj => z.
   by rewrite MSet.count_difference MSet.count_empty; lia.
 have ne : ({[+ t2 +]} : MSet.mset term) ≠ ∅.
   move=> e; case: (MSet.not_elem_of_empty t2); rewrite -e.
   exact/MSet.elem_of_singleton.
-have nz2 : frac_of t2 ≠ Frac.zero := atom_frac_neq0 Nm.
+have nz2 : to_frac t2 ≠ Frac.zero := atom_frac_neq0 Nm.
 rewrite E (public_TExp_mono kD hX) -E (minted_TExp kD nz2).
 rewrite /allows MSet.elements_singleton big_sepL_singleton Ex.
 rewrite TExp_mono_empty -E.
@@ -1233,7 +1233,7 @@ iIntros "[_ [[%e _] | [(%y & %yν & #j & #p) | (_ & #all)]]]".
 Qed.
 
 Lemma public_inv t k ν X :
-  ν ∈ Poly.car (Frac.num (frac_of (log k t))) → X ⊆ ν → X ≠ ∅ →
+  ν ∈ Poly.car (Frac.num (to_frac (log k t))) → X ⊆ ν → X ≠ ∅ →
   public t -∗
   ∃ x, ⌜x ∈ X⌝ ∧
     (public x ∨
@@ -1250,7 +1250,7 @@ by iApply (allows_inv kD νA sub nX); iApply "g'".
 Qed.
 
 Lemma public_inv_same t k ν x :
-  ν ∈ Poly.car (Frac.num (frac_of (log k t))) → x ∈ ν →
+  ν ∈ Poly.car (Frac.num (to_frac (log k t))) → x ∈ ν →
   public t -∗
   public x ∨
   ∃ μ, ⌜x ∈ μ⌝ ∧ ⌜μ ⊆ ν⌝ ∧
@@ -1269,7 +1269,7 @@ exact/MSet.singleton_subseteq.
 Qed.
 
 Lemma public_monomial t k ν :
-  ν ∈ Poly.car (Frac.num (frac_of (log k t))) →
+  ν ∈ Poly.car (Frac.num (to_frac (log k t))) →
   public t ⊢ public (TExp k (TFrac (Poly.mono ν))).
 Proof.
 move=> νr; iIntros "#p".
@@ -1349,7 +1349,7 @@ Lemma public_TExp_consent t1 t2 :
   public t1 -∗ public (TExp t1 t2).
 Proof.
 move=> Nm2; iIntros "#m2 #c #p1".
-have ex : frac_of t2 = Frac.var t2 := frac_of_Nmod _ Nm2.
+have ex : to_frac t2 = Frac.var t2 := to_frac_Nmod _ Nm2.
 iAssert (minted (TExp t1 t2)) as "#m".
 { by iApply all_minted_TExp; iSplit => //; iApply public_minted. }
 iPoseProof (public_minted with "p1") as "#m1".
@@ -1358,9 +1358,9 @@ rewrite [public (TExp _ _)]public_public_dh; iSplit => //.
 iEval (rewrite public_public_dh) in "p1'"; iDestruct "p1'" as "[_ #g1]".
 iIntros "!> %k".
 set t := TExp t1 t2.
-set r1 := frac_of (log k t1).
-have Er : frac_of (log k t) = Frac.mul r1 (Frac.var t2).
-  by rewrite /t frac_of_log_TExp ex.
+set r1 := to_frac (log k t1).
+have Er : to_frac (log k t) = Frac.mul r1 (Frac.var t2).
+  by rewrite /t to_frac_log_TExp ex.
 iDestruct ("g1" $! k) as "[#d1 #n1]".
 case: (decide (t2 ∈ Poly.vars (Frac.den r1))) => [xD|xD].
   iAssert (public t2) as "#p2".

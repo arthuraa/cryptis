@@ -5,18 +5,18 @@
 
 From mathcomp Require Import ssreflect.
 From stdpp Require Import list_numbers.
-From cryptis.lib Require Import list_sort fmap mset sms poly poly_gcd frac.
-From cryptis.core.pre_term Require Import base with_stdpp normalize gfactors.
+From cryptis.lib Require Import list_sort fmap mset sms poly poly_gcd frac vec.
+From cryptis.core.pre_term Require Import base with_stdpp normalize.
 
 Module PreTerm.
-Import base.PreTerm normalize.PreTerm gfactors.PreTerm.
+Import base.PreTerm normalize.PreTerm.
 
 Local Abbreviation poly := (Poly.poly pre_term).
 Local Abbreviation frac := (Frac.frac pre_term).
 
 (* A polynomial is as large as its monomials plus one per [+] between them.
-   Field and group products are measured through their readings rather than
-   their trees, because the tree of [2 * x] is no larger than that of [2];
+   Field and Diffie-Hellman terms are measured through their readings rather
+   than their trees, because the tree of [2 * x] is no larger than that of [2];
    the leaves of a reading are lower than the pre-term, so [tsize] recurses on
    [height]. *)
 Section Sizes.
@@ -46,10 +46,9 @@ Definition dh_size_with (m : dhmap) :=
 
 Definition tsize_body (pt : pre_term) : nat :=
   if is_mod pt then
-    S (poly_size_with (Frac.num (frac_of pt)) +
-       poly_size_with (Frac.den (frac_of pt)))
-  else if is_exp pt then S (size (base pt) + size (expo pt))
-  else if is_dh pt then S (dh_size_with (dh_map pt))
+    S (poly_size_with (Frac.num (to_frac pt)) +
+       poly_size_with (Frac.den (to_frac pt)))
+  else if is_dh pt then S (dh_size_with (to_vec pt))
   else
     match pt with
     | PT0 _ => 1
@@ -185,25 +184,19 @@ Proof.
 move=> h; rewrite /tsize_body.
 case M: (is_mod pt).
   have /fall_vars A := fall_height pt ltac:(by rewrite M).
-  have A' : ∀ n x, n ∈ Poly.car (Frac.num (frac_of pt)) ∨
-                   n ∈ Poly.car (Frac.den (frac_of pt)) → x ∈ n → f x = g x.
+  have A' : ∀ n x, n ∈ Poly.car (Frac.num (to_frac pt)) ∨
+                   n ∈ Poly.car (Frac.den (to_frac pt)) → x ∈ n → f x = g x.
     by move=> n x nr xn; apply: h; apply: (A n x nr xn).
   rewrite (poly_size_with_ext f g (Frac.num _));
     last by move=> n x nr; apply: A'; left.
   rewrite (poly_size_with_ext f g (Frac.den _)) //.
   by move=> n x nr; apply: A'; right.
-case X: (is_exp pt).
-  rewrite /base /expo X.
-  case: pt h M X => [o|o t|o t1 t2] h //= _ _.
-  have h1 : f t1 = g t1 by apply: h => /=; lia.
-  have h2 : f t2 = g t2 by apply: h => /=; lia.
-  by rewrite h1 h2.
 case D: (is_dh pt).
   have [K V] := gall_ok _ _ _ (gall_height pt ltac:(by rewrite D)).
   rewrite (dh_size_with_ext f g) //.
   - by move=> k /K; apply: h.
   - by move=> k; apply: Frac.all_vars_impl (V k) => x; apply: h.
-case: pt h {M X D} => [o|o t|o t1 t2] h //=.
+case: pt h {M D} => [o|o t|o t1 t2] h //=.
 - by rewrite h //=; lia.
 - have h1 : f t1 = g t1 by apply: h => /=; lia.
   have h2 : f t2 = g t2 by apply: h => /=; lia.
@@ -234,30 +227,20 @@ Lemma tsize_free pt : is_non_free pt = false →
 Proof. by rewrite tsize_unfold; case: pt => [[]|[] ?|[] ? ?]. Qed.
 
 Lemma tsize_mod pt : is_mod pt →
-  tsize pt = S (poly_size (Frac.num (frac_of pt)) +
-                poly_size (Frac.den (frac_of pt))).
+  tsize pt = S (poly_size (Frac.num (to_frac pt)) +
+                poly_size (Frac.den (to_frac pt))).
 Proof. by rewrite tsize_unfold /tsize_body; case: (is_mod pt). Qed.
 
-Lemma tsize_exp pt :
-  is_exp pt → tsize pt = S (tsize (base pt) + tsize (expo pt)).
+Lemma tsize_dh pt : is_dh pt → tsize pt = S (dh_size (to_vec pt)).
 Proof.
-move=> xe; have /Is_true_negb M := is_exp_Nmod _ xe.
-rewrite tsize_unfold /tsize_body M.
-by case: (is_exp pt) xe.
-Qed.
-
-Lemma tsize_gmul pt :
-  is_dh pt → negb (is_exp pt) → tsize pt = S (dh_size (dh_map pt)).
-Proof.
-move=> /Is_true_true_1 D /Is_true_negb X.
-by rewrite tsize_unfold /tsize_body (dh_not_mod _ D) X D.
+move=> /Is_true_true_1 D.
+by rewrite tsize_unfold /tsize_body (dh_not_mod _ D) D.
 Qed.
 
 Lemma tsize_pos pt : 0 < tsize pt.
 Proof.
 rewrite tsize_unfold /tsize_body.
 case: (is_mod pt) => /=; first lia.
-case: (is_exp pt) => /=; first lia.
 case: (is_dh pt) => /=; first lia.
 by case: pt => * /=; lia.
 Qed.
@@ -299,42 +282,25 @@ Qed.
 
 (** ** Sizes of encodings *)
 
-Lemma tsize_mod_of_frac_le r :
-  wf_frac r →
-  tsize (mod_of_frac r) ≤ S (poly_size (Frac.num r) + poly_size (Frac.den r)).
+Lemma tsize_mk_exp_mono b n :
+  negb (is_dh b) → wf_frac (Poly.mono n) →
+  tsize (mk_exp b (Poly.mono n)) ≤ S (S (tsize b + S (mono_size n))).
 Proof.
-move=> ar; case M: (is_mod (mod_of_frac r)).
-  by rewrite (tsize_mod (mod_of_frac r) ltac:(by rewrite M))
-    (frac_of_mod_of_frac _ ar).
-have [a [-> ->]] := mod_of_frac_Nmod _ M.
-rewrite Frac.num_of_poly Frac.den_of_poly Poly.varE poly_size_monoE.
-rewrite poly_size_one mono_size_singleton; lia.
-Qed.
-
-Lemma tsize_mk_exp b r n :
-  r ≠ Frac.one → wf_frac r → Frac.num r = Poly.mono n →
-  tsize (mk_exp b r) = S (tsize b + tsize (mod_of_frac r)).
-Proof.
-move=> n1 ar nr.
-have xe : is_exp (mk_exp b r).
-  by rewrite (is_exp_mk_exp _ _ n1 ar) nr Poly.is_mono_mono.
-by rewrite (tsize_exp _ xe) (base_mk_exp _ _ _ n1 ar nr)
-  (expo_mk_exp _ _ _ n1 ar nr).
-Qed.
-
-Lemma tsize_mk_exp_le b r n :
-  wf_frac r → Frac.num r = Poly.mono n →
-  tsize (mk_exp b r) ≤ S (tsize b + tsize (mod_of_frac r)).
-Proof.
-move=> ar en; case: (decide (r = Frac.one)) => [->|n1].
-  by rewrite /mk_exp bool_decide_eq_true_2 //; lia.
-rewrite (tsize_mk_exp _ _ _ n1 ar en); lia.
+move=> bD wr; rewrite /mk_exp; case: bool_decide_reflect => [_|n1]; first lia.
+have nz : (Poly.mono n : frac) ≠ Frac.zero.
+  by apply: Frac.mono_num_neq0; exists n; rewrite Frac.num_of_poly.
+rewrite (tsize_dh (PT2 O2Exp b (of_frac (Poly.mono n)))) // to_vec_O2Exp.
+rewrite (to_frac_of_frac _ wr) (to_vec_Ndh _ bD) Vec.scale_singleton.
+rewrite (left_id Frac.one Frac.mul) /dh_size_with FMap.to_list_singleton //=.
+rewrite /entry_size_with Frac.num_of_poly Frac.den_of_poly Poly.car_mono.
+rewrite SMS.pos_singleton SMS.neg_singleton MSet.elements_singleton.
+rewrite MSet.elements_empty /= /factor_size_with poly_size_one; lia.
 Qed.
 
 (** ** Sizes of the variables of fractions *)
 
 Lemma tsize_vars_lt pt x :
-  is_mod pt → x ∈ Frac.vars (frac_of pt) → tsize x < tsize pt.
+  is_mod pt → x ∈ Frac.vars (to_frac pt) → tsize x < tsize pt.
 Proof.
 move=> M; rewrite /Frac.vars (tsize_mod _ M) elem_of_app.
 case=> /Poly.elem_of_vars [m [mr /MSet.elem_of_elements xm]].

@@ -21,7 +21,7 @@
 
     Soundness compares the readings of normal forms ([normalize_sound]).
     Completeness shows that every pre-term is equivalent to its normal form
-    ([term_equiv_normalize]): [mod_of_frac] and [dh_of] are [Frac.eval] and
+    ([term_equiv_normalize]): [of_frac] and [of_vec] are [Frac.eval] and
     [Vec.eval] in pre-term syntax, so they respect the operations up to [∼]
     by the generic laws ([Frac.eval_add], [Vec.eval_add]) once nonzero
     polynomials evaluate to units ([poly_unit]) and exponentiation is a
@@ -81,8 +81,8 @@ where "x ∼ y" := (term_equiv x y).
 
 (** ** Readings of normal forms *)
 
-Definition fval t : frac := frac_of (normalize t).
-Definition gval t : dhmap := dh_map (normalize t).
+Definition fval t : frac := to_frac (normalize t).
+Definition gval t : dhmap := to_vec (normalize t).
 
 Section Values.
 
@@ -91,74 +91,74 @@ Add Field flat_frac_field : (Frac.frac_field_theory (T := pre_term)).
 
 Implicit Types (r : frac) (m : dhmap).
 
-Lemma normalize_fvalE t : normalize t = mod_of_frac (fval t).
-Proof. by rewrite /fval mod_of_frac_frac_of //; exact: wf_normalize. Qed.
+Lemma normalize_fvalE t : normalize t = of_frac (fval t).
+Proof. by rewrite /fval of_frac_to_frac //; exact: wf_normalize. Qed.
 
-Lemma normalize_gvalE t : normalize t = dh_of (gval t).
-Proof. by rewrite /gval dh_of_dh_map //; exact: wf_normalize. Qed.
+Lemma normalize_gvalE t : normalize t = of_vec (gval t).
+Proof. by rewrite /gval of_vec_to_vec //; exact: wf_normalize. Qed.
 
 Lemma fval_ok t : wf_frac (fval t).
-Proof. exact: frac_of_atoms (wf_normalize t). Qed.
+Proof. exact: to_frac_atoms (wf_normalize t). Qed.
 
 Lemma gval_ok t : wf_dh (gval t).
-Proof. exact: wf_dh_map (wf_normalize t). Qed.
+Proof. exact: wf_to_vec (wf_normalize t). Qed.
 
 Lemma fval_zero : fval PZero = Frac.zero.
 Proof.
-rewrite /fval normalize_zero frac_of_mod_of_frac //.
+rewrite /fval normalize_zero to_frac_of_frac //.
 exact: Frac.all_vars_zero.
 Qed.
 
 Lemma fval_one : fval POne = Frac.one.
 Proof.
-rewrite /fval normalize_one frac_of_mod_of_frac //.
+rewrite /fval normalize_one to_frac_of_frac //.
 exact: Frac.all_vars_one.
 Qed.
 
 Lemma fval_opp t : fval (POpp t) = Frac.opp (fval t).
 Proof.
-rewrite /fval normalize_opp frac_of_mod_of_frac //.
+rewrite /fval normalize_opp to_frac_of_frac //.
 by apply: Frac.all_vars_opp; apply: fval_ok.
 Qed.
 
 Lemma fval_inv t : fval (PInv t) = Frac.inv (fval t).
 Proof.
-rewrite /fval normalize_inv frac_of_mod_of_frac //.
+rewrite /fval normalize_inv to_frac_of_frac //.
 by apply: Frac.all_vars_inv; apply: fval_ok.
 Qed.
 
 Lemma fval_add t1 t2 : fval (PAdd t1 t2) = Frac.add (fval t1) (fval t2).
 Proof.
-rewrite /fval normalize_add frac_of_mod_of_frac //.
+rewrite /fval normalize_add to_frac_of_frac //.
 by apply: Frac.all_vars_add; apply: fval_ok.
 Qed.
 
 Lemma fval_mul t1 t2 : fval (PMul t1 t2) = Frac.mul (fval t1) (fval t2).
 Proof.
-rewrite /fval normalize_mul frac_of_mod_of_frac //.
+rewrite /fval normalize_mul to_frac_of_frac //.
 by apply: Frac.all_vars_mul; apply: fval_ok.
 Qed.
 
 Lemma gval_gone : gval PGOne = ∅.
 Proof.
-rewrite /gval normalize_gone dh_map_dh_of //; exact: wf_dh_empty.
+rewrite /gval normalize_gone to_vec_of_vec //; exact: wf_dh_empty.
 Qed.
 
 Lemma gval_ginv t : gval (PGInv t) = Vec.opp (gval t).
 Proof.
-rewrite /gval normalize_ginv dh_map_dh_of //.
+rewrite /gval normalize_ginv to_vec_of_vec //.
 by apply: wf_dh_opp; apply: gval_ok.
 Qed.
 
 Lemma gval_gmul t1 t2 : gval (PGMul t1 t2) = Vec.add (gval t1) (gval t2).
 Proof.
-rewrite /gval normalize_gmul dh_map_dh_of //.
+rewrite /gval normalize_gmul to_vec_of_vec //.
 by apply: wf_dh_add; apply: gval_ok.
 Qed.
 
 Lemma gval_exp t1 t2 : gval (PExp t1 t2) = Vec.scale (fval t2) (gval t1).
 Proof.
-rewrite /gval normalize_exp dh_map_dh_of //.
+rewrite /gval normalize_exp to_vec_of_vec //.
 by apply: wf_dh_scale; [apply: fval_ok|apply: gval_ok].
 Qed.
 
@@ -288,9 +288,9 @@ move=> h.
 have hp : wf_frac (Frac.of_poly p).
   apply: Frac.all_vars_of_poly => m x mp xm; apply: h.
   by apply/Poly.elem_of_vars; exists m.
-have -> : encode_poly p = mod_of_frac (Frac.of_poly p).
-  by rewrite /mod_of_frac Frac.eval_of_poly.
-by rewrite /fval normalize_wf ?frac_of_mod_of_frac //; exact: wf_mod_of_frac.
+have -> : encode_poly p = of_frac (Frac.of_poly p).
+  by rewrite /of_frac Frac.eval_of_poly.
+by rewrite /fval normalize_wf ?to_frac_of_frac //; exact: wf_of_frac.
 Qed.
 
 Lemma fval_neq0 t : fval t ≠ Frac.zero → normalize t ≠ normalize PZero.
@@ -322,18 +322,18 @@ by rewrite (E_mul_inv a nz); ring.
 Qed.
 
 Lemma ef_add r1 r2 : wf_frac r1 → wf_frac r2 →
-  PAdd (mod_of_frac r1) (mod_of_frac r2) ∼ mod_of_frac (Frac.add r1 r2).
+  PAdd (of_frac r1) (of_frac r2) ∼ of_frac (Frac.add r1 r2).
 Proof. by move=> h1 h2; symmetry; apply: (Frac.eval_add poly_unit). Qed.
 
 Lemma ef_mul r1 r2 : wf_frac r1 → wf_frac r2 →
-  PMul (mod_of_frac r1) (mod_of_frac r2) ∼ mod_of_frac (Frac.mul r1 r2).
+  PMul (of_frac r1) (of_frac r2) ∼ of_frac (Frac.mul r1 r2).
 Proof. by move=> h1 h2; symmetry; apply: (Frac.eval_mul poly_unit). Qed.
 
-Lemma ef_opp r : POpp (mod_of_frac r) ∼ mod_of_frac (Frac.opp r).
+Lemma ef_opp r : POpp (of_frac r) ∼ of_frac (Frac.opp r).
 Proof. by symmetry; apply: Frac.eval_opp. Qed.
 
 Lemma ef_inv r : wf_frac r →
-  PInv (mod_of_frac r) ∼ mod_of_frac (Frac.inv r).
+  PInv (of_frac r) ∼ of_frac (Frac.inv r).
 Proof. by move=> h; symmetry; apply: (Frac.eval_inv poly_unit). Qed.
 
 End FieldClosure.
@@ -362,8 +362,8 @@ Qed.
 Lemma exp_zero b : PExp b PZero ∼ PGOne.
 Proof. by apply: gmul_idem; rewrite E_exp_add E_add_zero; reflexivity. Qed.
 
-(** Exponentiation is the scalar action of [dh_of] ([Vec.eval]). *)
-Local Abbreviation act := (λ r b, PExp b (mod_of_frac r)).
+(** Exponentiation is the scalar action of [of_vec] ([Vec.eval]). *)
+Local Abbreviation act := (λ r b, PExp b (of_frac r)).
 
 #[local] Instance act_proper r : Proper (term_equiv ==> term_equiv) (act r).
 Proof. by move=> x y e; apply: E_PT2. Qed.
@@ -371,8 +371,8 @@ Proof. by move=> x y e; apply: E_PT2. Qed.
 #[local] Instance dh_action : Vec.IsAction term_equiv PGMul PGOne act wf_frac.
 Proof.
 split.
-- by move=> x; rewrite /= mod_of_frac_zero; apply: exp_zero.
-- by move=> x; rewrite /= mod_of_frac_one; apply: E_exp_one.
+- by move=> x; rewrite /= of_frac_zero; apply: exp_zero.
+- by move=> x; rewrite /= of_frac_one; apply: E_exp_one.
 - move=> a b x ha hb; rewrite /= -(ef_add _ _ ha hb).
   by symmetry; apply: E_exp_add.
 - by move=> r x y _; apply: E_exp_gmul.
@@ -381,19 +381,19 @@ split.
 Qed.
 
 Lemma ed_mul m1 m2 : wf_dh m1 → wf_dh m2 →
-  PGMul (dh_of m1) (dh_of m2) ∼ dh_of (Vec.add m1 m2).
+  PGMul (of_vec m1) (of_vec m2) ∼ of_vec (Vec.add m1 m2).
 Proof.
 by move=> w1 w2; symmetry; apply: Vec.eval_add => k; exact: wf_dh_atoms.
 Qed.
 
-Lemma ed_inv m : wf_dh m → PGInv (dh_of m) ∼ dh_of (Vec.opp m).
+Lemma ed_inv m : wf_dh m → PGInv (of_vec m) ∼ of_vec (Vec.opp m).
 Proof.
 by move=> w; symmetry; apply: (Vec.eval_opp (i := PGInv)) => k;
   exact: wf_dh_atoms.
 Qed.
 
 Lemma ed_exp m r : wf_dh m → wf_frac r →
-  PExp (dh_of m) (mod_of_frac r) ∼ dh_of (Vec.scale r m).
+  PExp (of_vec m) (of_frac r) ∼ of_vec (Vec.scale r m).
 Proof.
 move=> w hr; symmetry; apply: (Vec.eval_scale (i := PGInv)) => // k.
 exact: wf_dh_atoms.
@@ -407,9 +407,9 @@ Lemma term_equiv_normalize x : x ∼ normalize x.
 Proof.
 elim: x => [o|o x IH|o x1 IH1 x2 IH2].
 - case: o => [n|a| | |]; try reflexivity.
-  + by rewrite normalize_zero mod_of_frac_zero; reflexivity.
-  + by rewrite normalize_one mod_of_frac_one; reflexivity.
-  + by rewrite normalize_gone dh_of_empty; reflexivity.
+  + by rewrite normalize_zero of_frac_zero; reflexivity.
+  + by rewrite normalize_one of_frac_one; reflexivity.
+  + by rewrite normalize_gone of_vec_empty; reflexivity.
 - transitivity (PT1 o (normalize x)); first exact: E_PT1.
   case: o => [kt| | | |]; try reflexivity.
   + by rewrite normalize_opp {1}normalize_fvalE; apply: ef_opp.
