@@ -683,27 +683,10 @@ Definition is_nonce pt := if pt is PT0 (O0Nonce _) then true else false.
     ([TNonFree] in [core/term/base.v]). *)
 Definition is_non_free pt := is_mod pt || is_dh pt.
 
-Lemma is_dh_exp_gmul pt : is_dh pt = is_exp pt || is_gmul pt.
-Proof.
-by rewrite /is_gmul; case: pt => [[]|[] ?|[] ? ?] //=; case: Poly.is_mono.
-Qed.
-
-Lemma Ndh_Nexp pt : negb (is_dh pt) → negb (is_exp pt).
-Proof. by case: pt => [[]|[] ?|[] ? ?]. Qed.
-
-Lemma Ndh_Ngmul pt : negb (is_dh pt) → negb (is_gmul pt).
-Proof. by rewrite /is_gmul; case: (is_dh pt). Qed.
-
 Lemma is_exp_Ngmul pt : is_exp pt → negb (is_gmul pt).
 Proof. by rewrite /is_gmul; case: (is_exp pt); case: (is_dh pt). Qed.
 
-Lemma is_gmul_Nexp pt : is_gmul pt → negb (is_exp pt).
-Proof. by rewrite /is_gmul; case: (is_exp pt); case: (is_dh pt). Qed.
-
 Lemma is_exp_Nmod pt : is_exp pt → negb (is_mod pt).
-Proof. by case: pt => [[]|[] ?|[] ? ?]. Qed.
-
-Lemma is_mod_Ngmul pt : is_mod pt → negb (is_gmul pt).
 Proof. by case: pt => [[]|[] ?|[] ? ?]. Qed.
 
 Lemma Is_true_negb b : negb b ↔ b = false.

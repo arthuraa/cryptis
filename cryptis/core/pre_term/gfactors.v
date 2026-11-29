@@ -1,8 +1,8 @@
 (** Exponentials of pre-terms
 
     The base and the exponent of a power ([base_mk_exp], [expo_mk_exp]), the
-    logarithms of powers ([dh_map_exp]), and the powers of non-products: their
-    base, exponent and logarithms ([dh_map_Ngmul], [exp_frac_Ngmul]). *)
+    logarithms of powers ([dh_map_exp]), and the logarithms of non-products
+    ([dh_map_Ngmul]). *)
 
 From stdpp Require Import sorting list numbers.
 From cryptis Require Import lib.
@@ -31,16 +31,6 @@ move=> n1 ar; rewrite /mk_exp bool_decide_eq_false_2 //.
 by rewrite [is_exp _]/= frac_of_mod_of_frac.
 Qed.
 
-Lemma mk_exp_Ngmul b r n :
-  negb (is_dh b) → wf_frac r →
-  Frac.num r = Poly.mono n → negb (is_gmul (mk_exp b r)).
-Proof.
-move=> gb ar nr; case: (decide (r = Frac.one)) => [e1|n1].
-  by rewrite /mk_exp bool_decide_eq_true_2 //; exact: Ndh_Ngmul.
-rewrite /is_gmul (is_exp_mk_exp _ _ n1 ar) nr.
-by rewrite Poly.is_mono_mono; case: is_dh.
-Qed.
-
 Variant is_exp_spec pt : bool → Prop :=
 | IsExp b e of pt = PT2 O2Exp b e & Poly.is_mono (Frac.num (frac_of e)) = true :
   is_exp_spec pt true
@@ -52,34 +42,9 @@ case E: (is_exp pt); last by constructor; rewrite /base /expo E.
 by case: pt E => [[]|[] ?|[] b e] // E; econstructor.
 Qed.
 
-Lemma base_expN pt : negb (is_exp pt) → base pt = pt.
-Proof. by case: is_expP. Qed.
-
-Lemma expo_expN pt : negb (is_exp pt) → expo pt = one.
-Proof. by case: is_expP. Qed.
-
 Lemma base_exp b e :
   Poly.is_mono (Frac.num (frac_of e)) = true → base (PT2 O2Exp b e) = b.
 Proof. by move=> me; rewrite /base [is_exp _]/= me. Qed.
-
-Lemma base_Nexp pt : wf pt → negb (is_exp (base pt)).
-Proof.
-move=> wpt; case E: (is_exp pt).
-  case: (is_expP pt) E => [b e ept me|//] _.
-  have [_ [_ [_ [_ [_ [gb _]]]]]] := wf_exp_parts _ _ _ wpt ept.
-  by rewrite ept base_exp //; exact: Ndh_Nexp.
-by rewrite (base_expN pt ltac:(by rewrite E)) E.
-Qed.
-
-Lemma is_gmul_base pt : wf pt → is_gmul (base pt) = is_gmul pt.
-Proof.
-move=> wpt; case E: (is_exp pt); last first.
-  by rewrite (base_expN pt ltac:(by rewrite E)).
-have /Is_true_negb -> := is_exp_Ngmul pt ltac:(by rewrite E).
-case: (is_expP pt) E => [b e ept me|//] _.
-have [_ [_ [_ [_ [_ [gb _]]]]]] := wf_exp_parts _ _ _ wpt ept.
-by rewrite ept base_exp //; apply/Is_true_negb; exact: Ndh_Ngmul.
-Qed.
 
 Lemma base_mk_exp b r n :
   r ≠ Frac.one → wf_frac r →
@@ -95,22 +60,6 @@ Lemma expo_mk_exp b r n :
 Proof.
 move=> n1 ar nr; rewrite /expo (is_exp_mk_exp _ _ n1 ar) nr.
 by rewrite /mk_exp bool_decide_eq_false_2 // Poly.is_mono_mono.
-Qed.
-
-Lemma wf_one : wf one.
-Proof. by apply/wfP; exact: mod_of_frac_one. Qed.
-
-Lemma wf_base pt : wf pt → wf (base pt).
-Proof.
-rewrite /base; case: (is_expP pt) => [b e ept _|_ _] wpt //.
-by have [_ [_ [_ [_ [wb _]]]]] := wf_exp_parts _ _ _ wpt ept; rewrite ept.
-Qed.
-
-Lemma wf_expo pt : wf pt → wf (expo pt).
-Proof.
-rewrite /expo; case: (is_expP pt) => [b e ept _|_ _] wpt; last exact: wf_one.
-have [_ [_ [_ [ee [_ [_ ae]]]]]] := wf_exp_parts _ _ _ wpt ept.
-by rewrite ept /= ee; apply: wf_mod_of_frac.
 Qed.
 
 Lemma dh_map_exp_frac b r :
@@ -130,28 +79,9 @@ Proof. by move=> w1 w2 e; rewrite -(dh_of_dh_map _ w1) e dh_of_dh_map. Qed.
 
 Add Ring poly_ring_L : (Poly.poly_ring_theory (T := pre_term)).
 
-(** ** Powers of non-products
+(** ** Non-products
 
-    A non-product is a power of a base that is neither a power nor a product;
-    raising it to a Laurent monomial yields another such power. *)
-
-Lemma base_Ndh pt :
-  wf pt → negb (is_gmul pt) → negb (is_dh (base pt)).
-Proof.
-move=> wpt; rewrite /is_gmul /base.
-case: (is_expP pt) => [b e ept _|_ _] Ng.
-  have [_ [_ [_ [_ [_ [gb _]]]]]] := wf_exp_parts _ _ _ wpt ept.
-  by rewrite ept.
-by move: Ng; case: (is_dh pt).
-Qed.
-
-Lemma mono_num_expo pt :
-  wf pt → negb (is_gmul pt) → Frac.mono_num (frac_of (expo pt)).
-Proof.
-move=> wpt Ng; rewrite /expo; case: (is_expP pt) => [b e ept me|_ _].
-  by rewrite ept /=; apply/Poly.is_monoP; rewrite me.
-by rewrite frac_of_one; exists ∅; rewrite Frac.num_one Poly.oneE.
-Qed.
+    The DH map of a non-product is concentrated at its base. *)
 
 Lemma dh_map_Ngmul pt :
   wf pt → negb (is_gmul pt) → dh_map pt = {[base pt := frac_of (expo pt)]}.
@@ -161,33 +91,6 @@ case: (is_expP pt) => [b e ept _|_ _] Ng.
   by have [em _] := wf_exp_parts _ _ _ wpt ept; rewrite em ept.
 rewrite frac_of_one dh_map_Ndh //.
 by move: Ng; case: (is_dh pt).
-Qed.
-
-Lemma exp_frac_Ngmul b r :
-  wf b → negb (is_gmul b) → Frac.mul (frac_of (expo b)) r ≠ Frac.zero →
-  exp_frac b r = mk_exp (base b) (Frac.mul (frac_of (expo b)) r).
-Proof.
-move=> wb Nb nr.
-rewrite /exp_frac (dh_map_Ngmul _ wb Nb).
-have -> : Vec.scale r {[base b := frac_of (expo b)]} =
-          {[base b := Frac.mul (frac_of (expo b)) r]}.
-  apply/FMap.fmap_eq => k; rewrite Vec.lookup_scale !FMap.lookup_singleton.
-  by case: bool_decide => //; rewrite Frac.mul_zero_l.
-exact: dh_of_singleton.
-Qed.
-
-Lemma mk_exp_mono_num b r :
-  negb (is_dh b) → wf_frac r →
-  Frac.mono_num r →
-  negb (is_gmul (mk_exp b r)) ∧ base (mk_exp b r) = b ∧
-  expo (mk_exp b r) = mod_of_frac r.
-Proof.
-move=> gb ar [n en]; split; first exact: (mk_exp_Ngmul _ _ _ gb ar en).
-case: (decide (r = Frac.one)) => [->|n1].
-- have nb := Ndh_Nexp _ gb.
-  rewrite /mk_exp bool_decide_eq_true_2 // (base_expN _ nb) (expo_expN _ nb).
-  by rewrite mod_of_frac_one.
-- by rewrite (base_mk_exp _ _ _ n1 ar en) (expo_mk_exp _ _ _ n1 ar en).
 Qed.
 
 End Exponentials.

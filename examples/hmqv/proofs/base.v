@@ -51,17 +51,18 @@ Unset Printing Implicit Defensive.
 Definition hash_result (tag : string) (val : term) : term :=
   THash (Spec.tag (Tag $ hmqvN.@tag) val).
 
-Lemma gNX : negb (is_exp g). Proof. by []. Qed.
-Lemma gNm : negb (is_gmul g). Proof. by []. Qed.
+Lemma gD : negb (is_dh g). Proof. by []. Qed.
 
 Lemma tags : "init"%string ≠ "resp"%string. Proof. by []. Qed.
 Lemma tags' : "resp"%string ≠ "init"%string. Proof. by []. Qed.
 
 Lemma TExp_g_inj (p p' : nonce) : TExp g p = TExp g p' → p = p'.
-Proof. by move/(TExp_injr (Ngmul_neq_unit gNm)) => - [] ->. Qed.
+Proof. by move/(TExp_injr (Ndh_neq_unit gD)) => - [] ->. Qed.
 
 #[local] Lemma TExp_g_neq_one (p : nonce) : TExp g p ≠ one.
-Proof. exact: Ngmul_neq_unit (Ngmul_TExp gNm (mono_num_atom (TNonce p) I)). Qed.
+Proof.
+exact: TExp_neq_unit (Ndh_neq_unit gD) (atom_frac_neq0 (t := TNonce p) I).
+Qed.
 
 Record sess_info := SessInfo {
   si_init : term;          (* the initiator's long-term public key *)
@@ -113,7 +114,7 @@ Proof.
 exists p_a, x_a, (TExp g p_b), X_b.
 split; first done.
 split; first exact: TExp_g_neq_one.
-exact: hmqv_K_neq_unit gNX gNm.
+exact: hmqv_K_neq_unit gD.
 Qed.
 
 Lemma resp_session_vetted (p_a : nonce) X_a (p_b x_b : nonce) :
@@ -122,7 +123,7 @@ Proof.
 exists (TExp g p_a), X_a, p_b, x_b.
 split; first done.
 split; first exact: TExp_g_neq_one.
-exact: hmqv_K_neq_unit gNX gNm.
+exact: hmqv_K_neq_unit gD.
 Qed.
 
 Definition si_key si : senc_key :=
@@ -146,10 +147,10 @@ Proof.
 case: rl => /=.
 - move=> [? [? [? [? [-> [nP nK]]]]]] [? [? [? [? [-> [nP' _]]]]]].
   move=> /si_key_inj; rewrite /init_si /= => eK.
-  by have [_ [-> _]] := hmqv_K_inj gNX gNm tags nP nP' nK eK.
+  by have [_ [-> _]] := hmqv_K_inj gD tags nP nP' nK eK.
 - move=> [? [? [? [? [-> [nP nK]]]]]] [? [? [? [? [-> [nP' _]]]]]].
   move=> /si_key_inj; rewrite /resp_si /= => eK.
-  by have [_ [-> _]] := hmqv_K_inj gNX gNm tags' nP nP' nK eK.
+  by have [_ [-> _]] := hmqv_K_inj gD tags' nP nP' nK eK.
 Qed.
 
 (** With a vetted initiator long-term key, the key of a responder's session
@@ -161,10 +162,10 @@ Lemma resp_si_inj_vetted (p_a : nonce) X_a (p_b x_b : nonce) si :
 Proof.
 move=> [P_a' [X_a' [p_b' [x_b' [-> [nP' _]]]]]] /si_key_inj.
 rewrite /resp_si /= => eK.
-have [? [? eP]] := hmqv_K_inj gNX gNm tags' (@TExp_g_neq_one p_a) nP'
-                     (hmqv_K_neq_unit gNX gNm) eK.
+have [? [? eP]] := hmqv_K_inj gD tags' (@TExp_g_neq_one p_a) nP'
+                     (hmqv_K_neq_unit gD) eK.
 subst p_b' x_b' P_a'.
-by have [_ [_ [_ ->]]] := hmqv_K_inj_vetted gNX gNm tags' eK.
+by have [_ [_ [_ ->]]] := hmqv_K_inj_vetted gD tags' eK.
 Qed.
 
 Class hmqvGpreS Σ := HmqvGPreS {
@@ -223,7 +224,7 @@ Lemma hmqv_key_public (p : nonce) : hmqv_key p -∗ public (TExp g p).
 Proof.
 iIntros "[#m_p #pred_p]".
 have Nm : negb (is_mod (TNonce p)) by [].
-iApply (public_dh_share gNX gNm Nm with "[] m_p pred_p").
+iApply (public_dh_share gD Nm with "[] m_p pred_p").
 by rewrite public_TInt.
 Qed.
 
@@ -369,7 +370,7 @@ iDestruct (term_token_difference _ (↑hmqvN.@"usage") with "tok_N")
 iDestruct (term_token_difference _ (↑hmqvN.@"compromised") with "tok_N")
   as "[tok_comp _]"; first solve_ndisj.
 iApply ("post" with "eph [] tok_ready tok_usage tok_comp tok").
-by iApply (public_dh_share gNX gNm Nm_x with "p_g m_x pred_x").
+by iApply (public_dh_share gD Nm_x with "p_g m_x pred_x").
 Qed.
 
 (** The responder records the usage of a session on its share, where the hash
@@ -519,7 +520,7 @@ iSplit; iModIntro.
   + rewrite public_of_list /=.
     iDestruct "p_t" as "[p_σ _]".
     iDestruct (@public_hmqv_K_honest _ _ _ hmqvN g "resp" "init" p_b x_b p_a x_a
-                 gNX gNm tags' with "key_pb key_xb key_pa key_xa p_σ")
+                 gD tags' with "key_pb key_xb key_pa key_xa p_σ")
       as "[[_ #p]|[_ #p]]".
     * iDestruct ("s_xb" with "p") as "f". iNext. by iDestruct "f" as "[]".
     * iDestruct ("s_xa" with "p") as "f". iNext. by iDestruct "f" as "[]".

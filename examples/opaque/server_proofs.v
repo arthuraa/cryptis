@@ -283,9 +283,8 @@ wp_apply wp_send => //.
     iIntros "!> %k %μ %kα %μA #p_t". iApply "Hexpk_s". iIntros "!> !>".
     iExists k; iSplit; first by iApply (big_sepS_elem_of with "queried").
     have kD := log_neq0_Ndh (proj1 (elem_of_bases _ _) kα).
-    have [Nm _] := TExp_mono_spec kD μA.
-    rewrite (base_TExp Nm (mono_num_atom (TNonce k_s) I)).
-    by rewrite (base_TExp_mono kD μA).
+    iPureIntro; rewrite bases_TExp ?bases_TExp_mono //.
+    exact: (atom_frac_neq0 (t := TNonce k_s) I).
   - iApply public_TExp_iff => //.
     do !iSplit => //.
     + by iApply minted_TInt.
@@ -363,7 +362,7 @@ iAssert (|={⊤}=> session (pw_of uid) ρ Resp si ∗
       iDestruct "p_t" as "(p_K' & _)".
       have tags : "e"%string ≠ "d"%string by [].
       iDestruct (@public_hmqv_K_forged _ _ _ opN g "e" "d" p_s x_s p_u
-                   P_s (TExp g x_s) X_u I I tags
+                   P_s (TExp g x_s) X_u I tags
                    with "Hkeyp_s key_xs Hkeyp_u p_K'")
         as "[p|[_ p]]".
       - by iApply "Hprivp_u".

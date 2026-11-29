@@ -332,34 +332,24 @@ rewrite unlock unfold_fold PreTerm.normalize_wf //.
 by apply: PreTerm.wf_exp.
 Qed.
 
-Definition base t := fold_term (PreTerm.base (unfold_term t)).
-
 Definition is_nonce t :=
   if t is TNonce _ then true else false.
-
-Definition is_exp t :=
-  if t is TNonFree pt _ _ then PreTerm.is_exp pt else false.
 
 Definition is_mod t :=
   if t is TNonFree pt _ _ then PreTerm.is_mod pt else false.
 
-Definition is_gmul t :=
-  if t is TNonFree pt _ _ then PreTerm.is_gmul pt else false.
+(** A DH term is a power or a group product; a base is any other term. *)
+Definition is_dh t :=
+  if t is TNonFree pt _ _ then PreTerm.is_dh pt else false.
 
 Lemma is_nonce_unfold t : is_nonce t = PreTerm.is_nonce (unfold_term t).
 Proof. by case: t => //= pt _ nf; move: nf; case: pt => [[]|? ?|? ? ?]. Qed.
 
-Lemma is_exp_unfold t : is_exp t = PreTerm.is_exp (unfold_term t).
-Proof. by case: t. Qed.
-
 Lemma is_mod_unfold t : is_mod t = PreTerm.is_mod (unfold_term t).
 Proof. by case: t. Qed.
 
-Lemma is_gmul_unfold t : is_gmul t = PreTerm.is_gmul (unfold_term t).
+Lemma is_dh_unfold t : is_dh t = PreTerm.is_dh (unfold_term t).
 Proof. by case: t. Qed.
-
-Lemma unfold_base t : unfold_term (base t) = PreTerm.base (unfold_term t).
-Proof. rewrite /base fold_termK //; exact: PreTerm.wf_base. Qed.
 
 (** [frac_of t] is the fraction that [t] denotes, over its atoms.  It is
     injective ([frac_of_inj]) and turns products, sums and inverses into field
@@ -595,54 +585,6 @@ rewrite /TOpp unfold_TFrac; last by apply: Frac.all_vars_opp;
 by rewrite (Frac.map_opp _ unfold_term_inj) unfold_frac_of.
 Qed.
 
-(** ** Monic exponents
-
-    An exponent is monic when the numerator of its fraction is a monomial
-    with coefficient [1].  Raising a non-product to a monic exponent gives a
-    power of the same base ([TExp_Ngmul]); other exponents, such as sums, can
-    give group products. *)
-Definition mono_num e := Frac.mono_num (frac_of e).
-
-#[local] Lemma mono_num_map r :
-  Frac.mono_num (Frac.map unfold_term r) ↔ Frac.mono_num r.
-Proof.
-rewrite /Frac.mono_num
-  (Frac.num_map unfold_term fold_term unfold_termK (λ a b h, h)).
-split=> -[n en].
-- exists (MSet.map fold_term n).
-  rewrite -Poly.map_mono -en Poly.map_map Poly.map_id_ext //.
-  by move=> m x _ _; exact: unfold_termK.
-- by exists (MSet.map unfold_term n); rewrite en Poly.map_mono.
-Qed.
-
-Lemma TExp_Ngmul b e :
-  negb (is_gmul b) → mono_num e →
-  negb (is_gmul (TExp b e)) ∧ base (TExp b e) = base b.
-Proof.
-move=> Nb me; have wb := wf_unfold_term b.
-have Nb' : negb (PreTerm.is_gmul (unfold_term b)) by rewrite -is_gmul_unfold.
-have me' : Frac.mono_num (pre_frac e).
-  by rewrite -unfold_frac_of; apply/mono_num_map.
-set R := Frac.mul (PreTerm.frac_of (PreTerm.expo (unfold_term b))) (pre_frac e).
-have mR : Frac.mono_num R.
-  exact: Frac.mono_num_mul _ _ (PreTerm.mono_num_expo _ wb Nb') me'.
-have nz : R ≠ Frac.zero := Frac.mono_num_neq0 _ mR.
-have E : unfold_term (TExp b e) =
-         PreTerm.mk_exp (PreTerm.base (unfold_term b)) R.
-  by rewrite unfold_TExp /PreTerm.exp (PreTerm.exp_frac_Ngmul _ _ wb Nb' nz).
-have gb := PreTerm.base_Ndh _ wb Nb'.
-have ar : PreTerm.wf_frac R.
-  apply: Frac.all_vars_mul.
-    exact: PreTerm.frac_of_atoms (PreTerm.wf_expo _ wb).
-  exact: PreTerm.frac_of_atoms (wf_unfold_term e).
-have [N [B _]] := PreTerm.mk_exp_mono_num _ _ gb ar mR.
-split; first by rewrite is_gmul_unfold E.
-by apply: unfold_term_inj; rewrite !unfold_base E B.
-Qed.
-
-Arguments TExp_Ngmul [b e].
-
-
 (** ** Diffie-Hellman maps and logarithms
 
     [log k t] is the exponent of the base [k] in [t], read off [dh_map t];
@@ -727,17 +669,6 @@ rewrite /bases E elem_of_map; split.
   exact/FMap.elem_of_supp.
 Qed.
 
-(* A non-product has a monic, hence nonzero, logarithm at its base. *)
-Lemma Ngmul_neq_unit t : negb (is_gmul t) → t ≠ TGOne.
-Proof.
-rewrite is_gmul_unfold => Nt e.
-apply: (Frac.mono_num_neq0 _ (PreTerm.mono_num_expo _ (wf_unfold_term t) Nt)).
-have H : dh_map TGOne !!! PreTerm.base (unfold_term t) = Frac.zero.
-  by rewrite dh_map_TGOne FMap.lookup_empty.
-rewrite -e /dh_map (PreTerm.dh_map_Ngmul _ (wf_unfold_term t) Nt) in H.
-by rewrite FMap.lookup_singleton bool_decide_eq_true_2 in H.
-Qed.
-
 (** *** Fundamental laws of logarithms
 
     The other laws are derived in [algebra.v]. *)
@@ -786,13 +717,10 @@ by rewrite dh_map_TExp unfold_frac_of.
 Qed.
 
 Lemma frac_of_log_atom k u :
-  negb (is_exp u) → negb (is_gmul u) →
+  negb (is_dh u) →
   frac_of (log k u) = if bool_decide (u = k) then Frac.one else Frac.zero.
 Proof.
-rewrite is_exp_unfold is_gmul_unfold => uX uG.
-have G : negb (PreTerm.is_dh (unfold_term u)).
-  rewrite PreTerm.is_dh_exp_gmul; move: uX uG.
-  by case: (PreTerm.is_exp _); case: (PreTerm.is_gmul _).
+rewrite is_dh_unfold => G.
 apply: (Frac.map_inj unfold_term unfold_term_inj).
 rewrite unfold_frac_of pre_frac_log /dh_map (PreTerm.dh_map_Ndh _ G).
 rewrite FMap.lookup_singleton.
@@ -803,16 +731,12 @@ have ne' : unfold_term k ≠ unfold_term u.
 by rewrite bool_decide_eq_false_2 // Frac.map_zero.
 Qed.
 
-Lemma log_neq0_base k t :
-  frac_of (log k t) ≠ Frac.zero → negb (is_exp k) ∧ negb (is_gmul k).
+Lemma log_neq0_Ndh k t : frac_of (log k t) ≠ Frac.zero → negb (is_dh k).
 Proof.
 move=> nz.
 have nr : dh_map t !!! unfold_term k ≠ Frac.zero.
   rewrite -pre_frac_log -unfold_frac_of -(Frac.map_zero unfold_term).
   by move=> /(Frac.map_inj _ unfold_term_inj).
 have [_ [gk _]] := PreTerm.wf_dh_map _ (wf_unfold_term t) _ nr.
-rewrite is_exp_unfold is_gmul_unfold.
-move: gk; rewrite PreTerm.is_dh_exp_gmul.
-by case: (PreTerm.is_exp _); case: (PreTerm.is_gmul _).
+by rewrite is_dh_unfold.
 Qed.
-

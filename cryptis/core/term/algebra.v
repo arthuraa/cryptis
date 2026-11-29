@@ -20,7 +20,7 @@ Implicit Types (t k : term) (ts : list term).
     follow from field identities.  The group laws of [TGMul] and [TExp]
     follow from logarithms, and the last sections relate the atoms of terms
     ([atoms]) to the variables of their fractions ([elem_of_atoms_frac]) and
-    describe the powers of bases by monomials ([TExp_mono_spec]). *)
+    describe the powers of bases by monomials ([bases_TExp_mono]). *)
 
 Section Exponents.
 
@@ -80,12 +80,6 @@ Qed.
 End Exponents.
 
 (** ** Atoms as exponents *)
-
-Lemma mono_num_atom e : negb (is_mod e) → mono_num e.
-Proof.
-move=> Nm; rewrite /mono_num frac_of_Nmod //.
-by exists {[+ e +]}; rewrite Frac.varE Frac.num_of_poly Poly.varE.
-Qed.
 
 Lemma is_mod_TInv_atom t : negb (is_mod t) → is_mod (TInv t).
 Proof.
@@ -273,49 +267,6 @@ Qed.
 
 End Group.
 
-(** ** Powers of non-products *)
-
-Lemma is_exp_Nmod t : is_exp t -> negb (is_mod t).
-Proof. rewrite is_exp_unfold is_mod_unfold; exact: PreTerm.is_exp_Nmod. Qed.
-
-Lemma is_exp_Ngmul t : is_exp t -> negb (is_gmul t).
-Proof. rewrite is_exp_unfold is_gmul_unfold; exact: PreTerm.is_exp_Ngmul. Qed.
-
-Lemma is_mod_Ngmul t : is_mod t -> negb (is_gmul t).
-Proof. rewrite is_mod_unfold is_gmul_unfold; exact: PreTerm.is_mod_Ngmul. Qed.
-
-Lemma is_mod_Nexp t : is_mod t -> negb (is_exp t).
-Proof.
-rewrite is_mod_unfold is_exp_unfold.
-by case: (unfold_term t) => [[]|[] ?|[] ? ?].
-Qed.
-
-Lemma is_gmul_Nexp t : is_gmul t → negb (is_exp t).
-Proof. rewrite is_gmul_unfold is_exp_unfold; exact: PreTerm.is_gmul_Nexp. Qed.
-
-Lemma base_expN t : negb (is_exp t) → base t = t.
-Proof.
-rewrite is_exp_unfold => tNx; apply: unfold_term_inj.
-rewrite unfold_base; exact: PreTerm.base_expN.
-Qed.
-
-Lemma base_Nexp t : negb (is_exp (base t)).
-Proof. rewrite is_exp_unfold unfold_base; exact: PreTerm.base_Nexp. Qed.
-
-Lemma base_idem t : base (base t) = base t.
-Proof. exact: base_expN (base_Nexp t). Qed.
-
-Lemma is_gmul_base t : is_gmul (base t) = is_gmul t.
-Proof. rewrite !is_gmul_unfold unfold_base; exact: PreTerm.is_gmul_base. Qed.
-
-Lemma Ngmul_TExp b e :
-  negb (is_gmul b) → mono_num e → negb (is_gmul (TExp b e)).
-Proof. by move=> Nb me; case: (TExp_Ngmul Nb me). Qed.
-
-Lemma base_TExp b e :
-  negb (is_gmul b) → mono_num e → base (TExp b e) = base b.
-Proof. by move=> Nb me; case: (TExp_Ngmul Nb me). Qed.
-
 (** ** Atoms *)
 
 Lemma atoms_TInv t y : y ∈ atoms (TInv t) ↔ y ∈ atoms t.
@@ -376,21 +327,55 @@ Qed.
 (** ** Logarithms of atoms *)
 
 Lemma log_atom k u :
-  negb (is_exp u) → negb (is_gmul u) →
-  log k u = if bool_decide (u = k) then TOne else TZero.
+  negb (is_dh u) → log k u = if bool_decide (u = k) then TOne else TZero.
 Proof.
-move=> uX uG; apply: frac_of_inj; rewrite frac_of_log_atom //.
+move=> uD; apply: frac_of_inj; rewrite frac_of_log_atom //.
 by case: bool_decide; rewrite ?frac_of_TOne ?frac_of_TZero.
 Qed.
 
 Lemma log_TExp_atom k u e :
-  negb (is_exp u) → negb (is_gmul u) →
+  negb (is_dh u) →
   log k (TExp u e) = if bool_decide (u = k) then e else TZero.
 Proof.
-move=> uX uG; rewrite log_TExp log_atom //.
+move=> uD; rewrite log_TExp log_atom //.
 case: bool_decide; first exact: TMul_unit_l.
 apply: frac_of_inj.
 by rewrite frac_of_TMul frac_of_TZero Frac.mul_zero_l.
+Qed.
+
+Lemma Ndh_neq_unit t : negb (is_dh t) → t ≠ TGOne.
+Proof.
+move=> tD e; have := log_atom t tD; rewrite bool_decide_eq_true_2 //.
+rewrite {2}e log_TGOne => /(f_equal frac_of).
+rewrite frac_of_TZero frac_of_TOne => e'.
+by apply: Frac.one_neq0; rewrite e'.
+Qed.
+
+Lemma TExp_neq_unit t e : t ≠ TGOne → frac_of e ≠ Frac.zero → TExp t e ≠ TGOne.
+Proof. by move=> nt ne /(TExp_unit_inv ne). Qed.
+
+(** ** Bases *)
+
+Lemma bases_TGOne : bases TGOne = ∅.
+Proof.
+apply: leibniz_equiv => k.
+rewrite elem_of_bases frac_of_log_TGOne elem_of_empty.
+by split=> [/(_ eq_refl)|].
+Qed.
+
+Lemma bases_atom t : negb (is_dh t) → bases t = {[t]}.
+Proof.
+move=> tD; apply: leibniz_equiv => k; rewrite elem_of_bases frac_of_log_atom //.
+rewrite elem_of_singleton; case: bool_decide_reflect => [->|ne].
+  by split=> // _; exact: Frac.one_neq0.
+by split=> [/(_ eq_refl) []|e _]; apply: ne; rewrite e.
+Qed.
+
+Lemma bases_TExp t e : frac_of e ≠ Frac.zero → bases (TExp t e) = bases t.
+Proof.
+move=> ne; apply: leibniz_equiv => k; rewrite !elem_of_bases frac_of_log_TExp.
+split=> nz e0; first by apply: nz; rewrite e0 Frac.mul_zero_l.
+by apply: nz; exact: Frac.mul_eq0_l _ _ e0 ne.
 Qed.
 
 Section Coefficients.
@@ -441,28 +426,15 @@ End Coefficients.
 
 (** ** Monomial powers
 
-    A DH term is a power or a product ([is_dh]); a base is any other term.
     Raising a base [k] to a monomial [ν] of atoms gives a power whose only
     logarithm is [ν], at [k] ([frac_of_log_TExp_mono]). *)
-
-Definition is_dh t := is_exp t || is_gmul t.
 
 Lemma is_dh_Nmod t : is_dh t → negb (is_mod t).
 Proof.
 have := PreTerm.dh_not_mod (unfold_term t).
-rewrite /is_dh is_exp_unfold is_gmul_unfold is_mod_unfold.
-rewrite -PreTerm.is_dh_exp_gmul.
+rewrite is_dh_unfold is_mod_unfold.
 by case: (PreTerm.is_dh _) => // /(_ eq_refl) ->.
 Qed.
-
-Lemma log_neq0_Ndh k t : frac_of (log k t) ≠ Frac.zero → negb (is_dh k).
-Proof.
-move=> /log_neq0_base [kX kG]; rewrite /is_dh.
-by move: kX kG; case: (is_exp k); case: (is_gmul k).
-Qed.
-
-#[local] Lemma Ndh_base k : negb (is_dh k) → negb (is_exp k) ∧ negb (is_gmul k).
-Proof. by rewrite /is_dh; case: (is_exp k); case: (is_gmul k). Qed.
 
 #[local] Lemma all_vars_mono (ν : MSet.mset term) :
   (∀ x, x ∈ ν → negb (is_mod x)) →
@@ -487,28 +459,20 @@ Lemma frac_of_log_TExp_mono k ν g :
   frac_of (log g (TExp k (TFrac (Poly.mono ν)))) =
   if bool_decide (k = g) then Poly.mono ν else Frac.zero.
 Proof.
-move=> /Ndh_base [kX kG] νA.
+move=> kD νA.
 rewrite frac_of_log_TExp frac_of_log_atom // frac_of_mono //.
 case: bool_decide; first exact: (left_id Frac.one Frac.mul).
 exact: Frac.mul_zero_l.
 Qed.
 
-Lemma TExp_mono_spec k ν :
+Lemma bases_TExp_mono k ν :
   negb (is_dh k) → (∀ x, x ∈ ν → negb (is_mod x)) →
-  negb (is_gmul (TExp k (TFrac (Poly.mono ν)))) ∧
-  base (TExp k (TFrac (Poly.mono ν))) = k.
+  bases (TExp k (TFrac (Poly.mono ν))) = {[k]}.
 Proof.
-move=> /Ndh_base [kX kG] νA.
-have me : mono_num (TFrac (Poly.mono ν)).
-  by rewrite /mono_num frac_of_mono //; exists ν; rewrite Frac.num_of_poly.
-have [N B] := TExp_Ngmul kG me.
-by split=> //; rewrite B base_expN.
+move=> kD νA; rewrite bases_TExp ?bases_atom //.
+rewrite frac_of_mono //; apply: Frac.mono_num_neq0.
+by exists ν; rewrite Frac.num_of_poly.
 Qed.
-
-Lemma base_TExp_mono k ν :
-  negb (is_dh k) → (∀ x, x ∈ ν → negb (is_mod x)) →
-  base (TExp k (TFrac (Poly.mono ν))) = k.
-Proof. by move=> kD νA; case: (TExp_mono_spec kD νA). Qed.
 
 Lemma TExp_mono_TExp k ν x :
   (∀ y, y ∈ ν → negb (is_mod y)) → negb (is_mod x) →

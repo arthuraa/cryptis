@@ -99,11 +99,11 @@ by rewrite big_sepS_union_list_pers big_sepL_fmap.
 Qed.
 
 Lemma minted_TExp t1 t2 :
-  negb (is_exp t1) -> negb (is_gmul t1) -> frac_of t2 ≠ Frac.zero ->
+  negb (is_dh t1) → frac_of t2 ≠ Frac.zero →
   minted (TExp t1 t2) ⊣⊢ minted t1 ∧ minted t2.
 Proof.
-move => nx nm ne.
-by rewrite unlock (nonces_of_term_TExp nx nm ne) big_sepS_union_pers.
+move=> nd ne.
+by rewrite unlock (nonces_of_term_TExp nd ne) big_sepS_union_pers.
 Qed.
 
 Lemma all_minted_TExp t1 t2 :

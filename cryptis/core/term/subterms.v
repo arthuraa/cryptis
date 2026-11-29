@@ -91,10 +91,7 @@ case D: (is_dh t).
     by apply: (@STLogBase _ _ k) => //; apply: IH ak.
   have [_ La] := tsize_log_lt k t Dt nk.
   by apply: (@STLogAtom _ _ k y) => //; apply: IH ay; exact: La y yl.
-have [Ex Eg] : is_exp t = false ∧ is_gmul t = false.
-  by move: D; rewrite /is_dh; case: (is_exp t); case: (is_gmul t).
-clear D.
-case: t IH Em Ex Eg => [n|ta tb|a'|kt tt|kk tt|tt|pt wf nf] IH Em Ex Eg.
+case: t IH Em D => [n|ta tb|a'|kt tt|kk tt|tt|pt wf nf] IH Em D.
 - by rewrite nonces_of_termE' /= => /elem_of_empty.
 - rewrite nonces_of_termE' /= => /elem_of_union [H|H].
   + apply: STPair1; apply: (IH ta _ H).
@@ -113,8 +110,8 @@ case: t IH Em Ex Eg => [n|ta tb|a'|kt tt|kk tt|tt|pt wf nf] IH Em Ex Eg.
 - rewrite nonces_of_termE' /= => H.
   apply: STHash; apply: (IH tt _ H).
   by rewrite [tsize (THash tt)]tsize_eq; lia.
-- have := nf; rewrite /is_non_free PreTerm.is_dh_exp_gmul.
-  by move: Em Ex Eg; rewrite /is_mod /is_exp /is_gmul /= => -> -> ->.
+- have := nf; rewrite /is_non_free.
+  by move: Em D; rewrite /is_mod /is_dh /= => -> ->.
 Qed.
 
 Lemma subterm_tsize t1 t2 : subterm t1 t2 → tsize t1 ≤ tsize t2.

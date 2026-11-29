@@ -206,8 +206,8 @@ iDestruct "inv" as "[[#p_ga #p_gb]|inv]".
     iPoseProof (term_meta_agree with "peer peer'") as "%e".
     case: e => <- <-.
     have <- : b = b'.
-    { have NmInt : negb (is_gmul (TInt 0)) by [].
-      have := TExp_injr (Ngmul_neq_unit NmInt) e_gb'. congruence. }
+    { have NmInt : negb (is_dh (TInt 0)) by [].
+      have := TExp_injr (Ndh_neq_unit NmInt) e_gb'. congruence. }
     iExists a. iSplit; first done. iSplit; first done.
     iSplit; first done. iExists N. by iSplit.
   + iIntros "!> #p_skR".

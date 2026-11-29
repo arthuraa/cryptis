@@ -300,10 +300,7 @@ Qed.
 Lemma decompose_Nmod T t : decompose T t → negb (is_mod t).
 Proof. by case => *; subst. Qed.
 
-Lemma decompose_Ngmul T t : decompose T t → negb (is_gmul t).
-Proof. by case => *; subst. Qed.
-
-Lemma decompose_Nexp T t : decompose T t → negb (is_exp t).
+Lemma decompose_Ndh T t : decompose T t → negb (is_dh t).
 Proof. by case => *; subst. Qed.
 
 (** ** The DH clause
@@ -709,15 +706,13 @@ case D: (is_dh t).
   iIntros "[#m H]"; iSplit => //.
   iDestruct "H" as "[H | [H | [H | H]]]".
   + iDestruct "H" as (T) "[%dec _]".
-    move: D (decompose_Nexp dec) (decompose_Ngmul dec).
-    by rewrite /is_dh; case: (is_exp t); case: (is_gmul t).
+    by move: (decompose_Ndh dec); rewrite D.
   + iDestruct "H" as "[%mt _]".
     have := @is_dh_Nmod t; rewrite D => /(_ I) nm.
     by move: mt nm; case: (is_mod t).
   + by iDestruct "H" as "[_ $]".
   + by case: t D => //.
-- have [tX tG] : negb (is_exp t) ∧ negb (is_gmul t).
-    by move: D; rewrite /is_dh; case: (is_exp t); case: (is_gmul t).
+- have tD : negb (is_dh t) by rewrite D.
   have El k : frac_of (log k t) =
       if bool_decide (t = k) then Frac.one else Frac.zero.
     exact: frac_of_log_atom.
@@ -1142,7 +1137,7 @@ case: t IH D M => [n|t1 t2|a|kt t|k t|t|pt wf nf] IH D M.
   iLeft; iExists {[t]}; iSplit; first by iPureIntro; econstructor.
   rewrite big_sepS_singleton.
   iApply (IH with "m contra"); rewrite [tsize (THash _)]tsize_eq; lia.
-- have := nf; rewrite /is_non_free PreTerm.is_dh_exp_gmul.
+- have := nf; rewrite /is_non_free.
   by move: D M; rewrite /is_dh /= => -> -> [].
 Qed.
 
@@ -1153,14 +1148,12 @@ by iIntros "#m #[contra|?]"; eauto; iApply False_public.
 Qed.
 
 Lemma public_TExp_iff t1 t2 :
-  negb (is_exp t1) → negb (is_gmul t1) → negb (is_mod t2) →
+  negb (is_dh t1) → negb (is_mod t2) →
   public (TExp t1 t2) ⊣⊢
   minted t1 ∧ minted t2 ∧ (public t2 ∨ exp_pred t2 (TExp t1 t2)) ∧
   □ (public t2 → public t1).
 Proof.
-move=> Ne Ng Nm.
-have kD : negb (is_dh t1).
-  by rewrite /is_dh; move: Ne Ng; case: (is_exp t1); case: (is_gmul t1).
+move=> kD Nm.
 have hX y : y ∈ ({[+ t2 +]} : MSet.mset term) → negb (is_mod y).
   by move=> /MSet.elem_of_singleton ->.
 have E : TExp t1 t2 = TExp t1 (TFrac (Poly.mono {[+ t2 +]})).
@@ -1173,7 +1166,7 @@ have ne : ({[+ t2 +]} : MSet.mset term) ≠ ∅.
   move=> e; case: (MSet.not_elem_of_empty t2); rewrite -e.
   exact/MSet.elem_of_singleton.
 have nz2 : frac_of t2 ≠ Frac.zero := atom_frac_neq0 Nm.
-rewrite E (public_TExp_mono kD hX) -E (minted_TExp Ne Ng nz2).
+rewrite E (public_TExp_mono kD hX) -E (minted_TExp kD nz2).
 rewrite /allows MSet.elements_singleton big_sepL_singleton Ex.
 rewrite TExp_mono_empty -E.
 apply: (anti_symm _).

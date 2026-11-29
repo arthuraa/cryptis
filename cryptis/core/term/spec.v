@@ -71,7 +71,7 @@ lock Definition tag N (t : term) :=
 Lemma is_nonce_tag N t : is_nonce (tag N t) = false.
 Proof. by rewrite [tag]unlock. Qed.
 
-Lemma is_exp_tag N t : is_exp (tag N t) = false.
+Lemma is_dh_tag N t : is_dh (tag N t) = false.
 Proof. by rewrite [tag]unlock. Qed.
 
 lock Definition untag N (t : term) :=
@@ -253,7 +253,7 @@ Qed.
 Lemma is_nonce_of_list ts : is_nonce (of_list ts) = false.
 Proof. by rewrite [of_list]unlock; case: ts. Qed.
 
-Lemma is_exp_of_list ts : is_exp (of_list ts) = false.
+Lemma is_dh_of_list ts : is_dh (of_list ts) = false.
 Proof. by rewrite [of_list]unlock; case: ts. Qed.
 
 Fixpoint to_list t : option (list term) :=

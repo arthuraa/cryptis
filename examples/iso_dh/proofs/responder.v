@@ -80,8 +80,7 @@ wp_apply (wp_mk_nonce_freshN ∅
 iIntros "%b _ #m_b #s_b #dh_gb _ token".
 have Nm_b : negb (is_mod (TNonce b)) by [].
 (* [dh.v] takes the generator as a parameter; ISO-DH always uses [TInt 0]. *)
-have NInt : negb (is_exp (TInt 0)) by [].
-have NIntM : negb (is_gmul (TInt 0)) by [].
+have NInt : negb (is_dh (TInt 0)) by [].
 iAssert (public (TInt 0)) as "#p_g"; first by rewrite public_TInt.
 set gb := TExp (TInt 0) b.
 set gab := TExp ga b.
@@ -100,7 +99,7 @@ iMod (term_meta_set (iso_dhN.@"usage") N with "use_token") as "#use";
 iMod ("hook" $! b with "token") as "[gift ψ]".
 iMod (iso_dh_ready_alloc N si Init with "N_φ gift") as "#ready".
 iAssert (public gb) as "#p_gb";
-  first by iApply (public_dh_share NInt NIntM Nm_b).
+  first by iApply (public_dh_share NInt Nm_b).
 wp_pure _ credit:"H1".
 wp_pure _ credit:"H2".
 wp_apply wp_mk_keyshare => //.

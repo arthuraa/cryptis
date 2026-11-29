@@ -153,7 +153,7 @@ Qed.
 Proof.
 move=> kD νA.
 have kD' : negb (PreTerm.is_dh (unfold_term k)).
-  by rewrite PreTerm.is_dh_exp_gmul -is_exp_unfold -is_gmul_unfold.
+  by rewrite -is_dh_unfold.
 set u := TExp k (TFrac (Poly.mono ν)).
 have E : dh_map u =
     {[unfold_term k := Frac.of_poly (Poly.mono (MSet.map unfold_term ν))]}.
@@ -194,9 +194,7 @@ Proof.
 move=> D nz.
 have kD := log_neq0_Ndh nz.
 have wt := wf_unfold_term t.
-have D' : PreTerm.is_dh (unfold_term t).
-  move: D; rewrite /is_dh is_exp_unfold is_gmul_unfold.
-  by rewrite PreTerm.is_dh_exp_gmul.
+have D' : PreTerm.is_dh (unfold_term t) by rewrite -is_dh_unfold.
 have E := dh_map_log k t.
 set r := frac_of (log k t) in nz E *.
 have nr : PreTerm.dh_map (unfold_term t) !!! unfold_term k ≠ Frac.zero.
@@ -278,8 +276,7 @@ Proof.
 move=> nz; case D: (is_dh t).
   have [Lk La] := tsize_log_lt k t ltac:(by rewrite D) nz.
   by split; [lia|move=> x /La; lia].
-have [tX tG] : negb (is_exp t) ∧ negb (is_gmul t).
-  by move: D; rewrite /is_dh; case: (is_exp t); case: (is_gmul t).
+have tD : negb (is_dh t) by rewrite D.
 move: nz; rewrite frac_of_log_atom //.
 case: bool_decide_reflect => [<- _|_]; last by move=> /(_ eq_refl).
 split; first lia.

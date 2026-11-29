@@ -361,15 +361,13 @@ by rewrite -{1}(TGInvK t); exact: sub.
 Qed.
 
 Lemma nonces_of_term_TExp t e :
-  negb (is_exp t) → negb (is_gmul t) → frac_of e ≠ Frac.zero →
+  negb (is_dh t) → frac_of e ≠ Frac.zero →
   nonces_of_term (TExp t e) = nonces_of_term t ∪ nonces_of_term e.
 Proof.
-move=> Nx Ng ne; apply: leibniz_equiv => x; split.
+move=> tD ne; apply: leibniz_equiv => x; split.
   exact: nonces_of_term_TExp_subseteq.
 have Ht : dh_map t = {[unfold_term t := Frac.one]}.
-  rewrite /dh_map PreTerm.dh_map_Ndh //.
-  rewrite PreTerm.is_dh_exp_gmul -is_exp_unfold -is_gmul_unfold.
-  by move: Nx Ng; case: (is_exp t); case: (is_gmul t).
+  by rewrite /dh_map PreTerm.dh_map_Ndh // -is_dh_unfold.
 have re : PreTerm.frac_of (unfold_term e) ≠ Frac.zero.
   rewrite -unfold_frac_of => h; apply: ne.
   by apply: (Frac.map_inj unfold_term unfold_term_inj); rewrite h Frac.map_zero.

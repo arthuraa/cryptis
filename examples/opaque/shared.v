@@ -47,7 +47,7 @@ Qed.
 Lemma TExp_g_inj (p p' : nonce) : TExp g p = TExp g p' -> p = p'.
 Proof.
 move=> e; suff : p = p' :> term by case.
-exact: (TExp_injr (Ngmul_neq_unit (t := g) I)).
+exact: (TExp_injr (Ndh_neq_unit (t := g) I)).
 Qed.
 
 (** * Session information
@@ -104,7 +104,7 @@ move/hash_result_inj => - [] _ /Spec.of_list_inj [] eK essid.
 move/Spec.tag_inj: eK => - [] _ /Spec.of_list_inj [] eK.
 move/Spec.tag_inj: essid => - [] _ /Spec.of_list_inj [] -> ->.
 have: p_s = p_s' ∧ x_s = x_s' ∧ p_u = p_u' ∧ X_u = X_u'.
-  by apply: (hmqv_K_inj_vetted (g := g) I I _ eK).
+  by apply: (hmqv_K_inj_vetted (g := g) I _ eK).
 case=> -> [] -> [] -> ->; congruence.
 Qed.
 
@@ -324,7 +324,7 @@ Proof.
 iIntros "#key (%p & %k & %e & _ & %k_s' & #key' & %ne)".
 case/Spec.of_list_inj: e => ? ek; subst p.
 have {}ek : TNonce k_s = k.
-  by apply: (TExp_injr _ ek); apply: Ngmul_neq_unit.
+  by apply: (TExp_injr _ ek); apply: Ndh_neq_unit.
 iPoseProof (term_meta_agree with "key key'") as "%e".
 subst k. case: ne. by case: e => ->.
 Qed.
@@ -348,7 +348,8 @@ Definition oprf_queried pw b : iProp :=
   Persistent (oprf_queried pw b).
 Proof. apply _. Qed.
 
-Definition oprf_pred pw t : iProp := ∃ b, oprf_queried pw b ∗ ⌜base t = b⌝.
+Definition oprf_pred pw t : iProp :=
+  ∃ b, oprf_queried pw b ∗ ⌜bases t = {[b]}⌝.
 
 Lemma oprf_log_alloc pw : term_token pw (↑opN.@"log") ==∗ oprf_log pw ∅.
 Proof.
@@ -389,20 +390,23 @@ Qed.
 (** Before the file is stolen, the attacker knows the OPRF at a point only if
     the server evaluated it at that point. *)
 Lemma public_oprf pw (k_s : nonce) t :
-  negb (is_exp t) → negb (is_gmul t) →
+  negb (is_dh t) →
   □ (public k_s ↔ ▷ □ stolen pw) -∗
   □ (∀ t', exp_pred k_s t' ↔ ▷ □ oprf_pred pw t') -∗
   public (TExp t k_s) -∗
   ▷ (stolen pw ∨ oprf_queried pw t).
 Proof.
-move=> Nx Nm; iIntros "#s_k #e_k #p".
+move=> tD; iIntros "#s_k #e_k #p".
 iEval (rewrite public_TExp_iff //) in "p".
 iDestruct "p" as "(_ & _ & [p|p] & _)".
 - iDestruct ("s_k" with "p") as "#s". iNext. by iLeft.
 - iDestruct ("e_k" with "p") as "#q". iNext.
   iDestruct "q" as "(%b & q & %e)". iRight.
-  rewrite (base_TExp Nm (mono_num_atom (TNonce k_s) I)) (base_expN Nx) in e.
-  by subst b.
+  have Eb : bases (TExp t k_s) = {[t]}.
+    rewrite bases_TExp ?bases_atom //.
+    exact: (atom_frac_neq0 (t := TNonce k_s) I).
+  have : b ∈ ({[t]} : gset term) by rewrite -Eb e; exact/elem_of_singleton.
+  by move/elem_of_singleton => ?; subst b.
 Qed.
 
 (** * Compromise
@@ -508,7 +512,7 @@ rewrite big_sepS_singleton.
 iModIntro; iSplit.
 - iIntros "#?"; iApply all_minted_TExp; iSplit => //.
   by rewrite minted_hash_result.
-- rewrite (minted_TExp (t1 := hash_result "H" pw) (t2 := TNonce r) I I);
+- rewrite (minted_TExp (t1 := hash_result "H" pw) (t2 := TNonce r) I);
     last by apply: atom_frac_neq0.
   by iIntros "[_ ?]".
 Qed.

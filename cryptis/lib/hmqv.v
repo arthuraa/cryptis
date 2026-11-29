@@ -195,8 +195,8 @@ Qed.
 (** ** The key formula *)
 
 #[local] Lemma log_TExp_g e :
-  negb (is_exp g) → negb (is_gmul g) → log g (TExp g e) = e.
-Proof. by move=> gNX gNm; rewrite log_TExp_atom // bool_decide_eq_true_2. Qed.
+  negb (is_dh g) → log g (TExp g e) = e.
+Proof. by move=> gD; rewrite log_TExp_atom // bool_decide_eq_true_2. Qed.
 
 #[local] Lemma log_hmqv_Y b t_b P_a P_b X_b :
   log b (hmqv_Y t_b P_a P_b X_b) =
@@ -269,10 +269,10 @@ exact: Frac.mul_inj_r _ _ _ (@hmqv_s_neq0 _ _ _ _ _).
 Qed.
 
 Lemma hmqv_K_neq_unit t_a t_b (p_a x_a p_b : nonce) P_a X_a X_b :
-  negb (is_exp g) → negb (is_gmul g) →
+  negb (is_dh g) →
   hmqv_K t_a t_b p_a x_a P_a X_a (TExp g p_b) X_b ≠ TGOne.
 Proof.
-move=> gNX gNm /hmqv_K_unit /(f_equal (log g)).
+move=> gD /hmqv_K_unit /(f_equal (log g)).
 rewrite log_TGOne log_hmqv_Y log_TExp_g //.
 set m := hmqv_m t_b X_b P_a => e.
 have [_ ep] : log g X_b = TZero ∧ TNonce p_b = TZero.
@@ -358,31 +358,31 @@ Qed.
     trivial key does not suffice to bind an unvetted peer; the collision uses
     [P_b = 1], and excluding that too gives the binding of [hmqv_K_inj]. *)
 Lemma hmqv_K_inj_counterexample t_a t_b (p_a x_a : nonce) P_a X_a :
-  negb (is_gmul g) →
-  let m_a  := hmqv_m t_a X_a (TGOne) in
+  negb (is_dh g) →
+  let m_a  := hmqv_m t_a X_a TGOne in
   let X_b' := TExp g (TNonce x_a) in
   let m_b' := hmqv_m t_b X_b' P_a in
   let P_b' := TExp g (TMul (TMul m_a (TNonce p_a)) (TInv m_b')) in
   let m_a' := hmqv_m t_a X_a P_b' in
   let X_b  := TExp g (hmqv_s m_a' p_a x_a) in
-  hmqv_K t_a t_b p_a x_a P_a X_a (TGOne) X_b
+  hmqv_K t_a t_b p_a x_a P_a X_a TGOne X_b
     = hmqv_K t_a t_b p_a x_a P_a X_a P_b' X_b'
-  ∧ hmqv_K t_a t_b p_a x_a P_a X_a (TGOne) X_b ≠ TGOne.
+  ∧ hmqv_K t_a t_b p_a x_a P_a X_a TGOne X_b ≠ TGOne.
 Proof.
-move=> gNm m_a X_b' m_b' P_b' m_a' X_b.
+move=> gD m_a X_b' m_b' P_b' m_a' X_b.
 have nb : frac_of m_b' ≠ Frac.zero.
   by apply: atom_frac_neq0; exact: hmqv_m_Nmod.
 have HP : TExp P_b' m_b' = TExp g (TMul m_a (TNonce p_a)).
   rewrite /P_b' TExpA; congr TExp; apply: frac_of_inj.
   by rewrite !frac_of_TMul frac_of_TInv; field.
-have HY1 : hmqv_Y t_b P_a (TGOne) X_b = X_b.
+have HY1 : hmqv_Y t_b P_a TGOne X_b = X_b.
   by rewrite /hmqv_Y TExp_TGOne TGMul_unit_r.
 have HY2 : hmqv_Y t_b P_a P_b' X_b' = TExp g (hmqv_s m_a p_a x_a).
   by rewrite /hmqv_Y -/m_b' HP /hmqv_s TExp_TSum.
 split.
 - by rewrite /hmqv_K -/m_a -/m_a' HY1 HY2 /X_b !TExpA TMulC.
 - move=> /hmqv_K_unit; rewrite HY1 => /TExp_unit_inv E.
-  exact: (Ngmul_neq_unit gNm) (E (@hmqv_s_neq0 _ _ _ _ _)).
+  exact: (Ndh_neq_unit gD) (E (@hmqv_s_neq0 _ _ _ _ _)).
 Qed.
 
 (** *** Binding the own multiplier
@@ -527,15 +527,15 @@ Qed.
     same ephemeral private key.  Fresh ephemerals, or a vetted peer key
     ([hmqv_K_inj_vetted]), bind the peer's ephemeral too. *)
 Lemma hmqv_K_inj t_a t_b (p_a x_a p_a' x_a' : nonce) P_b X_b P_b' X_b' :
-  negb (is_exp g) → negb (is_gmul g) → t_a ≠ t_b →
+  negb (is_dh g) → t_a ≠ t_b →
   P_b ≠ TGOne → P_b' ≠ TGOne →
   hmqv_K t_a t_b p_a x_a (TExp g p_a) (TExp g x_a) P_b X_b ≠ TGOne →
   hmqv_K t_a t_b p_a x_a (TExp g p_a) (TExp g x_a) P_b X_b
   = hmqv_K t_a t_b p_a' x_a' (TExp g p_a') (TExp g x_a') P_b' X_b' →
   p_a = p_a' ∧ x_a = x_a' ∧ P_b = P_b'.
 Proof.
-move=> gNX gNm tab nP nP' nK eK.
-have gN1 := Ngmul_neq_unit gNm.
+move=> gD tab nP nP' nK eK.
+have gN1 := Ndh_neq_unit gD.
 have [_ [eX eP]] := hmqv_m_inj (hmqv_K_own_match tab nP nP' nK eK).
 move/(TExp_injr gN1): eX => - [] ex; subst x_a' P_b'.
 split; last by [].
@@ -617,17 +617,17 @@ case=> [[h1 h2]|[[h1 h2]|[h1 h2]]].
 Qed.
 
 Lemma hmqv_K_inj_vetted t_a t_b (p_a x_a p_a' x_a' p_b p_b' : nonce) X_b X_b' :
-  negb (is_exp g) → negb (is_gmul g) → t_a ≠ t_b →
+  negb (is_dh g) → t_a ≠ t_b →
   hmqv_K t_a t_b p_a x_a (TExp g p_a) (TExp g x_a) (TExp g p_b) X_b
   = hmqv_K t_a t_b p_a' x_a' (TExp g p_a') (TExp g x_a') (TExp g p_b') X_b' →
   p_a = p_a' ∧ x_a = x_a' ∧ p_b = p_b' ∧ X_b = X_b'.
 Proof.
-move=> gNX gNm tab eK.
-have gN1 := Ngmul_neq_unit gNm.
+move=> gD tab eK.
+have gN1 := Ndh_neq_unit gD.
 have nP (p : nonce) : TExp g p ≠ TGOne.
-  exact: Ngmul_neq_unit (Ngmul_TExp gNm (mono_num_atom (TNonce p) I)).
+  exact: TExp_neq_unit (Ndh_neq_unit gD) (atom_frac_neq0 (t := TNonce p) I).
 have [ep [ex eP]] :=
-  hmqv_K_inj gNX gNm tab (nP _) (nP _) (hmqv_K_neq_unit gNX gNm) eK.
+  hmqv_K_inj gD tab (nP _) (nP _) (hmqv_K_neq_unit gD) eK.
 subst p_a' x_a'.
 move/(TExp_injr gN1): (eP) => - [] epb; subst p_b'.
 do 3!split=> //.
@@ -670,7 +670,7 @@ Qed.
 
 #[local] Lemma hmqv_K_cross_max t_a t_b (p_a x_a p_b x_b : nonce)
     P_b X_b Q_a Y_a h :
-  negb (is_exp g) → negb (is_gmul g) → t_a ≠ t_b → P_b ≠ TGOne →
+  negb (is_dh g) → t_a ≠ t_b → P_b ≠ TGOne →
   hmqv_K t_a t_b p_a x_a (TExp g p_a) (TExp g x_a) P_b X_b ≠ TGOne →
   hmqv_K t_a t_b p_a x_a (TExp g p_a) (TExp g x_a) P_b X_b
   = hmqv_K t_b t_a p_b x_b (TExp g p_b) (TExp g x_b) Q_a Y_a →
@@ -686,7 +686,7 @@ Qed.
     hmqv_m t_b X_b (TExp g p_a) ≠ hmqv_m t_b (TExp g x_b) Q_a →
   False.
 Proof.
-move=> gNX gNm tab nP nK eK hA hB hh.
+move=> gD tab nP nK eK hA hB hh.
 have tags X X' Q Q' : hmqv_m t_a X Q ≠ hmqv_m t_b X' Q' by case/hmqv_m_inj.
 have hN (n : nonce) : h ≠ TNonce n by case: hh => [[-> _]|[-> _]].
 have honest b (n : nonce) : h ∉ atoms (log b (TExp g n)).
@@ -716,19 +716,19 @@ case: hh => [[eh nA]|[eh nB]]; subst h.
 Qed.
 
 Lemma hmqv_K_inj' t_a t_b (p_a x_a p_b x_b : nonce) P_b X_b Q_a Y_a :
-  negb (is_exp g) → negb (is_gmul g) → t_a ≠ t_b →
+  negb (is_dh g) → t_a ≠ t_b →
   P_b ≠ TGOne → Q_a ≠ TGOne →
   hmqv_K t_a t_b p_a x_a (TExp g p_a) (TExp g x_a) P_b X_b ≠ TGOne →
   hmqv_K t_a t_b p_a x_a (TExp g p_a) (TExp g x_a) P_b X_b
   = hmqv_K t_b t_a p_b x_b (TExp g p_b) (TExp g x_b) Q_a Y_a →
   P_b = TExp g p_b ∧ X_b = TExp g x_b ∧ Q_a = TExp g p_a ∧ Y_a = TExp g x_a.
 Proof.
-move=> gNX gNm tab nP nQ nK eK.
+move=> gD tab nP nQ nK eK.
 have tba : t_b ≠ t_a by congruence.
 have nK' : hmqv_K t_b t_a p_b x_b (TExp g p_b) (TExp g x_b) Q_a Y_a
              ≠ TGOne by rewrite -eK.
-have L h := hmqv_K_cross_max (h := h) gNX gNm tab nP nK eK.
-have R h := hmqv_K_cross_max (h := h) gNX gNm tba nQ nK' (eq_sym eK).
+have L h := hmqv_K_cross_max (h := h) gD tab nP nK eK.
+have R h := hmqv_K_cross_max (h := h) gD tba nQ nK' (eq_sym eK).
 suff : hmqv_m t_a (TExp g x_a) P_b = hmqv_m t_a Y_a (TExp g p_b) ∧
        hmqv_m t_b X_b (TExp g p_a) = hmqv_m t_b (TExp g x_b) Q_a.
   by case=> /hmqv_m_inj [_ [<- ->]] /hmqv_m_inj [_ [-> <-]].
@@ -883,12 +883,12 @@ by rewrite bool_decide_eq_false_2 //; lia.
 Qed.
 
 #[local] Lemma hmqv_K_log_peer t_a t_b (p_a x_a p_b a : nonce) P_a X_a X_b :
-  negb (is_exp g) → negb (is_gmul g) → t_a ≠ t_b → a = x_a ∨ a = p_a →
+  negb (is_dh g) → t_a ≠ t_b → a = x_a ∨ a = p_a →
   ∃ ν, ν ∈ Poly.car (Frac.num (frac_of (log g
             (hmqv_K t_a t_b p_a x_a P_a X_a (TExp g p_b) X_b)))) ∧
        {[+ TNonce a; TNonce p_b +]} ⊆ ν.
 Proof.
-move=> gNX gNm tab ha.
+move=> gD tab ha.
 set K := hmqv_K t_a t_b p_a x_a P_a X_a (TExp g p_b) X_b.
 set mA := hmqv_m t_a X_a (TExp g p_b).
 set mB := hmqv_m t_b X_b P_a.
@@ -973,28 +973,28 @@ apply: pair_subseteq.
 Qed.
 
 Lemma hmqv_K_log_mixed t_a t_b (p_a x_a p_b : nonce) P_a X_a X_b :
-  negb (is_exp g) → negb (is_gmul g) → t_a ≠ t_b →
+  negb (is_dh g) → t_a ≠ t_b →
   ∃ ν, ν ∈ Poly.car (Frac.num (frac_of (log g
             (hmqv_K t_a t_b p_a x_a P_a X_a (TExp g p_b) X_b)))) ∧
        {[+ TNonce x_a; TNonce p_b +]} ⊆ ν.
-Proof. by move=> gNX gNm tab; apply: hmqv_K_log_peer => //; left. Qed.
+Proof. by move=> gD tab; apply: hmqv_K_log_peer => //; left. Qed.
 
 Lemma hmqv_K_log_static t_a t_b (p_a x_a p_b : nonce) P_a X_a X_b :
-  negb (is_exp g) → negb (is_gmul g) → t_a ≠ t_b →
+  negb (is_dh g) → t_a ≠ t_b →
   ∃ ν, ν ∈ Poly.car (Frac.num (frac_of (log g
             (hmqv_K t_a t_b p_a x_a P_a X_a (TExp g p_b) X_b)))) ∧
        {[+ TNonce p_a; TNonce p_b +]} ⊆ ν.
-Proof. by move=> gNX gNm tab; apply: hmqv_K_log_peer => //; right. Qed.
+Proof. by move=> gD tab; apply: hmqv_K_log_peer => //; right. Qed.
 
 (** With honest shares, the logarithm of the key at [g] is a polynomial, and
     its monomial [x_b⋅x_a] survives. *)
 Lemma hmqv_K_log_eph t_a t_b (p_a x_a p_b x_b : nonce) P_a X_a :
-  negb (is_exp g) → negb (is_gmul g) →
+  negb (is_dh g) →
   ∃ ν, ν ∈ Poly.car (Frac.num (frac_of (log g
             (hmqv_K t_a t_b p_a x_a P_a X_a (TExp g p_b) (TExp g x_b))))) ∧
        {[+ TNonce x_a; TNonce x_b +]} ⊆ ν.
 Proof.
-move=> gNX gNm.
+move=> gD.
 set K := hmqv_K t_a t_b p_a x_a P_a X_a (TExp g p_b) (TExp g x_b).
 set mA := hmqv_m t_a X_a (TExp g p_b).
 set mB := hmqv_m t_b (TExp g x_b) P_a.
@@ -1120,15 +1120,15 @@ Proof. apply _. Qed.
     the two ephemeral private keys. *)
 
 Lemma public_hmqv_K_eph N g t_a t_b (p_a x_a p_b x_b : nonce) P_a X_a :
-  negb (is_exp g) → negb (is_gmul g) →
+  negb (is_dh g) →
   hmqv_key x_a -∗
   hmqv_key x_b -∗
   public (hmqv_K N t_a t_b p_a x_a P_a X_a (TExp g p_b) (TExp g x_b)) -∗
   public x_a ∨ public x_b.
 Proof.
-move=> gNX gNm; iIntros "#[_ e_a] #[_ e_b] #p_K".
+move=> gD; iIntros "#[_ e_a] #[_ e_b] #p_K".
 have [ν [νK sub]] :=
-  @hmqv_K_log_eph N g t_a t_b p_a x_a p_b x_b P_a X_a gNX gNm.
+  @hmqv_K_log_eph N g t_a t_b p_a x_a p_b x_b P_a X_a gD.
 by iApply (public_dh_secret_gen2 νK sub with "e_a e_b p_K").
 Qed.
 
@@ -1136,16 +1136,16 @@ Qed.
     long-term keys is public only if one of the long-term keys was corrupted. *)
 
 Lemma public_hmqv_K_static N g t_a t_b (p_a x_a p_b : nonce) P_a X_a X_b :
-  negb (is_exp g) → negb (is_gmul g) →
+  negb (is_dh g) →
   t_a ≠ t_b →
   hmqv_key p_a -∗
   hmqv_key p_b -∗
   public (hmqv_K N t_a t_b p_a x_a P_a X_a (TExp g p_b) X_b) -∗
   public p_a ∨ public p_b.
 Proof.
-move=> gNX gNm tab.
+move=> gD tab.
 have [ν [νK ab_ss]] :=
-  @hmqv_K_log_static N g t_a t_b p_a x_a p_b P_a X_a X_b gNX gNm tab.
+  @hmqv_K_log_static N g t_a t_b p_a x_a p_b P_a X_a X_b gD tab.
 iIntros "#[_ pred_a] #[_ pred_b] #p_K".
 by iApply (public_dh_secret_gen2 νK ab_ss with "pred_a pred_b p_K").
 Qed.
@@ -1154,22 +1154,22 @@ Qed.
     ephemeral key and to its peer's long-term key. *)
 
 Lemma public_hmqv_K_mixed N g t_a t_b (p_a x_a p_b : nonce) P_a X_a X_b :
-  negb (is_exp g) → negb (is_gmul g) →
+  negb (is_dh g) →
   t_a ≠ t_b →
   hmqv_key x_a -∗
   hmqv_key p_b -∗
   public (hmqv_K N t_a t_b p_a x_a P_a X_a (TExp g p_b) X_b) -∗
   public x_a ∨ public p_b.
 Proof.
-move=> gNX gNm tab.
+move=> gD tab.
 have [ν [νK ab_mixed]] :=
-  @hmqv_K_log_mixed N g t_a t_b p_a x_a p_b P_a X_a X_b gNX gNm tab.
+  @hmqv_K_log_mixed N g t_a t_b p_a x_a p_b P_a X_a X_b gD tab.
 iIntros "#[_ pred_x] #[_ pred_p] #p_K".
 by iApply (public_dh_secret_gen2 νK ab_mixed with "pred_x pred_p p_K").
 Qed.
 
 Lemma public_hmqv_K_forged N g t_a t_b (p_a x_a p_b : nonce) P_a X_a X_b :
-  negb (is_exp g) → negb (is_gmul g) →
+  negb (is_dh g) →
   t_a ≠ t_b →
   hmqv_key p_a -∗
   hmqv_key x_a -∗
@@ -1177,19 +1177,19 @@ Lemma public_hmqv_K_forged N g t_a t_b (p_a x_a p_b : nonce) P_a X_a X_b :
   public (hmqv_K N t_a t_b p_a x_a P_a X_a (TExp g p_b) X_b) -∗
   public p_b ∨ public p_a ∗ public x_a.
 Proof.
-move=> gNX gNm tab.
+move=> gD tab.
 iIntros "#key_pa #key_xa #key_pb #p_K".
 iDestruct (@public_hmqv_K_static N g t_a t_b p_a x_a p_b P_a X_a X_b
-             gNX gNm tab with "key_pa key_pb p_K") as "[p_pa|p_pb]";
+             gD tab with "key_pa key_pb p_K") as "[p_pa|p_pb]";
   last by iLeft.
 iDestruct (@public_hmqv_K_mixed N g t_a t_b p_a x_a p_b P_a X_a X_b
-             gNX gNm tab with "key_xa key_pb p_K") as "[p_xa|p_pb]";
+             gD tab with "key_xa key_pb p_K") as "[p_xa|p_pb]";
   last by iLeft.
 iRight. by iSplit.
 Qed.
 
 Lemma public_hmqv_K_honest N g t_a t_b (p_a x_a p_b x_b : nonce) :
-  negb (is_exp g) → negb (is_gmul g) →
+  negb (is_dh g) →
   t_a ≠ t_b →
   hmqv_key p_a -∗
   hmqv_key x_a -∗
@@ -1199,21 +1199,21 @@ Lemma public_hmqv_K_honest N g t_a t_b (p_a x_a p_b x_b : nonce) :
                  (TExp g p_b) (TExp g x_b)) -∗
   public p_a ∗ public x_a ∨ public p_b ∗ public x_b.
 Proof.
-move=> gNX gNm tab.
+move=> gD tab.
 have tba : t_b ≠ t_a by congruence.
 iIntros "#key_pa #key_xa #key_pb #key_xb #p_K".
 iDestruct (@public_hmqv_K_static N g t_a t_b p_a x_a p_b
-             (TExp g p_a) (TExp g x_a) (TExp g x_b) gNX gNm tab
+             (TExp g p_a) (TExp g x_a) (TExp g x_b) gD tab
              with "key_pa key_pb p_K") as "#S".
 iDestruct (@public_hmqv_K_eph N g t_a t_b p_a x_a p_b x_b
-             (TExp g p_a) (TExp g x_a) gNX gNm
+             (TExp g p_a) (TExp g x_a) gD
              with "key_xa key_xb p_K") as "#E".
 iDestruct (@public_hmqv_K_mixed N g t_a t_b p_a x_a p_b
-             (TExp g p_a) (TExp g x_a) (TExp g x_b) gNX gNm tab
+             (TExp g p_a) (TExp g x_a) (TExp g x_b) gD tab
              with "key_xa key_pb p_K") as "#M1".
 iEval (rewrite hmqv_K_sym) in "p_K".
 iDestruct (@public_hmqv_K_mixed N g t_b t_a p_b x_b p_a
-             (TExp g p_b) (TExp g x_b) (TExp g x_a) gNX gNm tba
+             (TExp g p_b) (TExp g x_b) (TExp g x_a) gD tba
              with "key_xb key_pa p_K") as "#M2".
 iDestruct "S" as "[?|?]".
 - iDestruct "M1" as "[?|?]"; first by iLeft; iSplit.

@@ -14,9 +14,6 @@ Unset Printing Implicit Defensive.
 (** Pure facts about shares: a share is a base raised to a single atom, and
     its logarithm at that base is that atom. *)
 
-#[local] Lemma base_Ndh g : negb (is_exp g) → negb (is_gmul g) → negb (is_dh g).
-Proof. by rewrite /is_dh; case: (is_exp g); case: (is_gmul g). Qed.
-
 #[local] Lemma single_atoms (x : term) :
   negb (is_mod x) → ∀ y, y ∈ ({[+ x +]} : MSet.mset term) → negb (is_mod y).
 Proof. by move=> nx y /MSet.elem_of_singleton ->. Qed.
@@ -160,14 +157,13 @@ by iApply "aP".
 Qed.
 
 Lemma dh_seed_elim1 g a :
-  negb (is_exp g) → negb (is_gmul g) →
+  negb (is_dh g) →
   dh_seed a -∗
   public (TExp g a) -∗
   ▷ P (TExp g a).
 Proof.
-iIntros "%gNX %gNm #aP #p_t".
+iIntros "%gD #aP #p_t".
 iAssert ⌜negb (is_mod a)⌝%I as %Nm_a; first by iDestruct "aP" as "(_ & $ & _)".
-have gD := base_Ndh gNX gNm.
 have aa : a ∈ ({[+ a +]} : MSet.mset term) by apply/MSet.elem_of_singleton.
 iPoseProof (public_inv_same (log_TExp_single gD Nm_a) aa with "p_t")
   as "[#contra|(%μ & %aμ & %μa & H)]".
@@ -184,16 +180,15 @@ by iDestruct "dh" as "#[_ $]".
 Qed.
 
 Lemma dh_seed_elim2 g a b :
-  negb (is_exp g) → negb (is_gmul g) →
+  negb (is_dh g) →
   dh_seed a -∗
   dh_seed b -∗
   public (TExp g (TMul a b)) -∗
   ▷ False.
 Proof.
-iIntros "%gXN %gNm #aP #bP #p".
+iIntros "%gD #aP #bP #p".
 iAssert ⌜negb (is_mod a)⌝%I as %Nm_a; first by iDestruct "aP" as "(_ & $ & _)".
 iAssert ⌜negb (is_mod b)⌝%I as %Nm_b; first by iDestruct "bP" as "(_ & $ & _)".
-have gD := base_Ndh gXN gNm.
 iPoseProof (public_inv (log_TExp_pair gD Nm_a Nm_b) (reflexivity _)
               (@pair_ne a b) with "p") as (c) "[%c_ab H]".
 rewrite MSet.elem_of_disj_union !MSet.elem_of_singleton in c_ab.
@@ -213,16 +208,16 @@ by case: (share_pair gD μA abμ ks).
 Qed.
 
 Lemma dh_public_TExp g a :
-  negb (is_exp g) → negb (is_gmul g) →
+  negb (is_dh g) →
   minted g -∗
   dh_seed a -∗
   ▷ □ P (TExp g a) -∗
   public (TExp g a).
 Proof.
-iIntros "%gXN %gNm #gP (#m & %Nm_a & #aP1 & #aP2 & _) #P_a".
+iIntros "%gD #gP (#m & %Nm_a & #aP1 & #aP2 & _) #P_a".
 rewrite public_TExp_iff //; do !iSplit => //.
 - iRight. iApply "aP2"; do 2!iModIntro; iSplit => //.
-  by iPureIntro; exists g, a; split; first exact: base_Ndh.
+  by iPureIntro; exists g, a; split; first exact: gD.
 - iModIntro; iIntros "#p".
   by iApply False_public; last iApply "aP1".
 Qed.
@@ -230,7 +225,7 @@ Qed.
 Definition mk_dh : val := mk_nonce.
 
 Lemma wp_mk_dh (T : gset term) g (Ψ : val → iProp) :
-  negb (is_exp g) -> negb (is_gmul g) ->
+  negb (is_dh g) →
   cryptis_ctx -∗
   minted g -∗
   □ (∀ t, ⌜t ∈ T⌝ -∗ minted t) -∗
@@ -242,7 +237,7 @@ Lemma wp_mk_dh (T : gset term) g (Ψ : val → iProp) :
         Ψ a) -∗
   WP mk_dh #() {{ Ψ }}.
 Proof.
-iIntros "%gNX %gNm #ctx #minted_g #minted_T post".
+iIntros "%gD #ctx #minted_g #minted_T post".
 iApply (wp_mk_nonce_freshN T (λ _, False%I) dh_publ
          (λ t : nonce, {[t : term; TExp g t]})
   with "[//]" ) => //.
@@ -254,7 +249,7 @@ iApply (wp_mk_nonce_freshN T (λ _, False%I) dh_publ
   by iIntros "[??]".
 iIntros (a) "%a_T #m_a #aP #? #? token".
 have Nm_a : negb (is_mod a) by [].
-have a_ga : TNonce a ≠ TExp g a by apply: TNonce_neq_TExp; exact: base_Ndh.
+have a_ga : TNonce a ≠ TExp g a by apply: TNonce_neq_TExp; exact: gD.
 rewrite big_sepS_union ?big_sepS_singleton; last set_solver.
 iDestruct "token" as "[t1 t3]".
 iApply ("post" with "[$] [] [$] [$]") => //.
@@ -295,25 +290,25 @@ Proof. by move=> kD μA ab; iIntros "%ks"; case: (share_pair kD μA ab ks). Qed.
    what discharges [public a → public g] by absurdity, so without it the
    generator has to be public -- which it always is. *)
 Lemma public_dh_share g a :
-  negb (is_exp g) → negb (is_gmul g) →
+  negb (is_dh g) →
   negb (is_mod a) →
   public g -∗
   minted a -∗
   □ (∀ t, exp_pred a t ↔ ▷ □ dh_key_share t) -∗
   public (TExp g a).
 Proof.
-move=> gNx gNm Nm; iIntros "#p_g #m_a #pred_a".
+move=> gD Nm; iIntros "#p_g #m_a #pred_a".
 iPoseProof (public_minted with "p_g") as "#m_g".
 rewrite public_TExp_iff //.
 do !iSplit => //; last by iIntros "!> _".
 iRight.
 iApply "pred_a". iPureIntro.
-by exists g, a; split; first exact: base_Ndh.
+by exists g, a; split; first exact: gD.
 Qed.
 
 (* Either seed being public makes the shared secret public. *)
 Lemma public_dh_secret1 g a b :
-  negb (is_exp g) → negb (is_gmul g) →
+  negb (is_dh g) →
   negb (is_mod a) →
   negb (is_mod b) →
   public g -∗
@@ -324,12 +319,12 @@ Lemma public_dh_secret1 g a b :
   public a ∨ public b -∗
   public (TExp g (TMul a b)).
 Proof.
-move=> gNx gNm Nm_a Nm_b.
+move=> gD Nm_a Nm_b.
 iIntros "#p_g #m_a #m_b #pred_a #pred_b #[H|H]".
 - rewrite -TExpA TExpC.
-  iApply public_TExp => //. by iApply (public_dh_share gNx gNm Nm_b).
+  iApply public_TExp => //. by iApply (public_dh_share gD Nm_b).
 - rewrite -TExpA.
-  iApply public_TExp => //. by iApply (public_dh_share gNx gNm Nm_a).
+  iApply public_TExp => //. by iApply (public_dh_share gD Nm_a).
 Qed.
 
 (* The general form of [public_dh_secret2]: [a] and [b] need only *occur* in a
@@ -389,7 +384,7 @@ by iDestruct "H" as "[H|H]"; [iApply "s_a"|iApply "s_b"].
 Qed.
 
 Lemma public_dh_secret2 g a b :
-  negb (is_exp g) → negb (is_gmul g) →
+  negb (is_dh g) →
   negb (is_mod a) →
   negb (is_mod b) →
   □ (∀ t, exp_pred a t ↔ ▷ □ dh_key_share t) -∗
@@ -397,13 +392,13 @@ Lemma public_dh_secret2 g a b :
   public (TExp g (TMul a b)) -∗
   public a ∨ public b.
 Proof.
-move=> gNx gNm Nm_a Nm_b; iIntros "#pred_a #pred_b #p".
-have νr := log_TExp_pair (base_Ndh gNx gNm) Nm_a Nm_b.
+move=> gD Nm_a Nm_b; iIntros "#pred_a #pred_b #p".
+have νr := log_TExp_pair gD Nm_a Nm_b.
 by iApply (public_dh_secret_gen2 νr (reflexivity _) with "pred_a pred_b p").
 Qed.
 
 Lemma public_dh_secret' g a b (Q : iProp) :
-  negb (is_exp g) → negb (is_gmul g) →
+  negb (is_dh g) →
   negb (is_mod a) →
   negb (is_mod b) →
   □ (public a ↔ Q) -∗
@@ -412,9 +407,9 @@ Lemma public_dh_secret' g a b (Q : iProp) :
   □ (∀ t, exp_pred b t ↔ ▷ □ dh_key_share t) -∗
   (public (TExp g (TMul a b)) → Q).
 Proof.
-move=> gNx gNm Nm_a Nm_b.
+move=> gD Nm_a Nm_b.
 iIntros "#s_a #pred_a #s_b #pred_b #p_share".
-iPoseProof (public_dh_secret2 gNx gNm Nm_a Nm_b
+iPoseProof (public_dh_secret2 gD Nm_a Nm_b
               with "pred_a pred_b p_share") as "H".
 by iDestruct "H" as "[H|H]"; [iApply "s_a"|iApply "s_b"].
 Qed.
