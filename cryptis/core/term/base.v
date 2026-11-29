@@ -252,8 +252,8 @@ apply: Forall_fmap_ext_1. apply/Forall_forall => pt.
 move=> /list_elem_of_fmap [t [-> _]]; exact: normalize_unfold.
 Qed.
 
-(** Products and sums of exponents are signed multisets of terms
-    ([SMS.sms]), ordered through their pre-terms. *)
+(** Multisets, group products and fractions over terms need an order on
+    terms; we take the order of their pre-terms. *)
 #[global] Instance term_lexico : Lexico term :=
   λ t1 t2, lexico (unfold_term t1) (unfold_term t2).
 
@@ -286,40 +286,19 @@ Qed.
 Abbreviation tsms := (SMS.sms term).
 Abbreviation tfrac := (Frac.frac term).
 
-lock Definition TMul (s : tsms) :=
-  fold_term (PreTerm.mul (SMS.map unfold_term s)).
-
-lock Definition TSum (s : tsms) :=
-  fold_term (PreTerm.sum (SMS.map unfold_term s)).
-
 (* The Diffie-Hellman group: [TGMul] is the group operation.  It lives in the
-   *base* of an exponential, where [TExp] distributes over it; [TMul] and
-   [TSum] live in the exponent, where it does not. *)
+   *base* of an exponential, where [TExp] distributes over it; the field
+   operations [TMul] and [TSum] below live in the exponent, where it does
+   not. *)
 lock Definition TGMul (s : tsms) :=
   fold_term (PreTerm.gmul (SMS.map unfold_term s)).
 
 lock Definition TExp b e :=
   fold_term (PreTerm.exp (unfold_term b) (unfold_term e)).
 
-Definition TInv t := TMul (SMS.inv {[+ t +]}).
 Definition TGInv t := TGMul (SMS.inv {[+ t +]}).
 
-Arguments TInv : simpl never.
 Arguments TGInv : simpl never.
-
-Lemma unfold_TMul s :
-  unfold_term (TMul s) = PreTerm.mul (SMS.map unfold_term s).
-Proof.
-rewrite unlock unfold_fold PreTerm.normalize_wf //.
-apply: PreTerm.wf_mul => pt /SMS.elem_of_map [t [-> _]]; exact: wf_unfold_term.
-Qed.
-
-Lemma unfold_TSum s :
-  unfold_term (TSum s) = PreTerm.sum (SMS.map unfold_term s).
-Proof.
-rewrite unlock unfold_fold PreTerm.normalize_wf //.
-apply: PreTerm.wf_sum => pt /SMS.elem_of_map [t [-> _]]; exact: wf_unfold_term.
-Qed.
 
 Lemma unfold_TGMul s :
   unfold_term (TGMul s) = PreTerm.gmul (SMS.map unfold_term s).
@@ -335,22 +314,12 @@ rewrite unlock unfold_fold PreTerm.normalize_wf //.
 by apply: PreTerm.wf_exp.
 Qed.
 
-Lemma unfold_TMul_make X Y :
-  unfold_term (TMul (SMS.make X Y)) =
-  PreTerm.mul (SMS.make (MSet.map unfold_term X) (MSet.map unfold_term Y)).
-Proof. by rewrite unfold_TMul SMS.map_make. Qed.
-
 Lemma unfold_TGMul_make X Y :
   unfold_term (TGMul (SMS.make X Y)) =
   PreTerm.gmul (SMS.make (MSet.map unfold_term X) (MSet.map unfold_term Y)).
 Proof. by rewrite unfold_TGMul SMS.map_make. Qed.
 
 Definition base t := fold_term (PreTerm.base (unfold_term t)).
-Definition expo t := fold_term (PreTerm.expo (unfold_term t)).
-
-(** The atoms of an exponent are the variables of its fraction. *)
-Definition atoms t : list term :=
-  fold_term <$> PreTerm.atoms (unfold_term t).
 
 Definition is_nonce t :=
   if t is TNonce _ then true else false.
@@ -378,29 +347,6 @@ Proof. by case: t. Qed.
 
 Lemma unfold_base t : unfold_term (base t) = PreTerm.base (unfold_term t).
 Proof. rewrite /base fold_termK //; exact: PreTerm.wf_base. Qed.
-
-Lemma unfold_expo t : unfold_term (expo t) = PreTerm.expo (unfold_term t).
-Proof. rewrite /expo fold_termK //; exact: PreTerm.wf_expo. Qed.
-
-Lemma elem_of_atoms x t :
-  x ∈ atoms t ↔
-  ∃ y, x = fold_term y ∧ y ∈ PreTerm.atoms (unfold_term t).
-Proof. by rewrite /atoms list_elem_of_fmap. Qed.
-
-Lemma atoms_Nmod t x : x ∈ atoms t → negb (is_mod x).
-Proof.
-move=> /elem_of_atoms [y [-> yt]].
-have [wy ny] := PreTerm.atoms_wf _ _ (wf_unfold_term t) yt.
-by rewrite is_mod_unfold fold_termK.
-Qed.
-
-Lemma atoms_atom t x : negb (is_mod t) → x ∈ atoms t ↔ x = t.
-Proof.
-rewrite is_mod_unfold => nt; rewrite elem_of_atoms; split.
-- by move=> [y [-> /(PreTerm.atoms_atom _ _ nt) ->]]; exact: unfold_termK.
-- move=> ->; exists (unfold_term t); split; first by rewrite unfold_termK.
-  exact/(PreTerm.atoms_atom _ _ nt).
-Qed.
 
 (** [frac_of t] is the fraction that [t] denotes, over its atoms.  It is
     injective ([frac_of_inj]) and turns products, sums and inverses into field
@@ -449,32 +395,41 @@ apply: (Frac.map_inj unfold_term unfold_term_inj).
 by rewrite unfold_frac_of Frac.map_var PreTerm.frac_of_Nmod.
 Qed.
 
-Lemma frac_of_TMul s : frac_of (TMul s) = Frac.sprod frac_of s.
+(** The atoms of an exponent are the variables of its fraction. *)
+Definition atoms t : list term := Frac.vars (frac_of t).
+
+Lemma elem_of_atoms x t :
+  x ∈ atoms t ↔
+  ∃ y, x = fold_term y ∧ y ∈ PreTerm.atoms (unfold_term t).
 Proof.
-apply: (Frac.map_inj unfold_term unfold_term_inj).
-have W : ∀ pt, pt ∈ SMS.map unfold_term s → PreTerm.wf pt.
-  by move=> pt /SMS.elem_of_map [t [-> _]].
-rewrite unfold_frac_of unfold_TMul (PreTerm.frac_of_mul _ W).
-rewrite (Frac.sprod_map unfold_term _ _ unfold_term_inj).
-rewrite (Frac.map_sprod unfold_term unfold_term_inj).
-by apply: Frac.sprod_ext => t _; rewrite unfold_frac_of.
+have E y : y ∈ PreTerm.atoms (unfold_term t) ↔
+    ∃ z, y = unfold_term z ∧ z ∈ Frac.vars (frac_of t).
+  rewrite /PreTerm.atoms /Frac.vars num_pre_frac den_pre_frac elem_of_app.
+  rewrite !Poly.elem_of_vars_map; try exact: unfold_term_inj.
+  split.
+  - case=> [[z [-> zv]]|[z [-> zv]]]; exists z; split=> //;
+      apply/elem_of_app; by [left|right].
+  - by case=> z [-> /elem_of_app [zv|zv]]; [left|right]; exists z.
+split.
+- move=> xv; exists (unfold_term x); split; first by rewrite unfold_termK.
+  by apply/E; exists x.
+- by case=> y [-> /E [z [-> zv]]]; rewrite unfold_termK.
 Qed.
 
-Lemma frac_of_TSum s : frac_of (TSum s) = Frac.ssum frac_of s.
+Lemma atoms_Nmod t x : x ∈ atoms t → negb (is_mod x).
 Proof.
-apply: (Frac.map_inj unfold_term unfold_term_inj).
-have W : ∀ pt, pt ∈ SMS.map unfold_term s → PreTerm.wf pt.
-  by move=> pt /SMS.elem_of_map [t [-> _]].
-rewrite unfold_frac_of unfold_TSum (PreTerm.frac_of_sum _ W).
-rewrite Frac.ssum_map (Frac.map_ssum unfold_term unfold_term_inj).
-by apply: Frac.ssum_ext => t _; rewrite unfold_frac_of.
+move=> /elem_of_atoms [y [-> yt]].
+have [wy ny] := PreTerm.atoms_wf _ _ (wf_unfold_term t) yt.
+by rewrite is_mod_unfold fold_termK.
 Qed.
 
-Lemma frac_of_TInv t : frac_of (TInv t) = Frac.inv (frac_of t).
-Proof. by rewrite /TInv frac_of_TMul Frac.sprod_inv Frac.sprod_singleton. Qed.
-
-Lemma TInvK t : TInv (TInv t) = t.
-Proof. by apply: frac_of_inj; rewrite !frac_of_TInv Frac.inv_inv. Qed.
+Lemma atoms_atom t x : negb (is_mod t) → x ∈ atoms t ↔ x = t.
+Proof.
+rewrite is_mod_unfold => nt; rewrite elem_of_atoms; split.
+- by move=> [y [-> /(PreTerm.atoms_atom _ _ nt) ->]]; exact: unfold_termK.
+- move=> ->; exists (unfold_term t); split; first by rewrite unfold_termK.
+  exact/(PreTerm.atoms_atom _ _ nt).
+Qed.
 
 (** ** Terms from fractions
 
@@ -517,30 +472,120 @@ exact: wf_unfold_term.
 Qed.
 
 Lemma elem_of_atoms_frac x t : x ∈ atoms t ↔ x ∈ Frac.vars (frac_of t).
-Proof.
-have E y : y ∈ PreTerm.atoms (unfold_term t) ↔
-    ∃ z, y = unfold_term z ∧ z ∈ Frac.vars (frac_of t).
-  rewrite /PreTerm.atoms /Frac.vars num_pre_frac den_pre_frac elem_of_app.
-  rewrite !Poly.elem_of_vars_map; try exact: unfold_term_inj.
-  split.
-  - case=> [[z [-> zv]]|[z [-> zv]]]; exists z; split=> //;
-      apply/elem_of_app; by [left|right].
-  - by case=> z [-> /elem_of_app [zv|zv]]; [left|right]; exists z.
-rewrite elem_of_atoms; split.
-- by case=> y [-> /E [z [-> zv]]]; rewrite unfold_termK.
-- move=> xv; exists (unfold_term x); split; first by rewrite unfold_termK.
-  by apply/E; exists x.
-Qed.
+Proof. done. Qed.
 
 Lemma all_vars_frac_of t : Frac.all_vars (λ x, negb (is_mod x)) (frac_of t).
 Proof. by apply/Frac.all_vars_iff => x /elem_of_atoms_frac /atoms_Nmod. Qed.
 
+#[local] Lemma unfold_TFrac r :
+  Frac.all_vars (λ x, negb (is_mod x)) r →
+  unfold_term (TFrac r) = PreTerm.mod_of_frac (Frac.map unfold_term r).
+Proof.
+move=> /wf_frac_map_unfold W.
+by rewrite [TFrac]unlock fold_termK //; exact: PreTerm.wf_mod_of_frac.
+Qed.
+
+(** ** Field operations *)
+Definition TOne := TFrac Frac.one.
+Definition TZero := TFrac Frac.zero.
+Definition TMul t1 t2 := TFrac (Frac.mul (frac_of t1) (frac_of t2)).
+Definition TSum t1 t2 := TFrac (Frac.add (frac_of t1) (frac_of t2)).
+Definition TInv t := TFrac (Frac.inv (frac_of t)).
+Definition TOpp t := TFrac (Frac.opp (frac_of t)).
+
+Arguments TMul : simpl never.
+Arguments TSum : simpl never.
+Arguments TInv : simpl never.
+Arguments TOpp : simpl never.
+
+Lemma frac_of_TOne : frac_of TOne = Frac.one.
+Proof. exact: frac_of_TFrac (Frac.all_vars_one _). Qed.
+
+Lemma frac_of_TZero : frac_of TZero = Frac.zero.
+Proof. exact: frac_of_TFrac (Frac.all_vars_zero _). Qed.
+
+Lemma frac_of_TMul t1 t2 :
+  frac_of (TMul t1 t2) = Frac.mul (frac_of t1) (frac_of t2).
+Proof.
+by apply: frac_of_TFrac; apply: Frac.all_vars_mul; exact: all_vars_frac_of.
+Qed.
+
+Lemma frac_of_TSum t1 t2 :
+  frac_of (TSum t1 t2) = Frac.add (frac_of t1) (frac_of t2).
+Proof.
+by apply: frac_of_TFrac; apply: Frac.all_vars_add; exact: all_vars_frac_of.
+Qed.
+
+Lemma frac_of_TInv t : frac_of (TInv t) = Frac.inv (frac_of t).
+Proof.
+by apply: frac_of_TFrac; apply: Frac.all_vars_inv; exact: all_vars_frac_of.
+Qed.
+
+Lemma frac_of_TOpp t : frac_of (TOpp t) = Frac.opp (frac_of t).
+Proof.
+by apply: frac_of_TFrac; apply: Frac.all_vars_opp; exact: all_vars_frac_of.
+Qed.
+
+Lemma TInvK t : TInv (TInv t) = t.
+Proof. by apply: frac_of_inj; rewrite !frac_of_TInv Frac.inv_inv. Qed.
+
+(* The HeapLang primitives compute the field operations on pre-terms. *)
+Lemma unfold_TOne : unfold_term TOne = PreTerm.one.
+Proof.
+rewrite /TOne unfold_TFrac; last exact: Frac.all_vars_one.
+by rewrite Frac.map_one PreTerm.mod_of_frac_one.
+Qed.
+
+Lemma unfold_TZero : unfold_term TZero = PreTerm.PT0 O0Zero.
+Proof.
+rewrite /TZero unfold_TFrac; last exact: Frac.all_vars_zero.
+by rewrite Frac.map_zero PreTerm.mod_of_frac_zero.
+Qed.
+
+Lemma unfold_TMul t1 t2 :
+  unfold_term (TMul t1 t2) =
+  PreTerm.mod_of_frac (Frac.mul (PreTerm.frac_of (unfold_term t1))
+                                (PreTerm.frac_of (unfold_term t2))).
+Proof.
+rewrite /TMul unfold_TFrac; last by apply: Frac.all_vars_mul;
+  exact: all_vars_frac_of.
+by rewrite (Frac.map_mul _ unfold_term_inj) !unfold_frac_of.
+Qed.
+
+Lemma unfold_TSum t1 t2 :
+  unfold_term (TSum t1 t2) =
+  PreTerm.mod_of_frac (Frac.add (PreTerm.frac_of (unfold_term t1))
+                                (PreTerm.frac_of (unfold_term t2))).
+Proof.
+rewrite /TSum unfold_TFrac; last by apply: Frac.all_vars_add;
+  exact: all_vars_frac_of.
+by rewrite (Frac.map_add _ unfold_term_inj) !unfold_frac_of.
+Qed.
+
+Lemma unfold_TInv t :
+  unfold_term (TInv t) =
+  PreTerm.mod_of_frac (Frac.inv (PreTerm.frac_of (unfold_term t))).
+Proof.
+rewrite /TInv unfold_TFrac; last by apply: Frac.all_vars_inv;
+  exact: all_vars_frac_of.
+by rewrite (Frac.map_inv _ unfold_term_inj) unfold_frac_of.
+Qed.
+
+Lemma unfold_TOpp t :
+  unfold_term (TOpp t) =
+  PreTerm.mod_of_frac (Frac.opp (PreTerm.frac_of (unfold_term t))).
+Proof.
+rewrite /TOpp unfold_TFrac; last by apply: Frac.all_vars_opp;
+  exact: all_vars_frac_of.
+by rewrite (Frac.map_opp _ unfold_term_inj) unfold_frac_of.
+Qed.
+
 (** ** Monic exponents
 
     An exponent is monic when the numerator of its fraction is a monomial
-    with coefficient [1].  A non-product raised to an exponent stays a power
-    when the product of the fractions of the two exponents is monic
-    ([TExp_Ngmul_frac]). *)
+    with coefficient [1].  Raising a non-product to a monic exponent gives a
+    power of the same base ([TExp_Ngmul]); other exponents, such as sums, can
+    give group products. *)
 Definition mono_num e := Frac.mono_num (frac_of e).
 
 #[local] Lemma mono_num_map r :
@@ -555,24 +600,17 @@ split=> -[n en].
 - by exists (MSet.map unfold_term n); rewrite en Poly.map_mono.
 Qed.
 
-Lemma mono_num_expo u : negb (is_gmul u) → mono_num (expo u).
+Lemma TExp_Ngmul b e :
+  negb (is_gmul b) → mono_num e →
+  negb (is_gmul (TExp b e)) ∧ base (TExp b e) = base b.
 Proof.
-rewrite is_gmul_unfold /mono_num => Nu; apply/mono_num_map.
-rewrite unfold_frac_of unfold_expo.
-exact: PreTerm.mono_num_expo (wf_unfold_term u) Nu.
-Qed.
-
-Lemma TExp_Ngmul_frac b e :
-  negb (is_gmul b) → Frac.mono_num (Frac.mul (frac_of (expo b)) (frac_of e)) →
-  negb (is_gmul (TExp b e)) ∧ base (TExp b e) = base b ∧
-  frac_of (expo (TExp b e)) = Frac.mul (frac_of (expo b)) (frac_of e).
-Proof.
-move=> Nb mr; have wb := wf_unfold_term b.
+move=> Nb me; have wb := wf_unfold_term b.
 have Nb' : negb (PreTerm.is_gmul (unfold_term b)) by rewrite -is_gmul_unfold.
+have me' : Frac.mono_num (pre_frac e).
+  by rewrite -unfold_frac_of; apply/mono_num_map.
 set R := Frac.mul (PreTerm.frac_of (PreTerm.expo (unfold_term b))) (pre_frac e).
-have ER : R = Frac.map unfold_term (Frac.mul (frac_of (expo b)) (frac_of e)).
-  by rewrite (Frac.map_mul _ unfold_term_inj) !unfold_frac_of unfold_expo.
-have mR : Frac.mono_num R by rewrite ER; apply/mono_num_map.
+have mR : Frac.mono_num R.
+  exact: Frac.mono_num_mul _ _ (PreTerm.mono_num_expo _ wb Nb') me'.
 have nz : R ≠ Frac.zero := Frac.mono_num_neq0 _ mR.
 have E : unfold_term (TExp b e) =
          PreTerm.mk_exp (PreTerm.base (unfold_term b)) R.
@@ -582,15 +620,12 @@ have ar : PreTerm.wf_frac R.
   apply: Frac.all_vars_mul.
     exact: PreTerm.frac_of_atoms (PreTerm.wf_expo _ wb).
   exact: PreTerm.frac_of_atoms (wf_unfold_term e).
-have [N [B X]] := PreTerm.mk_exp_mono_num _ _ gb ar mR.
+have [N [B _]] := PreTerm.mk_exp_mono_num _ _ gb ar mR.
 split; first by rewrite is_gmul_unfold E.
-split; first by apply: unfold_term_inj; rewrite !unfold_base E B.
-apply: (Frac.map_inj unfold_term unfold_term_inj).
-by rewrite unfold_frac_of unfold_expo E X PreTerm.frac_of_mod_of_frac.
+by apply: unfold_term_inj; rewrite !unfold_base E B.
 Qed.
 
-Arguments mono_num_expo [u].
-Arguments TExp_Ngmul_frac [b e].
+Arguments TExp_Ngmul [b e].
 
 
 (** ** Diffie-Hellman maps and logarithms
@@ -673,20 +708,15 @@ rewrite /bases E elem_of_map; split.
   exact/FMap.elem_of_supp.
 Qed.
 
-Lemma unfold_TMul_empty : unfold_term (TMul ∅) = PreTerm.one.
+(* A non-product has a monic, hence nonzero, logarithm at its base. *)
+Lemma Ngmul_neq_unit t : negb (is_gmul t) → t ≠ TGMul ∅.
 Proof.
-rewrite unfold_TMul SMS.map_empty /PreTerm.mul Frac.sprod_empty.
-exact: PreTerm.mod_of_frac_one.
-Qed.
-
-Lemma dh_map_Ngmul v :
-  negb (is_gmul v) →
-  dh_map v =
-  {[unfold_term (base v) := Frac.map unfold_term (frac_of (expo v))]}.
-Proof.
-rewrite is_gmul_unfold => Nv.
-rewrite /dh_map (PreTerm.dh_map_Ngmul _ (wf_unfold_term v) Nv) unfold_base.
-by rewrite unfold_frac_of unfold_expo.
+rewrite is_gmul_unfold => Nt e.
+apply: (Frac.mono_num_neq0 _ (PreTerm.mono_num_expo _ (wf_unfold_term t) Nt)).
+pose proof (dh_map_TGMul ∅ (PreTerm.base (unfold_term t))) as H.
+rewrite -e Frac.ssum_empty /dh_map in H.
+rewrite (PreTerm.dh_map_Ngmul _ (wf_unfold_term t) Nt) in H.
+by rewrite FMap.lookup_singleton bool_decide_eq_true_2 in H.
 Qed.
 
 (** *** Fundamental laws of logarithms

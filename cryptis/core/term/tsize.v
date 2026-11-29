@@ -49,19 +49,6 @@ have [wy _] := PreTerm.atoms_wf _ _ (wf_unfold_term t) yt.
 rewrite /tsize fold_termK //; exact: PreTerm.tsize_atoms_lt.
 Qed.
 
-Lemma tsize_exp_term t :
-  is_exp t → tsize t = S (tsize (base t) + tsize (expo t)).
-Proof.
-rewrite is_exp_unfold => xt.
-by rewrite /tsize unfold_base unfold_expo PreTerm.tsize_exp.
-Qed.
-
-Lemma tsize_base_lt t : is_exp t → tsize (base t) < tsize t.
-Proof. by move=> xt; rewrite (tsize_exp_term _ xt); lia. Qed.
-
-Lemma tsize_expo_lt t : is_exp t → tsize (expo t) < tsize t.
-Proof. by move=> xt; rewrite (tsize_exp_term _ xt); lia. Qed.
-
 Lemma term_lt_rect (T : term -> Type) :
   (forall t, (forall t', (tsize t' < tsize t) -> T t') -> T t) ->
   forall t, T t.
@@ -162,22 +149,30 @@ Qed.
 
 #[local] Lemma unfold_TExp_mono k ν :
   negb (is_dh k) → (∀ x, x ∈ ν → negb (is_mod x)) →
-  unfold_term (TExp k (TMul (SMS.make ν ∅))) =
+  unfold_term (TExp k (TFrac (Frac.of_poly (Poly.mono ν)))) =
   PreTerm.mk_exp (unfold_term k)
     (Frac.of_poly (Poly.mono (MSet.map unfold_term ν))).
 Proof.
-move=> kD νA; have [N [B X]] := @TExp_mono_spec k ν kD νA.
-set u := TExp k (TMul (SMS.make ν ∅)) in N B X *.
-rewrite -(PreTerm.dh_of_dh_map _ (wf_unfold_term u)).
-rewrite -/(dh_map u) (dh_map_Ngmul N) B X Frac.map_of_poly.
-rewrite Poly.map_mono; apply: PreTerm.dh_of_singleton.
+move=> kD νA.
+have kD' : negb (PreTerm.is_dh (unfold_term k)).
+  by rewrite PreTerm.is_dh_exp_gmul -is_exp_unfold -is_gmul_unfold.
+set u := TExp k (TFrac (Frac.of_poly (Poly.mono ν))).
+have E : dh_map u =
+    {[unfold_term k := Frac.of_poly (Poly.mono (MSet.map unfold_term ν))]}.
+  apply/FMap.fmap_eq => pk; rewrite dh_map_TExp frac_of_mono //.
+  rewrite Frac.map_of_poly Poly.map_mono /dh_map (PreTerm.dh_map_Ndh _ kD').
+  rewrite !FMap.lookup_singleton.
+  case: bool_decide; first exact: (left_id Frac.one Frac.mul).
+  exact: Frac.mul_zero_l.
+rewrite -(PreTerm.dh_of_dh_map _ (wf_unfold_term u)) -/(dh_map u) E.
+apply: PreTerm.dh_of_singleton.
 by apply: Frac.mono_num_neq0; exists (MSet.map unfold_term ν);
   rewrite Frac.num_of_poly.
 Qed.
 
 #[local] Lemma tsize_TExp_mono k ν :
   negb (is_dh k) → (∀ x, x ∈ ν → negb (is_mod x)) →
-  tsize (TExp k (TMul (SMS.make ν ∅))) ≤
+  tsize (TExp k (TFrac (Frac.of_poly (Poly.mono ν)))) ≤
   S (tsize k + S (PreTerm.mono_size (MSet.map unfold_term ν))).
 Proof.
 move=> kD νA; rewrite /tsize (@unfold_TExp_mono k ν kD νA).
@@ -195,7 +190,8 @@ Lemma tsize_public_dh t k :
   ∀ ν, ν ∈ Poly.car (Frac.num (frac_of (log k t))) →
     (∀ x, x ∈ ν → tsize x < tsize t) ∧
     (∀ x, x ∈ ν →
-       tsize (TExp k (TMul (SMS.make (ν ∖ {[+ x +]}) ∅))) < tsize t).
+       tsize (TExp k (TFrac (Frac.of_poly (Poly.mono (ν ∖ {[+ x +]}))))) <
+       tsize t).
 Proof.
 move=> D nz.
 have kD := log_neq0_Ndh nz.

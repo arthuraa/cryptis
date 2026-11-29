@@ -734,39 +734,37 @@ Qed.
 (** *** Operations *)
 
 Lemma twp_hl_mul pt1 pt2 E Ψ :
-  Ψ (repr (PreTerm.mul {[+ pt1; pt2 +]})) ⊢
+  Ψ (repr (PreTerm.mod_of_frac
+            (Frac.mul (PreTerm.frac_of pt1) (PreTerm.frac_of pt2)))) ⊢
   WP hl_mul (repr pt1) (repr pt2) @ E [{ Ψ }].
 Proof.
-rewrite /PreTerm.mul Frac.sprod_pair.
 iIntros "HΨ"; wp_lam; wp_pures.
 wp_apply twp_hl_frac_of; wp_apply twp_hl_frac_of.
 by wp_apply twp_mul_frac; wp_apply twp_hl_mod_of_frac.
 Qed.
 
 Lemma twp_hl_inv pt E Ψ :
-  Ψ (repr (PreTerm.mul (SMS.inv {[+ pt +]}))) ⊢
+  Ψ (repr (PreTerm.mod_of_frac (Frac.inv (PreTerm.frac_of pt)))) ⊢
   WP hl_inv (repr pt) @ E [{ Ψ }].
 Proof.
-rewrite /PreTerm.mul Frac.sprod_inv Frac.sprod_singleton.
 iIntros "HΨ"; wp_lam; wp_apply twp_hl_frac_of.
 by wp_apply twp_inv_frac; wp_apply twp_hl_mod_of_frac.
 Qed.
 
 Lemma twp_hl_sum pt1 pt2 E Ψ :
-  Ψ (repr (PreTerm.sum {[+ pt1; pt2 +]})) ⊢
+  Ψ (repr (PreTerm.mod_of_frac
+            (Frac.add (PreTerm.frac_of pt1) (PreTerm.frac_of pt2)))) ⊢
   WP hl_sum (repr pt1) (repr pt2) @ E [{ Ψ }].
 Proof.
-rewrite /PreTerm.sum Frac.ssum_disj_union !Frac.ssum_singleton.
 iIntros "HΨ"; wp_lam; wp_pures.
 wp_apply twp_hl_frac_of; wp_apply twp_hl_frac_of.
 by wp_apply twp_add_frac; wp_apply twp_hl_mod_of_frac.
 Qed.
 
 Lemma twp_hl_opp pt E Ψ :
-  Ψ (repr (PreTerm.sum (SMS.inv {[+ pt +]}))) ⊢
+  Ψ (repr (PreTerm.mod_of_frac (Frac.opp (PreTerm.frac_of pt)))) ⊢
   WP hl_opp (repr pt) @ E [{ Ψ }].
 Proof.
-rewrite /PreTerm.sum Frac.ssum_inv Frac.ssum_singleton.
 iIntros "HΨ"; wp_lam; wp_apply twp_hl_frac_of.
 by wp_apply twp_frac_opp; wp_apply twp_hl_mod_of_frac.
 Qed.

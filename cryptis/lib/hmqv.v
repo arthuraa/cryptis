@@ -151,7 +151,7 @@ Definition hmqv_Y (t_b : string) (P_a P_b X_b : term) : term :=
   TGMul {[+ X_b; TExp P_b (hmqv_m t_b X_b P_a) +]}.
 
 (** The scalar [x + m⋅p]. *)
-Definition hmqv_s (m p x : term) : term := TSum {[+ x; TMul {[+ m; p +]} +]}.
+Definition hmqv_s (m p x : term) : term := TSum x (TMul m p).
 
 Definition hmqv_K (t_a t_b : string) (p_a x_a P_a X_a P_b X_b : term) : term :=
   TExp (hmqv_Y t_b P_a P_b X_b) (hmqv_s (hmqv_m t_a X_a P_b) p_a x_a).
@@ -164,8 +164,8 @@ Proof. exact: not_elem_of_atoms_atom. Qed.
 #[local] Lemma free_hmqv_s t X P m (p x : nonce) :
   hmqv_m t X P ≠ m → negb (is_mod m) → hmqv_m t X P ∉ atoms (hmqv_s m p x).
 Proof.
-move=> ne nm; apply: not_elem_of_atoms_TSum2; first exact: free_nonce.
-by apply: not_elem_of_atoms_TMul2;
+move=> ne nm; apply: not_elem_of_atoms_TSum; first exact: free_nonce.
+by apply: not_elem_of_atoms_TMul;
   [exact: not_elem_of_atoms_atom|exact: free_nonce].
 Qed.
 
@@ -173,23 +173,22 @@ Qed.
   frac_of (hmqv_s m p x) =
   Frac.add (frac_of x) (Frac.mul (frac_of m) (frac_of p)).
 Proof.
-by rewrite /hmqv_s frac_of_TSum Frac.ssum_disj_union !Frac.ssum_singleton
-  frac_of_TMul2.
+by rewrite /hmqv_s frac_of_TSum frac_of_TMul.
 Qed.
 
 #[local] Lemma hmqv_s_neq0 t X P (p x : nonce) :
   frac_of (hmqv_s (hmqv_m t X P) p x) ≠ Frac.zero.
 Proof.
 set m := hmqv_m t X P; rewrite frac_hmqv_s => e.
-have [ex _] : TNonce x = TSum ∅ ∧ TNonce p = TSum ∅.
+have [ex _] : TNonce x = TZero ∧ TNonce p = TZero.
   apply: (frac_lin (h := m)); try exact: free_nonce; try
-    exact: not_elem_of_atoms_TSum_empty.
+    exact: not_elem_of_atoms_TZero.
   - exact: hmqv_m_Nmod.
-  - rewrite frac_of_TSum_empty.
+  - rewrite frac_of_TZero.
     transitivity (Frac.add (frac_of (TNonce x))
                     (Frac.mul (frac_of m) (frac_of (TNonce p)))); first ring.
     by rewrite e; ring.
-by move/(f_equal frac_of): ex; rewrite frac_of_TSum_empty;
+by move/(f_equal frac_of): ex; rewrite frac_of_TZero;
   exact: (atom_frac_neq0 (t := TNonce _) I).
 Qed.
 
@@ -201,13 +200,12 @@ Proof. by move=> gNX gNm; rewrite log_TExp_atom // bool_decide_eq_true_2. Qed.
 
 #[local] Lemma log_hmqv_Y b t_b P_a P_b X_b :
   log b (hmqv_Y t_b P_a P_b X_b) =
-  TSum {[+ log b X_b; TMul {[+ log b P_b; hmqv_m t_b X_b P_a +]} +]}.
+  TSum (log b X_b) (TMul (log b P_b) (hmqv_m t_b X_b P_a)).
 Proof. by rewrite log_TGMul2 log_TExp. Qed.
 
 #[local] Lemma log_hmqv_K b t_a t_b p_a x_a P_a X_a P_b X_b :
   log b (hmqv_K t_a t_b p_a x_a P_a X_a P_b X_b) =
-  TMul {[+ log b (hmqv_Y t_b P_a P_b X_b);
-           hmqv_s (hmqv_m t_a X_a P_b) p_a x_a +]}.
+  TMul (log b (hmqv_Y t_b P_a P_b X_b)) (hmqv_s (hmqv_m t_a X_a P_b) p_a x_a).
 Proof. exact: log_TExp. Qed.
 
 #[local] Lemma free_log_hmqv_Y t X P b t_b P_a P_b X_b :
@@ -215,8 +213,8 @@ Proof. exact: log_TExp. Qed.
   hmqv_m t X P ≠ hmqv_m t_b X_b P_a →
   hmqv_m t X P ∉ atoms (log b (hmqv_Y t_b P_a P_b X_b)).
 Proof.
-move=> hX hP hm; rewrite log_hmqv_Y; apply: not_elem_of_atoms_TSum2 hX _.
-by apply: not_elem_of_atoms_TMul2 hP _;
+move=> hX hP hm; rewrite log_hmqv_Y; apply: not_elem_of_atoms_TSum hX _.
+by apply: not_elem_of_atoms_TMul hP _;
   apply: not_elem_of_atoms_atom; [exact: hmqv_m_Nmod|].
 Qed.
 
@@ -227,7 +225,7 @@ Qed.
   hmqv_m t X P ∉ atoms (log b (hmqv_K t_a t_b p_a x_a P_a X_a P_b X_b)).
 Proof.
 move=> hX hP hB hA; rewrite log_hmqv_K.
-apply: not_elem_of_atoms_TMul2; first exact: free_log_hmqv_Y.
+apply: not_elem_of_atoms_TMul; first exact: free_log_hmqv_Y.
 by apply: free_hmqv_s => //; exact: hmqv_m_Nmod.
 Qed.
 
@@ -235,13 +233,13 @@ Qed.
   hmqv_Y t_b P_a (TExp g p_b) (TExp g x_b)
   = TExp g (hmqv_s (hmqv_m t_b (TExp g x_b) P_a) p_b x_b).
 Proof.
-by rewrite /hmqv_Y TExpA /hmqv_s TExp_TSum2 (comm (⊎) {[+ p_b +]}).
+by rewrite /hmqv_Y TExpA /hmqv_s TExp_TSum2 (TMulC p_b).
 Qed.
 
 Lemma hmqv_K_sym t_a t_b p_a x_a p_b x_b :
   hmqv_K t_a t_b p_a x_a (TExp g p_a) (TExp g x_a) (TExp g p_b) (TExp g x_b)
   = hmqv_K t_b t_a p_b x_b (TExp g p_b) (TExp g x_b) (TExp g p_a) (TExp g x_a).
-Proof. by rewrite /hmqv_K !hmqv_Y_honest !TExpA (comm (⊎)). Qed.
+Proof. by rewrite /hmqv_K !hmqv_Y_honest !TExpA TMulC. Qed.
 
 (** If the shared secret [hmqv_K] degenerates to the group identity, then so
     does the base [hmqv_Y] the party exponentiates, whatever the (unvetted)
@@ -252,7 +250,7 @@ Lemma hmqv_K_unit t_a t_b (p_a x_a : nonce) P_a X_a P_b X_b :
 Proof.
 move=> eK; apply: log_eq0 => b; apply: frac_of_eq0.
 move/(f_equal (λ u, frac_of (log b u))): eK.
-rewrite /= log_unit log_hmqv_K frac_of_TMul2 frac_of_TSum_empty => e.
+rewrite /= log_unit log_hmqv_K frac_of_TMul frac_of_TZero => e.
 exact: Frac.mul_eq0_l _ _ e (@hmqv_s_neq0 _ _ _ _ _).
 Qed.
 
@@ -266,7 +264,7 @@ Lemma hmqv_K_inj_base t_a t_b (p_a x_a : nonce) P_a X_a P_b X_b X_b' :
 Proof.
 move=> eK; apply: log_inj => b; apply: frac_of_inj.
 move/(f_equal (λ u, frac_of (log b u))): eK.
-rewrite /= !log_hmqv_K !frac_of_TMul2.
+rewrite /= !log_hmqv_K !frac_of_TMul.
 exact: Frac.mul_inj_r _ _ _ (@hmqv_s_neq0 _ _ _ _ _).
 Qed.
 
@@ -277,15 +275,14 @@ Proof.
 move=> gNX gNm /hmqv_K_unit /(f_equal (log g)).
 rewrite log_unit log_hmqv_Y log_TExp_g //.
 set m := hmqv_m t_b X_b P_a => e.
-have [_ ep] : log g X_b = TSum ∅ ∧ TNonce p_b = TSum ∅.
-  apply: (frac_lin (h := m)); try exact: not_elem_of_atoms_TSum_empty.
+have [_ ep] : log g X_b = TZero ∧ TNonce p_b = TZero.
+  apply: (frac_lin (h := m)); try exact: not_elem_of_atoms_TZero.
   - exact: hmqv_m_Nmod.
   - exact: log_small (tsize_hmqv_m_lt _ _ _).
   - exact: free_nonce.
   - move/(f_equal frac_of): e.
-    rewrite frac_of_TSum Frac.ssum_disj_union !Frac.ssum_singleton.
-    by rewrite frac_of_TMul2 !frac_of_TSum_empty => ->; ring.
-by move/(f_equal frac_of): ep; rewrite frac_of_TSum_empty;
+    by rewrite frac_of_TSum frac_of_TMul !frac_of_TZero => ->; ring.
+by move/(f_equal frac_of): ep; rewrite frac_of_TZero;
   exact: (atom_frac_neq0 (t := TNonce _) I).
 Qed.
 
@@ -305,19 +302,19 @@ enough (E : hmqv_Y t_b P_a P_b X_b = TGMul ∅).
   by rewrite /hmqv_K E TExp_gunit.
 apply: log_eq0 => b.
 set y := log b (hmqv_Y t_b P_a P_b X_b) in hY *.
-have [_ e] : TMul {[+ y; TNonce x_a +]} = log b K' ∧
-             TMul {[+ y; TNonce p_a +]} = TSum ∅.
+have [_ e] : TMul y (TNonce x_a) = log b K' ∧
+             TMul y (TNonce p_a) = TZero.
   apply: (frac_lin (h := m)).
   - exact: hmqv_m_Nmod.
-  - by apply: not_elem_of_atoms_TMul2 (hY b) _; exact: free_nonce.
-  - by apply: not_elem_of_atoms_TMul2 (hY b) _; exact: free_nonce.
+  - by apply: not_elem_of_atoms_TMul (hY b) _; exact: free_nonce.
+  - by apply: not_elem_of_atoms_TMul (hY b) _; exact: free_nonce.
   - exact: hK'.
-  - exact: not_elem_of_atoms_TSum_empty.
+  - exact: not_elem_of_atoms_TZero.
   - move/(f_equal (λ u, frac_of (log b u))): eK.
-    rewrite /= log_hmqv_K -/m -/y frac_of_TMul2 frac_hmqv_s => <-.
-    by rewrite !frac_of_TMul2 frac_of_TSum_empty; ring.
+    rewrite /= log_hmqv_K -/m -/y frac_of_TMul frac_hmqv_s => <-.
+    by rewrite !frac_of_TMul frac_of_TZero; ring.
 apply: frac_of_eq0; move/(f_equal frac_of): e.
-rewrite frac_of_TMul2 frac_of_TSum_empty => e.
+rewrite frac_of_TMul frac_of_TZero => e.
 exact: Frac.mul_eq0_l _ _ e (atom_frac_neq0 (t := TNonce _) I).
 Qed.
 
@@ -336,20 +333,19 @@ have hs : m ∉ atoms s.
   apply: free_hmqv_s; last exact: hmqv_m_Nmod.
   by case/hmqv_m_inj => e _; apply: tab; rewrite e.
 have hX : m ∉ atoms (log b X_b) by apply: log_small; exact: tsize_hmqv_m_lt.
-have [_ e] : TMul {[+ log b X_b; s +]} = log b K' ∧
-             TMul {[+ log b P_b; s +]} = TSum ∅.
+have [_ e] : TMul (log b X_b) s = log b K' ∧
+             TMul (log b P_b) s = TZero.
   apply: (frac_lin (h := m)).
   - exact: hmqv_m_Nmod.
-  - exact: not_elem_of_atoms_TMul2.
-  - exact: not_elem_of_atoms_TMul2 (hP b) hs.
+  - exact: not_elem_of_atoms_TMul.
+  - exact: not_elem_of_atoms_TMul (hP b) hs.
   - exact: hK'.
-  - exact: not_elem_of_atoms_TSum_empty.
+  - exact: not_elem_of_atoms_TZero.
   - move/(f_equal (λ u, frac_of (log b u))): eK.
     rewrite /= log_hmqv_K log_hmqv_Y -/m -/s => <-.
-    rewrite !frac_of_TMul2 frac_of_TSum Frac.ssum_disj_union.
-    by rewrite !Frac.ssum_singleton frac_of_TMul2 frac_of_TSum_empty; ring.
+    by rewrite !frac_of_TMul frac_of_TSum ?frac_of_TMul ?frac_of_TZero; ring.
 apply: frac_of_eq0; move/(f_equal frac_of): e.
-rewrite frac_of_TMul2 frac_of_TSum_empty => e.
+rewrite frac_of_TMul frac_of_TZero => e.
 exact: Frac.mul_eq0_l _ _ e (@hmqv_s_neq0 _ _ _ _ _).
 Qed.
 
@@ -366,7 +362,7 @@ Lemma hmqv_K_inj_counterexample t_a t_b (p_a x_a : nonce) P_a X_a :
   let m_a  := hmqv_m t_a X_a (TGMul ∅) in
   let X_b' := TExp g (TNonce x_a) in
   let m_b' := hmqv_m t_b X_b' P_a in
-  let P_b' := TExp g (TMul {[+ m_a; TNonce p_a; TInv m_b' +]}) in
+  let P_b' := TExp g (TMul (TMul m_a (TNonce p_a)) (TInv m_b')) in
   let m_a' := hmqv_m t_a X_a P_b' in
   let X_b  := TExp g (hmqv_s m_a' p_a x_a) in
   hmqv_K t_a t_b p_a x_a P_a X_a (TGMul ∅) X_b
@@ -376,19 +372,15 @@ Proof.
 move=> gNm m_a X_b' m_b' P_b' m_a' X_b.
 have nb : frac_of m_b' ≠ Frac.zero.
   by apply: atom_frac_neq0; exact: hmqv_m_Nmod.
-have HP : TExp P_b' m_b' = TExp g (TMul {[+ m_a; TNonce p_a +]}).
+have HP : TExp P_b' m_b' = TExp g (TMul m_a (TNonce p_a)).
   rewrite /P_b' TExpA; congr TExp; apply: frac_of_inj.
-  rewrite !frac_of_TMul2 frac_of_TMul Frac.sprod_disj_union; last first.
-    move=> x _ /SMS.elem_of_singleton ->.
-    exact: frac_of_TInv_neq0.
-  rewrite Frac.sprod_pair Frac.sprod_singleton frac_of_TInv.
-  by field.
+  by rewrite !frac_of_TMul frac_of_TInv; field.
 have HY1 : hmqv_Y t_b P_a (TGMul ∅) X_b = X_b.
   by rewrite /hmqv_Y TExp_gunit TGMul_unit_r.
 have HY2 : hmqv_Y t_b P_a P_b' X_b' = TExp g (hmqv_s m_a p_a x_a).
   by rewrite /hmqv_Y -/m_b' HP /hmqv_s TExp_TSum2.
 split.
-- by rewrite /hmqv_K -/m_a -/m_a' HY1 HY2 /X_b !TExpA (comm (⊎)).
+- by rewrite /hmqv_K -/m_a -/m_a' HY1 HY2 /X_b !TExpA TMulC.
 - move=> /hmqv_K_unit; rewrite HY1 => /TExp_unit_inv E.
   exact: (Ngmul_neq_unit gNm) (E (@hmqv_s_neq0 _ _ _ _ _)).
 Qed.
@@ -450,24 +442,23 @@ set B := hmqv_m t_b X_b P_a in eB lA lA' lB' lX *.
 set s := hmqv_s (hmqv_m t_a X_a P_b) p_a x_a.
 set s' := hmqv_s (hmqv_m t_a X_a' P_b') p_a' x_a'.
 (* The linear coefficients in [B] agree. *)
-have part b : TMul {[+ log b P_b; s +]} = TMul {[+ log b P_b'; s' +]}.
+have part b : TMul (log b P_b) s = TMul (log b P_b') s'.
   have hs : B ∉ atoms s.
     apply: free_hmqv_s; [exact: not_eq_sym (tags _ _ _ _)|exact: hmqv_m_Nmod].
   have hs' : B ∉ atoms s'.
     apply: free_hmqv_s; [exact: not_eq_sym (tags _ _ _ _)|exact: hmqv_m_Nmod].
   have hX : B ∉ atoms (log b X_b) by apply: log_small; lia.
-  have [_ e] : TMul {[+ log b X_b; s +]} = TMul {[+ log b X_b; s' +]} ∧
-               TMul {[+ log b P_b; s +]} = TMul {[+ log b P_b'; s' +]}.
+  have [_ e] : TMul (log b X_b) s = TMul (log b X_b) s' ∧
+               TMul (log b P_b) s = TMul (log b P_b') s'.
     apply: (frac_lin (h := B)).
     - exact: hmqv_m_Nmod.
-    - exact: not_elem_of_atoms_TMul2.
-    - by apply: not_elem_of_atoms_TMul2 => //; apply: log_small; lia.
-    - exact: not_elem_of_atoms_TMul2.
-    - by apply: not_elem_of_atoms_TMul2 => //; apply: log_small; lia.
+    - exact: not_elem_of_atoms_TMul.
+    - by apply: not_elem_of_atoms_TMul => //; apply: log_small; lia.
+    - exact: not_elem_of_atoms_TMul.
+    - by apply: not_elem_of_atoms_TMul => //; apply: log_small; lia.
     - move/(f_equal (λ u, frac_of (log b u))): eK.
-      rewrite /= !log_hmqv_K !log_hmqv_Y !frac_of_TMul2 !frac_of_TSum.
-      rewrite !Frac.ssum_disj_union !Frac.ssum_singleton !frac_of_TMul2.
-      rewrite ?frac_hmqv_s => e; rewrite /B.
+      rewrite /= !log_hmqv_K !log_hmqv_Y !frac_of_TMul !frac_of_TSum.
+      rewrite ?frac_of_TMul ?frac_hmqv_s => e; rewrite /B.
       by apply: (eq_trans _ (eq_trans e _)); ring.
   exact: e.
 (* Comparing the linear coefficients in the larger own multiplier makes a
@@ -475,25 +466,25 @@ have part b : TMul {[+ log b P_b; s +]} = TMul {[+ log b P_b'; s' +]}.
 have key X P X' P' (p x p' x' : nonce) Q Q' :
     hmqv_m t_a X P ≠ hmqv_m t_a X' P' →
     tsize Q < tsize (hmqv_m t_a X P) → tsize Q' < tsize (hmqv_m t_a X P) →
-    (∀ b, TMul {[+ log b Q; hmqv_s (hmqv_m t_a X P) p x +]}
-          = TMul {[+ log b Q'; hmqv_s (hmqv_m t_a X' P') p' x' +]}) →
+    (∀ b, TMul (log b Q) (hmqv_s (hmqv_m t_a X P) p x)
+          = TMul (log b Q') (hmqv_s (hmqv_m t_a X' P') p' x')) →
     Q = TGMul ∅.
   move=> nA' lQ lQ' E; apply: log_eq0 => b.
   set A := hmqv_m t_a X P in nA' lQ lQ' E *.
-  have [_ e] : TMul {[+ log b Q; TNonce x +]} =
-               TMul {[+ log b Q'; hmqv_s (hmqv_m t_a X' P') p' x' +]} ∧
-               TMul {[+ log b Q; TNonce p +]} = TSum ∅.
+  have [_ e] : TMul (log b Q) (TNonce x) =
+               TMul (log b Q') (hmqv_s (hmqv_m t_a X' P') p' x') ∧
+               TMul (log b Q) (TNonce p) = TZero.
     apply: (frac_lin (h := A)).
     - exact: hmqv_m_Nmod.
-    - by apply: not_elem_of_atoms_TMul2; [apply: log_small|exact: free_nonce].
-    - by apply: not_elem_of_atoms_TMul2; [apply: log_small|exact: free_nonce].
-    - apply: not_elem_of_atoms_TMul2; first by apply: log_small.
+    - by apply: not_elem_of_atoms_TMul; [apply: log_small|exact: free_nonce].
+    - by apply: not_elem_of_atoms_TMul; [apply: log_small|exact: free_nonce].
+    - apply: not_elem_of_atoms_TMul; first by apply: log_small.
       by apply: free_hmqv_s; [|exact: hmqv_m_Nmod].
-    - exact: not_elem_of_atoms_TSum_empty.
-    - move/(f_equal frac_of): (E b); rewrite !frac_of_TMul2 frac_hmqv_s => <-.
-      by rewrite frac_of_TSum_empty; ring.
+    - exact: not_elem_of_atoms_TZero.
+    - move/(f_equal frac_of): (E b); rewrite !frac_of_TMul frac_hmqv_s => <-.
+      by rewrite frac_of_TZero; ring.
   apply: frac_of_eq0; move/(f_equal frac_of): e.
-  rewrite frac_of_TMul2 frac_of_TSum_empty => e.
+  rewrite frac_of_TMul frac_of_TZero => e.
   exact: Frac.mul_eq0_l _ _ e (atom_frac_neq0 (t := TNonce _) I).
 case: (Nat.le_ge_cases (tsize (hmqv_m t_a X_a' P_b'))
                        (tsize (hmqv_m t_a X_a P_b))) => le.
@@ -585,22 +576,22 @@ case=> [[h1 h2]|[[h1 h2]|[h1 h2]]].
   set A := hmqv_m t_a (TExp g x_a) P_b in fy fy' eK *.
   set y := log b (hmqv_Y t_b (TExp g p_a) P_b X_b) in fy *.
   set y' := log b (hmqv_Y t_b (TExp g p_a') P_b X_b') in fy' *.
-  have [e0 e1] : TMul {[+ y; TNonce x_a +]} = TMul {[+ y'; TNonce x_a +]} ∧
-                 TMul {[+ y; TNonce p_a +]} = TMul {[+ y'; TNonce p_a' +]}.
+  have [e0 e1] : TMul y (TNonce x_a) = TMul y' (TNonce x_a) ∧
+                 TMul y (TNonce p_a) = TMul y' (TNonce p_a').
     apply: (frac_lin (h := A)).
     - exact: hmqv_m_Nmod.
-    - by apply: not_elem_of_atoms_TMul2 => //; exact: free_nonce.
-    - by apply: not_elem_of_atoms_TMul2 => //; exact: free_nonce.
-    - by apply: not_elem_of_atoms_TMul2 => //; exact: free_nonce.
-    - by apply: not_elem_of_atoms_TMul2 => //; exact: free_nonce.
+    - by apply: not_elem_of_atoms_TMul => //; exact: free_nonce.
+    - by apply: not_elem_of_atoms_TMul => //; exact: free_nonce.
+    - by apply: not_elem_of_atoms_TMul => //; exact: free_nonce.
+    - by apply: not_elem_of_atoms_TMul => //; exact: free_nonce.
     - move/(f_equal (λ u, frac_of (log b u))): eK.
-      rewrite /= !log_hmqv_K -/A -/y -/y' !frac_of_TMul2 !frac_hmqv_s => e.
+      rewrite /= !log_hmqv_K -/A -/y -/y' !frac_of_TMul !frac_hmqv_s => e.
       by apply: (eq_trans _ (eq_trans e _)); ring.
   have eyy : frac_of y = frac_of y'.
-    move/(f_equal frac_of): e0; rewrite !frac_of_TMul2.
+    move/(f_equal frac_of): e0; rewrite !frac_of_TMul.
     exact: Frac.mul_inj_r _ _ _ (atom_frac_neq0 (t := TNonce _) I).
   apply: frac_of_eq0; move/(f_equal frac_of): e1;
-    rewrite !frac_of_TMul2 -eyy => e1.
+    rewrite !frac_of_TMul -eyy => e1.
   case: (decide (frac_of y = Frac.zero)) => // ny.
   exfalso; apply: np.
   have : frac_of (TNonce p_a) = frac_of (TNonce p_a').
@@ -651,24 +642,23 @@ have key X X' (C C' : term) :
     C ≠ C' → negb (is_mod C) → negb (is_mod C') → tsize C' ≤ tsize C →
     tsize X < tsize C → tsize X' < tsize C' →
     (∀ (n : nonce), C ≠ TNonce n) → (∀ (n : nonce), C' ≠ TNonce n) →
-    TSum {[+ log g X; TMul {[+ TNonce p_b; C +]} +]} =
-    TSum {[+ log g X'; TMul {[+ TNonce p_b; C' +]} +]} → False.
+    TSum (log g X) (TMul (TNonce p_b) C) =
+    TSum (log g X') (TMul (TNonce p_b) C') → False.
   move=> nC mC mC' le lx lx' hC hC' E.
-  have [_ e] : log g X = TSum {[+ log g X'; TMul {[+ TNonce p_b; C' +]} +]} ∧
-               TNonce p_b = TSum ∅.
+  have [_ e] : log g X = TSum (log g X') (TMul (TNonce p_b) C') ∧
+               TNonce p_b = TZero.
     apply: (frac_lin (h := C)) => //.
     - by apply: log_small; lia.
     - by apply: not_elem_of_atoms_atom => //; exact: hC.
-    - apply: not_elem_of_atoms_TSum2; first by apply: log_small; lia.
-      apply: not_elem_of_atoms_TMul2;
+    - apply: not_elem_of_atoms_TSum; first by apply: log_small; lia.
+      apply: not_elem_of_atoms_TMul;
         first by apply: not_elem_of_atoms_atom => //; exact: hC.
       exact: not_elem_of_atoms_atom.
-    - exact: not_elem_of_atoms_TSum_empty.
+    - exact: not_elem_of_atoms_TZero.
     - move/(f_equal frac_of): E.
-      rewrite !frac_of_TSum !Frac.ssum_disj_union !Frac.ssum_singleton.
-      rewrite Frac.ssum_empty !frac_of_TMul2 => e.
+      rewrite !frac_of_TSum ?frac_of_TMul ?frac_of_TZero => e.
       by apply: (eq_trans _ (eq_trans e _)); ring.
-  by move/(f_equal frac_of): e; rewrite frac_of_TSum_empty;
+  by move/(f_equal frac_of): e; rewrite frac_of_TZero;
     exact: (atom_frac_neq0 (t := TNonce _) I).
 case: (Nat.le_ge_cases (tsize B') (tsize B)) => le.
 - by apply: (key X_b X_b' B B') => //; exact: hmqv_m_Nmod.
@@ -701,7 +691,7 @@ have tags X X' Q Q' : hmqv_m t_a X Q ≠ hmqv_m t_b X' Q' by case/hmqv_m_inj.
 have hN (n : nonce) : h ≠ TNonce n by case: hh => [[-> _]|[-> _]].
 have honest b (n : nonce) : h ∉ atoms (log b (TExp g n)).
   rewrite log_TExp_atom //; case: bool_decide;
-    last exact: not_elem_of_atoms_TSum_empty.
+    last exact: not_elem_of_atoms_TZero.
   by apply: not_elem_of_atoms_atom => //; exact: hN.
 have fX b : h ∉ atoms (log b X_b).
   case: (hB) => [/hmqv_m_inj [_ [-> _]]|[lB _]]; first exact: honest.
@@ -918,8 +908,8 @@ have er : r = Frac.mul (Frac.add (frac_of (log g X_b))
                                    (Frac.of_poly (Poly.var y))))
                        (Frac.of_poly sp).
   rewrite /r /K log_hmqv_K log_hmqv_Y log_TExp_g //.
-  rewrite frac_of_TMul2 frac_of_TSum2 frac_of_TMul2 /hmqv_s frac_of_TSum2
-    frac_of_TMul2.
+  rewrite frac_of_TMul frac_of_TSum frac_of_TMul /hmqv_s frac_of_TSum
+    frac_of_TMul.
   rewrite (frac_of_Nmod (TNonce p_b)) // (frac_of_Nmod mB);
     last exact: hmqv_m_Nmod.
   rewrite (frac_of_Nmod (TNonce x_a)) // (frac_of_Nmod (TNonce p_a)) //.
@@ -1020,8 +1010,8 @@ have hash_nonce (n : nonce) t X P : hmqv_m t X P ≠ TNonce n by [].
 have er : r = Frac.of_poly
                 ((Poly.var uxb + Poly.var ub * Poly.var y) * sp)%P.
   rewrite /r /K log_hmqv_K log_hmqv_Y !log_TExp_g //.
-  rewrite frac_of_TMul2 frac_of_TSum2 frac_of_TMul2 /hmqv_s frac_of_TSum2
-    frac_of_TMul2.
+  rewrite frac_of_TMul frac_of_TSum frac_of_TMul /hmqv_s frac_of_TSum
+    frac_of_TMul.
   rewrite (frac_of_Nmod (TNonce x_b)) // (frac_of_Nmod (TNonce p_b)) //.
   rewrite (frac_of_Nmod mB); last exact: hmqv_m_Nmod.
   rewrite (frac_of_Nmod (TNonce x_a)) // (frac_of_Nmod (TNonce p_a)) //.
@@ -1087,8 +1077,8 @@ iAssert (minted (hmqv_Y N t_b P_a P_b X_b)) as "#mY".
   rewrite /hmqv_Y; iApply all_minted_TGMul2.
   by do !iSplit => //; iApply all_minted_TExp; iSplit.
 rewrite /hmqv_K /hmqv_s; iApply all_minted_TExp; iSplit => //.
-iApply all_minted_TSum2; iSplit => //.
-by iApply all_minted_TMul2; iSplit.
+iApply all_minted_TSum; iSplit => //.
+by iApply all_minted_TMul; iSplit.
 Qed.
 
 (** Whoever knows all the inputs of the key formula can compute the key. *)
@@ -1107,8 +1097,8 @@ iAssert (public (hmqv_Y N t_b P_a P_b X_b)) as "#pY".
   rewrite /hmqv_Y; iApply public_TGMul2 => //.
   by iApply public_TExp.
 rewrite /hmqv_K /hmqv_s; iApply public_TExp => //.
-iApply public_TSum2 => //.
-by iApply public_TMul2.
+iApply public_TSum => //.
+by iApply public_TMul.
 Qed.
 
 (** The persistent part of a Diffie-Hellman private key, long-term or

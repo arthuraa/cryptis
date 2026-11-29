@@ -250,7 +250,7 @@ Lemma wp_add_mul_unit c :
 Proof.
 iIntros "%Ψ #c post". wp_lam.
 wp_apply wp_tone. wp_apply wp_send => //; last by iApply "post".
-by iApply public_TMul0.
+by iApply public_TOne.
 Qed.
 
 Lemma wp_add_mul c :
@@ -260,7 +260,7 @@ iIntros "%Ψ #c post". wp_lam.
 wp_apply wp_recv => //. iIntros "%t1 #p_t1". wp_pures.
 wp_apply wp_recv => //. iIntros "%t2 #p_t2". wp_pures.
 wp_apply wp_tmul. wp_apply wp_send => //; last by iApply "post".
-by iApply (public_TMul2 with "p_t1 p_t2").
+by iApply (public_TMul with "p_t1 p_t2").
 Qed.
 
 Lemma wp_add_inv c :
@@ -277,7 +277,7 @@ Lemma wp_add_add_unit c :
 Proof.
 iIntros "%Ψ #c post". wp_lam.
 wp_apply wp_tzero. wp_apply wp_send => //; last by iApply "post".
-iApply public_TSum_intro; by rewrite SMS.elements_empty.
+by iApply public_TZero.
 Qed.
 
 Lemma wp_add_add c :
@@ -287,7 +287,7 @@ iIntros "%Ψ #c post". wp_lam.
 wp_apply wp_recv => //. iIntros "%t1 #p_t1". wp_pures.
 wp_apply wp_recv => //. iIntros "%t2 #p_t2". wp_pures.
 wp_apply wp_tadd. wp_apply wp_send => //; last by iApply "post".
-by iApply (public_TSum2 with "p_t1 p_t2").
+by iApply (public_TSum with "p_t1 p_t2").
 Qed.
 
 Lemma wp_add_opp c :
@@ -296,8 +296,7 @@ Proof.
 iIntros "%Ψ #c post". wp_lam.
 wp_apply wp_recv => //. iIntros "%t #p_t". wp_pures.
 wp_apply wp_topp. wp_apply wp_send => //; last by iApply "post".
-iApply public_TSum_intro.
-by rewrite SMS.elements_inv SMS.elements_singleton big_sepL_singleton.
+rewrite public_TOpp. by iApply "p_t".
 Qed.
 
 Lemma wp_add_gmul_unit c :

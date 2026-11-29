@@ -726,6 +726,16 @@ have o2 : over vs g.
 by move=> /(vars_over _ _ _ (over_mul _ _ _ o1 o2)) /elem_of_app.
 Qed.
 
+Lemma vars_add f g y : y ∈ vars (add f g) → y ∈ vars f ∨ y ∈ vars g.
+Proof.
+set vs := vars f ++ vars g.
+have o1 : over vs f.
+  by apply: over_vars_sub => z zf; apply/elem_of_app; left.
+have o2 : over vs g.
+  by apply: over_vars_sub => z zg; apply/elem_of_app; right.
+by move=> /(vars_over _ _ _ (over_add _ _ _ o1 o2)) /elem_of_app.
+Qed.
+
 (** [all_vars P f]: every variable of [f] satisfies [P]. *)
 Definition all_vars (P : T → Prop) f : Prop :=
   ∀ m x, m ∈ Poly.car (num f) ∨ m ∈ Poly.car (den f) → x ∈ m → P x.
