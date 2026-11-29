@@ -42,7 +42,8 @@ Proof. by rewrite unlock nonces_of_termE big_sepS_empty. Qed.
 Lemma minted_TPair t1 t2 : minted (TPair t1 t2) ⊣⊢ minted t1 ∧ minted t2.
 Proof. by rewrite unlock nonces_of_termE !big_sepS_union_pers. Qed.
 
-Lemma minted_TNonce a : minted (TNonce a) ⊣⊢ meta (nonce_loc a) (nroot.@"minted") ().
+Lemma minted_TNonce a :
+  minted (TNonce a) ⊣⊢ meta (nonce_loc a) (nroot.@"minted") ().
 Proof. by rewrite unlock nonces_of_termE big_sepS_singleton. Qed.
 
 Lemma minted_TKey kt t : minted (TKey kt t) ⊣⊢ minted t.
@@ -186,6 +187,27 @@ iIntros "[H1 H2]" (l) "%l_in".
 move: l_in => /nonces_of_term_TExp_subseteq /elem_of_union [?|?].
 - by iApply "H1".
 - by iApply "H2".
+Qed.
+
+Lemma all_minted_TExp_mono k (ν : MSet.mset term) :
+  minted k -∗ □ (∀ x, ⌜x ∈ ν⌝ → minted x) -∗
+  minted (TExp k (TMul (SMS.make ν ∅))).
+Proof.
+iIntros "#mk #mν"; iApply all_minted_TExp; iSplit => //.
+iApply all_minted_TMul; rewrite SMS.elements_make_empty_r.
+iApply big_sepL_forall; iIntros (? x xν%list_elem_of_lookup_2).
+by iApply "mν"; iPureIntro; apply/MSet.elem_of_elements.
+Qed.
+
+Lemma minted_dh t k :
+  frac_of (log k t) ≠ Frac.zero →
+  minted t ⊢ minted k ∧
+    □ ∀ y, ⌜y ∈ Frac.vars (frac_of (log k t))⌝ → minted y.
+Proof.
+move=> nk; iIntros "#m"; iSplit.
+  by iApply (subterm_minted with "m"); exact: subterm_log_base.
+iIntros "!> %y %yv"; iApply (subterm_minted with "m").
+by apply: subterm_log; apply/elem_of_atoms_frac.
 Qed.
 
 Lemma minted_nonces_of_term t :

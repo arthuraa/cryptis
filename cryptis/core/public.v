@@ -311,29 +311,31 @@ Proof. by case => *; subst. Qed.
     A DH term is public base by base.  At every base [k], the denominator
     of the fraction of the logarithm of [t] has public atoms, and every
     monomial [ν] of its numerator is allowed ([allows]): the attacker can
-    strip any exponent it knows from [k ^ ν] ([mpow k ν]), and [k ^ ν] is a
-    public base, or its last exponent was added by the attacker or by its
-    owner, or all its owners agree to publish it.  Neither condition depends
-    on the signs of the numerator and the denominator. *)
+    strip any exponent it knows from [k ^ ν], and [k ^ ν] is a public base,
+    or its last exponent was added by the attacker or by its owner, or all
+    its owners agree to publish it.  Neither condition depends on the signs
+    of the numerator and the denominator. *)
 
 Definition allows (P : term → iProp) k (ν : MSet.mset term) : iProp :=
-  ([∗ list] x ∈ elements ν, □ (P x → P (mpow k (ν ∖ {[+ x +]})))) ∧
+  ([∗ list] x ∈ elements ν,
+     □ (P x → P (TExp k (TMul (SMS.make (ν ∖ {[+ x +]}) ∅))))) ∧
   ((⌜ν = ∅⌝ ∧ P k) ∨
-   (∃ x, ⌜x ∈ ν⌝ ∧ (P x ∨ exp_pred x (mpow k ν)) ∧
-      P (mpow k (ν ∖ {[+ x +]}))) ∨
-   (⌜ν ≠ ∅⌝ ∧ [∗ list] x ∈ elements ν, exp_pred x (mpow k ν))).
+   (∃ x, ⌜x ∈ ν⌝ ∧ (P x ∨ exp_pred x (TExp k (TMul (SMS.make ν ∅)))) ∧
+      P (TExp k (TMul (SMS.make (ν ∖ {[+ x +]}) ∅)))) ∨
+   (⌜ν ≠ ∅⌝ ∧
+    [∗ list] x ∈ elements ν, exp_pred x (TExp k (TMul (SMS.make ν ∅))))).
 
-Definition glogs (P : term → iProp) t : iProp :=
+Definition public_dh (P : term → iProp) t : iProp :=
   ∀ k, ([∗ list] y ∈ Poly.vars (Frac.den (frac_of (log k t))), P y) ∧
        ∀ ν, ⌜ν ∈ Poly.car (Frac.num (frac_of (log k t)))⌝ → allows P k ν.
 
 (* A field element is public when the variables of its fraction are, and a
-   DH term when its logarithms are ([glogs]). *)
+   DH term when its logarithms are ([public_dh]). *)
 Definition public_pre_aux P t : iProp :=
   minted t ∧ (
    (∃ T, ⌜decompose T t⌝ ∧ [∗ set] t' ∈ T, P t')
    ∨ (⌜is_mod t⌝ ∧ [∗ list] x ∈ Frac.vars (frac_of t), P x)
-   ∨ (⌜is_dh t⌝ ∧ □ glogs P t)
+   ∨ (⌜is_dh t⌝ ∧ □ public_dh P t)
    ∨ match t with
      | TNonce a => ◇ pnonce a
      | TKey kt t => ⌜Spec.public_key_type kt⌝
@@ -368,12 +370,12 @@ f_equiv; last (f_equiv; last f_equiv).
   apply: big_sepL_proper => _ x /(list_elem_of_lookup_2 _ _ _) x_in.
   apply: HP; apply: (tsize_atoms_lt _ _ mod_t).
   exact/elem_of_atoms_frac.
-- apply: and_proper_L => D; f_equiv; rewrite /glogs; f_equiv => k; f_equiv.
+- apply: and_proper_L => D; f_equiv; rewrite /public_dh; f_equiv => k; f_equiv.
   + apply: big_sepL_proper => _ y /(list_elem_of_lookup_2 _ _ _) yD.
-    have [_ [L _]] := tsize_glogs _ _ D (Frac.den_vars_neq0 _ _ yD).
+    have [_ [L _]] := tsize_public_dh _ _ D (Frac.den_vars_neq0 _ _ yD).
     exact: HP (L y yD).
   + f_equiv => ν; apply: impl_proper_L => νr.
-    have [Lk [_ Ln]] := tsize_glogs _ _ D (Frac.num_car_neq0 _ _ νr).
+    have [Lk [_ Ln]] := tsize_public_dh _ _ D (Frac.num_car_neq0 _ _ νr).
     have [Lx Ls] := Ln ν νr.
     rewrite /allows; f_equiv.
     * apply: big_sepL_proper => _ x /(list_elem_of_lookup_2 _ _ _).
@@ -424,7 +426,7 @@ Lemma public_eq t :
   minted t ∧ (
       (∃ T, ⌜decompose T t⌝ ∧ [∗ set] t' ∈ T, public t')
      ∨ (⌜is_mod t⌝ ∧ [∗ list] x ∈ Frac.vars (frac_of t), public x)
-     ∨ (⌜is_dh t⌝ ∧ □ glogs public t)
+     ∨ (⌜is_dh t⌝ ∧ □ public_dh public t)
      ∨ match t with
        | TNonce a => ◇ pnonce a
        | TKey kt t => ⌜Spec.public_key_type kt⌝
@@ -455,7 +457,7 @@ iApply (size_rec_pred_persistent with "[] H"); iIntros "!> %P #HP".
 by iApply public_pre_aux_persistent.
 Qed.
 
-#[global] Instance allows_persistent k (ν : MSet.mset term) :
+#[local] Instance allows_persistent k (ν : MSet.mset term) :
   Persistent (allows public k ν).
 Proof. rewrite /allows; apply _. Qed.
 
@@ -666,7 +668,7 @@ Section Group.
 Implicit Types (k : term) (μ ν : MSet.mset term).
 
 (** A term that is not a DH term is its own base, with logarithm [1]. *)
-Lemma public_glogs t : public t ⊣⊢ minted t ∧ □ glogs public t.
+Lemma public_public_dh t : public t ⊣⊢ minted t ∧ □ public_dh public t.
 Proof.
 case D: (is_dh t).
 - rewrite public_eq; apply: (anti_symm _); last first.
@@ -716,45 +718,19 @@ case D: (is_dh t).
     * by case: ne.
 Qed.
 
-Lemma minted_dh t k :
-  frac_of (log k t) ≠ Frac.zero →
-  minted t ⊢ minted k ∧
-    □ ∀ y, ⌜y ∈ Frac.vars (frac_of (log k t))⌝ → minted y.
-Proof.
-move=> nk; iIntros "#m"; iSplit.
-  by iApply (subterm_minted with "m"); exact: subterm_log_base.
-iIntros "!> %y %yv"; iApply (subterm_minted with "m").
-by apply: subterm_log; apply/elem_of_atoms_frac.
-Qed.
-
-Lemma minted_mpow k ν :
-  (∀ x, x ∈ ν → negb (is_mod x)) →
-  minted k -∗ □ (∀ x, ⌜x ∈ ν⌝ → minted x) -∗ minted (mpow k ν).
-Proof.
-move=> νA; iIntros "#mk #mν"; rewrite /mpow.
-iApply all_minted_TExp; iSplit => //.
-iEval (rewrite minted_atoms); iApply big_sepL_forall.
-iIntros (? x xa%list_elem_of_lookup_2); iApply "mν"; iPureIntro.
-move: xa; rewrite elem_of_atoms_frac (frac_of_mono νA).
-rewrite /Frac.vars Frac.num_of_poly Frac.den_of_poly elem_of_app.
-case=> /Poly.elem_of_vars [m [mr xm]]; last first.
-  move: mr xm; rewrite Poly.oneE Poly.car_mono => /SMS.elem_of_singleton ->.
-  by move=> xm; case: (MSet.not_elem_of_empty _ xm).
-by move: mr xm; rewrite Poly.car_mono => /SMS.elem_of_singleton ->.
-Qed.
-
-Lemma public_mpow k ν :
+#[local] Lemma public_TExp_mono k ν :
   negb (is_dh k) → (∀ x, x ∈ ν → negb (is_mod x)) →
-  public (mpow k ν) ⊣⊢ minted (mpow k ν) ∧ allows public k ν.
+  public (TExp k (TMul (SMS.make ν ∅))) ⊣⊢
+  minted (TExp k (TMul (SMS.make ν ∅))) ∧ allows public k ν.
 Proof.
-move=> kD νA; rewrite public_glogs /glogs.
+move=> kD νA; rewrite public_public_dh /public_dh.
 apply: (anti_symm _).
 - iIntros "[#m #g]"; iSplit => //.
   iDestruct ("g" $! k) as "[_ g']"; iApply "g'"; iPureIntro.
-  rewrite (frac_of_log_mpow _ kD νA) bool_decide_eq_true_2 //.
+  rewrite (frac_of_log_TExp_mono _ kD νA) bool_decide_eq_true_2 //.
   by rewrite Frac.num_of_poly Poly.car_mono; apply/SMS.elem_of_singleton.
 - iIntros "[#m #j]"; iSplit => //; iIntros "!> %k'".
-  rewrite (frac_of_log_mpow _ kD νA); case: bool_decide_reflect => [<-|_].
+  rewrite (frac_of_log_TExp_mono _ kD νA); case: bool_decide_reflect => [<-|_].
   + rewrite Frac.den_of_poly Frac.num_of_poly Poly.car_mono; iSplit.
       iApply big_sepL_forall; iIntros (? y yv%list_elem_of_lookup_2).
       by case: (Poly.vars_one _ yv).
@@ -767,7 +743,7 @@ apply: (anti_symm _).
       rewrite SMS.count_empty.
 Qed.
 
-Lemma allows_strip k ν x :
+#[local] Lemma allows_strip k ν x :
   negb (is_dh k) → (∀ y, y ∈ ν → negb (is_mod y)) → x ∈ ν →
   public x -∗ allows public k ν -∗ allows public k (ν ∖ {[+ x +]}).
 Proof.
@@ -777,10 +753,10 @@ have νA' y : y ∈ ν ∖ {[+ x +]} → negb (is_mod y).
 iPoseProof (big_sepL_elem_of _ _ x (proj2 (MSet.elem_of_elements _ _) xν)
   with "s") as "sx".
 iPoseProof ("sx" with "px") as "p".
-by iEval (rewrite (public_mpow kD νA')) in "p"; iDestruct "p" as "[_ $]".
+by iEval (rewrite (public_TExp_mono kD νA')) in "p"; iDestruct "p" as "[_ $]".
 Qed.
 
-Lemma allows_add k ν y :
+#[local] Lemma allows_add k ν y :
   negb (is_dh k) → (∀ x, x ∈ ν → negb (is_mod x)) → negb (is_mod y) →
   minted k -∗ □ (∀ x, ⌜x ∈ ν⌝ → minted x) -∗ public y -∗
   allows public k ν -∗ allows public k ({[+ y +]} ⊎ ν).
@@ -792,9 +768,9 @@ iIntros "#mk #mν #py #jν".
 have Ey : ({[+ y +]} ⊎ ν) ∖ {[+ y +]} = ν.
   apply: MSet.count_inj => z.
   rewrite MSet.count_difference MSet.count_disj_union MSet.count_singleton; lia.
-iAssert (public (mpow k ν)) as "#pν".
-{ rewrite (public_mpow kD νA); iSplit => //.
-  by iApply (minted_mpow k νA with "mk mν"). }
+iAssert (public (TExp k (TMul (SMS.make ν ∅)))) as "#pν".
+{ rewrite (public_TExp_mono kD νA); iSplit => //.
+  by iApply (all_minted_TExp_mono with "mk mν"). }
 iSplit; last first.
 { iRight; iLeft; iExists y; rewrite Ey; iSplit.
     by iPureIntro; apply/MSet.elem_of_disj_union; left;
@@ -822,15 +798,15 @@ iAssert (□ ∀ z, ⌜z ∈ ν ∖ {[+ x +]}⌝ → minted z)%I as "#mx".
 iPoseProof (IH _ lt _ eq_refl hx with "mk mx py jx") as "j'".
 have hyx z : z ∈ {[+ y +]} ⊎ ν ∖ {[+ x +]} → negb (is_mod z).
   by case/MSet.elem_of_disj_union => [/MSet.elem_of_singleton ->|/hx].
-rewrite (public_mpow kD hyx); iSplit => //.
-iApply (minted_mpow k hyx with "mk").
+rewrite (public_TExp_mono kD hyx); iSplit => //.
+iApply (all_minted_TExp_mono with "mk").
 iIntros "!> %z %zμ".
 case/MSet.elem_of_disj_union: zμ => [/MSet.elem_of_singleton ->|zμ].
 - by iApply public_minted.
 - by iApply "mx".
 Qed.
 
-Lemma allows_strips k ν δ :
+#[local] Lemma allows_strips k ν δ :
   negb (is_dh k) → (∀ x, x ∈ ν → negb (is_mod x)) → δ ⊆ ν →
   □ (∀ x, ⌜x ∈ δ⌝ → public x) -∗
   allows public k ν -∗ allows public k (ν ∖ δ).
@@ -861,7 +837,7 @@ iApply "pδ"; iPureIntro.
 by apply/MSet.elem_of_disj_union; left; apply/MSet.elem_of_singleton.
 Qed.
 
-Lemma allows_adds k ν β :
+#[local] Lemma allows_adds k ν β :
   negb (is_dh k) → (∀ x, x ∈ ν → negb (is_mod x)) →
   (∀ x, x ∈ β → negb (is_mod x)) →
   minted k -∗ □ (∀ x, ⌜x ∈ ν⌝ → minted x) -∗
@@ -895,7 +871,7 @@ iApply (allows_add kD βνA ny with "mk [] [] j'").
   by apply/MSet.elem_of_disj_union; left; apply/MSet.elem_of_singleton.
 Qed.
 
-Lemma allows_shift k μ ν (A : list term) :
+#[local] Lemma allows_shift k μ ν (A : list term) :
   negb (is_dh k) →
   (∀ x, x ∈ μ → negb (is_mod x)) → (∀ x, x ∈ ν → negb (is_mod x)) →
   PolyRestrict.secret_part (λ y, bool_decide (y ∈ A)) μ =
@@ -930,16 +906,16 @@ iApply (allows_adds kD μδA βA with "mk [] [] j1").
   by move: xβ => /MSet.elem_of_difference; lia.
 Qed.
 
-#[local] Lemma glogs_TGInv P t : glogs P (TGInv t) ⊣⊢ glogs P t.
+#[local] Lemma public_dh_TGInv P t : public_dh P (TGInv t) ⊣⊢ public_dh P t.
 Proof.
-rewrite /glogs; f_equiv => k.
+rewrite /public_dh; f_equiv => k.
 rewrite frac_of_log_TGInv Frac.den_opp Frac.num_opp Poly.car_opp.
 f_equiv; f_equiv => ν; f_equiv; f_equiv.
 by rewrite !SMS.elem_of_count SMS.count_inv; lia.
 Qed.
 
 Lemma public_TGInv t : public (TGInv t) ⊣⊢ public t.
-Proof. by rewrite !public_glogs minted_TGInv glogs_TGInv. Qed.
+Proof. by rewrite !public_public_dh minted_TGInv public_dh_TGInv. Qed.
 
 Lemma public_TGMul2 t1 t2 :
   public t1 -∗ public t2 -∗ public (TGMul {[+ t1; t2 +]}).
@@ -947,9 +923,9 @@ Proof.
 iIntros "#p1 #p2".
 iAssert (minted (TGMul {[+ t1; t2 +]})) as "#m".
 { by iApply all_minted_TGMul2; iSplit; iApply public_minted. }
-rewrite [public (TGMul _)]public_glogs; iSplit => //.
-iEval (rewrite public_glogs) in "p1"; iDestruct "p1" as "[_ #g1]".
-iEval (rewrite public_glogs) in "p2"; iDestruct "p2" as "[_ #g2]".
+rewrite [public (TGMul _)]public_public_dh; iSplit => //.
+iEval (rewrite public_public_dh) in "p1"; iDestruct "p1" as "[_ #g1]".
+iEval (rewrite public_public_dh) in "p2"; iDestruct "p2" as "[_ #g2]".
 iIntros "!> %k".
 set t := TGMul {[+ t1; t2 +]}.
 set r1 := frac_of (log k t1); set r2 := frac_of (log k t2).
@@ -1003,8 +979,8 @@ iAssert (minted (TExp t1 t2)) as "#m".
 { by iApply all_minted_TExp; iSplit; iApply public_minted. }
 iAssert (public t2) as "#a2"; first done.
 iEval (rewrite public_atoms_iff) in "a2".
-rewrite [public (TExp _ _)]public_glogs; iSplit => //.
-iEval (rewrite public_glogs) in "p1"; iDestruct "p1" as "[_ #g1]".
+rewrite [public (TExp _ _)]public_public_dh; iSplit => //.
+iEval (rewrite public_public_dh) in "p1"; iDestruct "p1" as "[_ #g1]".
 iIntros "!> %k".
 set t := TExp t1 t2.
 set r1 := frac_of (log k t1); set ε := frac_of t2.
@@ -1055,7 +1031,7 @@ Qed.
 
 Lemma public_TGMul0 : ⊢ public (TGMul ∅).
 Proof.
-rewrite public_glogs; iSplit.
+rewrite public_public_dh; iSplit.
   by iApply all_minted_TGMul; rewrite SMS.elements_empty.
 iIntros "!> %k"; rewrite frac_of_log_TGMul Frac.ssum_empty; iSplit.
   iApply big_sepL_forall; iIntros (? y yv%list_elem_of_lookup_2).
@@ -1070,29 +1046,28 @@ Proof.
 elim/term_lt_ind: t => t IH; iIntros "#m #contra".
 case D: (is_dh t).
   have Dt : is_dh t by rewrite D.
-  rewrite public_glogs; iSplit => //; iIntros "!> %k".
+  rewrite public_public_dh; iSplit => //; iIntros "!> %k".
   iSplit.
     iApply big_sepL_forall; iIntros (? y yD%list_elem_of_lookup_2).
     have nr := Frac.den_vars_neq0 _ _ yD.
-    have [_ [L _]] := tsize_glogs _ _ Dt nr.
+    have [_ [L _]] := tsize_public_dh _ _ Dt nr.
     iPoseProof (minted_dh nr with "m") as "[_ mv]".
     iApply (IH _ (L y yD) with "[] contra"); iApply "mv"; iPureIntro.
     by rewrite /Frac.vars elem_of_app; right.
   iIntros (ν) "%νr".
   have nr := Frac.num_car_neq0 _ _ νr.
-  have [Lk [_ Ln]] := tsize_glogs _ _ Dt nr; have [Lx Ls] := Ln ν νr.
+  have [Lk [_ Ln]] := tsize_public_dh _ _ Dt nr; have [Lx Ls] := Ln ν νr.
   have νA x : x ∈ ν → negb (is_mod x) by exact: num_atoms νr.
   iPoseProof (minted_dh nr with "m") as "[mk #mv]".
   iAssert (□ ∀ x, ⌜x ∈ ν⌝ → minted x)%I as "#mν".
   { iIntros "!> %x %xν"; iApply "mv"; iPureIntro.
     rewrite /Frac.vars elem_of_app; left.
     by apply/Poly.elem_of_vars; exists ν. }
-  iAssert (□ ∀ x, ⌜x ∈ ν⌝ → public (mpow k (ν ∖ {[+ x +]})))%I as "#ps".
+  iAssert (□ ∀ x, ⌜x ∈ ν⌝ →
+             public (TExp k (TMul (SMS.make (ν ∖ {[+ x +]}) ∅))))%I as "#ps".
   { iIntros "!> %x %xν".
-    have hx z : z ∈ ν ∖ {[+ x +]} → negb (is_mod z).
-      by move=> /elem_of_difference_l; exact: νA.
     iApply (IH _ (Ls x xν) with "[] contra").
-    iApply (minted_mpow k hx with "mk").
+    iApply (all_minted_TExp_mono with "mk").
     iIntros "!> %z %zμ"; iApply "mν"; iPureIntro.
     exact: elem_of_difference_l zμ. }
   iSplit.
@@ -1155,7 +1130,8 @@ have kD : negb (is_dh t1).
   by rewrite /is_dh; move: Ne Ng; case: (is_exp t1); case: (is_gmul t1).
 have hX y : y ∈ ({[+ t2 +]} : MSet.mset term) → negb (is_mod y).
   by move=> /MSet.elem_of_singleton ->.
-have E : TExp t1 t2 = mpow t1 {[+ t2 +]} := mpow_atom t1 Nm.
+have E : TExp t1 t2 = TExp t1 (TMul (SMS.make {[+ t2 +]} ∅)).
+  by rewrite -SMS.singleton_make TMul_singleton.
 have Ex : ({[+ t2 +]} : MSet.mset term) ∖ {[+ t2 +]} = ∅.
   apply: MSet.count_inj => z.
   by rewrite MSet.count_difference MSet.count_empty; lia.
@@ -1163,8 +1139,9 @@ have ne : ({[+ t2 +]} : MSet.mset term) ≠ ∅.
   move=> e; case: (MSet.not_elem_of_empty t2); rewrite -e.
   exact/MSet.elem_of_singleton.
 have nz2 : frac_of t2 ≠ Frac.zero := atom_frac_neq0 Nm.
-rewrite E (public_mpow kD hX) -E (minted_TExp Ne Ng nz2).
-rewrite /allows MSet.elements_singleton big_sepL_singleton Ex mpow_empty -E.
+rewrite E (public_TExp_mono kD hX) -E (minted_TExp Ne Ng nz2).
+rewrite /allows MSet.elements_singleton big_sepL_singleton Ex.
+rewrite TExp_mono_empty -E.
 apply: (anti_symm _).
 - iIntros "[[m1 m2] [#s [[%e _] | [(%y & %yx & #j & #p) | (_ & #c)]]]]".
   + by case: ne.
@@ -1177,18 +1154,19 @@ apply: (anti_symm _).
   iDestruct "j" as "[j|j]".
   + iRight; iLeft; iExists t2; iSplit.
       by iPureIntro; apply/MSet.elem_of_singleton.
-    rewrite Ex mpow_empty.
+    rewrite Ex TExp_mono_empty.
     by iSplit; [iLeft|iApply "s"].
   + iRight; iRight; iSplit; first done.
     by rewrite big_sepL_singleton.
 Qed.
 
-Lemma allows_inv k ν X :
+#[local] Lemma allows_inv k ν X :
   negb (is_dh k) → (∀ x, x ∈ ν → negb (is_mod x)) →
   X ⊆ ν → X ≠ ∅ →
   allows public k ν -∗
   ∃ x, ⌜x ∈ X⌝ ∧
-    (public x ∨ ∃ μ, ⌜X ⊆ μ⌝ ∧ ⌜μ ⊆ ν⌝ ∧ exp_pred x (mpow k μ)).
+    (public x ∨
+     ∃ μ, ⌜X ⊆ μ⌝ ∧ ⌜μ ⊆ ν⌝ ∧ exp_pred x (TExp k (TMul (SMS.make μ ∅)))).
 Proof.
 move=> kD.
 have [n En] : ∃ n, length (elements ν) = n by eexists.
@@ -1210,7 +1188,7 @@ iIntros "[_ [[%e _] | [(%y & %yν & #j & #p) | (_ & #all)]]]".
       case E: (MSet.count y X) => //; case: yX.
       by apply/MSet.elem_of_count; lia.
     lia.
-  iEval (rewrite (public_mpow kD hy)) in "p"; iDestruct "p" as "[_ p]".
+  iEval (rewrite (public_TExp_mono kD hy)) in "p"; iDestruct "p" as "[_ p]".
   have lt : length (elements (ν ∖ {[+ y +]})) < n.
     by rewrite -En; exact: mset_length_remove.
   iDestruct (IH _ lt _ eq_refl hy sub' nX with "p")
@@ -1230,20 +1208,21 @@ Lemma public_inv t k ν X :
   ν ∈ Poly.car (Frac.num (frac_of (log k t))) → X ⊆ ν → X ≠ ∅ →
   public t -∗
   ∃ x, ⌜x ∈ X⌝ ∧
-    (public x ∨ ∃ μ, ⌜X ⊆ μ⌝ ∧ ⌜μ ⊆ ν⌝ ∧ exp_pred x (mpow k μ)).
+    (public x ∨
+     ∃ μ, ⌜X ⊆ μ⌝ ∧ ⌜μ ⊆ ν⌝ ∧ exp_pred x (TExp k (TMul (SMS.make μ ∅)))).
 Proof.
 move=> νr sub nX; iIntros "#p".
 have nr := Frac.num_car_neq0 _ _ νr.
 have kD := log_neq0_Ndh nr.
 have νA x : x ∈ ν → negb (is_mod x) by exact: num_atoms νr.
-iEval (rewrite public_glogs) in "p"; iDestruct "p" as "[_ #g]".
+iEval (rewrite public_public_dh) in "p"; iDestruct "p" as "[_ #g]".
 iDestruct ("g" $! k) as "[_ g']".
 by iApply (allows_inv kD νA sub nX); iApply "g'".
 Qed.
 
 Lemma public_monomial t k ν :
   ν ∈ Poly.car (Frac.num (frac_of (log k t))) →
-  public t ⊢ public (mpow k ν).
+  public t ⊢ public (TExp k (TMul (SMS.make ν ∅))).
 Proof.
 move=> νr; iIntros "#p".
 have nr := Frac.num_car_neq0 _ _ νr.
@@ -1251,11 +1230,11 @@ have kD := log_neq0_Ndh nr.
 have νA x : x ∈ ν → negb (is_mod x) by exact: num_atoms νr.
 iPoseProof (public_minted with "p") as "m".
 iPoseProof (minted_dh nr with "m") as "[mk #mv]".
-rewrite (public_mpow kD νA); iSplit.
-  iApply (minted_mpow k νA with "mk"); iIntros "!> %x %xν".
+rewrite (public_TExp_mono kD νA); iSplit.
+  iApply (all_minted_TExp_mono with "mk"); iIntros "!> %x %xν".
   iApply "mv"; iPureIntro; rewrite /Frac.vars elem_of_app; left.
   by apply/Poly.elem_of_vars; exists ν.
-iEval (rewrite public_glogs) in "p"; iDestruct "p" as "[_ #g]".
+iEval (rewrite public_public_dh) in "p"; iDestruct "p" as "[_ #g]".
 by iDestruct ("g" $! k) as "[_ g']"; iApply "g'".
 Qed.
 
@@ -1329,9 +1308,9 @@ iDestruct (public_inv νr Xn nX with "p")
 have μA y : y ∈ μ → negb (is_mod y).
   move=> yμ; apply: (num_atoms νr).
   exact: MSet.elem_of_subseteq _ _ _ μn yμ.
-iExists x; iSplit => //; iRight; iExists (mpow (base t2) μ).
-iSplit; first by iPureIntro; rewrite (base_mpow kD μA).
-by iSplit => //; iPureIntro; rewrite (pos_exps_mpow kD μA).
+iExists x; iSplit => //; iRight; iExists (TExp (base t2) (TMul (SMS.make μ ∅))).
+iSplit; first by iPureIntro; rewrite (base_TExp_mono kD μA).
+by iSplit => //; iPureIntro; rewrite (pos_exps_TExp_mono kD μA).
 Qed.
 
 Lemma public_gfactors t :
@@ -1362,9 +1341,9 @@ have El k' : frac_of (log k' u) =
   exact: Frac.mul_zero_l.
 iPoseProof (public_minted with "p") as "#m".
 iAssert (public t) as "#p'"; first done.
-iEval (rewrite public_glogs) in "p'"; iDestruct "p'" as "[_ #g]".
+iEval (rewrite public_public_dh) in "p'"; iDestruct "p'" as "[_ #g]".
 iDestruct ("g" $! k) as "[#d #n]".
-iEval (rewrite (public_glogs u)); iSplit.
+iEval (rewrite (public_public_dh u)); iSplit.
   iEval (rewrite minted_gfactors) in "m".
   by iApply (big_sepL_elem_of with "m"); apply/SMS.elem_of_elements.
 iIntros "!> %k'"; rewrite El.
@@ -1418,11 +1397,12 @@ iRight; iExists t3; iFrame "#"; iPureIntro.
 exact/MSet.singleton_subseteq.
 Qed.
 
-Lemma allows_consent k ν x :
+#[local] Lemma allows_consent k ν x :
   negb (is_dh k) → (∀ y, y ∈ ν → negb (is_mod y)) → negb (is_mod x) →
   minted k -∗ □ (∀ y, ⌜y ∈ ν⌝ → minted y) -∗ minted x -∗
-  □ (∀ μ, ⌜∀ y, y ∈ μ → negb (is_mod y)⌝ → public (mpow k μ) -∗
-          exp_pred x (mpow k ({[+ x +]} ⊎ μ))) -∗
+  □ (∀ μ, ⌜∀ y, y ∈ μ → negb (is_mod y)⌝ →
+          public (TExp k (TMul (SMS.make μ ∅))) -∗
+          exp_pred x (TExp k (TMul (SMS.make ({[+ x +]} ⊎ μ) ∅)))) -∗
   allows public k ν -∗ allows public k ({[+ x +]} ⊎ ν).
 Proof.
 move=> kD νA nx.
@@ -1432,9 +1412,9 @@ iIntros "#mk #mν #mx #c #jν".
 have Ex : ({[+ x +]} ⊎ ν) ∖ {[+ x +]} = ν.
   apply: MSet.count_inj => z.
   rewrite MSet.count_difference MSet.count_disj_union MSet.count_singleton; lia.
-iAssert (public (mpow k ν)) as "#pν".
-{ rewrite (public_mpow kD νA); iSplit => //.
-  by iApply (minted_mpow k νA with "mk mν"). }
+iAssert (public (TExp k (TMul (SMS.make ν ∅)))) as "#pν".
+{ rewrite (public_TExp_mono kD νA); iSplit => //.
+  by iApply (all_minted_TExp_mono with "mk mν"). }
 iSplit; last first.
 { iRight; iLeft; iExists x; rewrite Ex; iSplit.
     by iPureIntro; apply/MSet.elem_of_disj_union; left;
@@ -1462,19 +1442,20 @@ iAssert (□ ∀ w, ⌜w ∈ ν ∖ {[+ z +]}⌝ → minted w)%I as "#mz".
 iPoseProof (IH _ lt _ eq_refl hz with "mk mz mx c jz") as "j'".
 have hxz w : w ∈ {[+ x +]} ⊎ ν ∖ {[+ z +]} → negb (is_mod w).
   by case/MSet.elem_of_disj_union => [/MSet.elem_of_singleton ->|/hz].
-rewrite (public_mpow kD hxz); iSplit => //.
-iApply (minted_mpow k hxz with "mk").
+rewrite (public_TExp_mono kD hxz); iSplit => //.
+iApply (all_minted_TExp_mono with "mk").
 iIntros "!> %w %wμ".
 case/MSet.elem_of_disj_union: wμ => [/MSet.elem_of_singleton ->|wμ] //.
 by iApply "mz".
 Qed.
 
-Lemma public_TExp_consent_mpow t1 t2 :
+Lemma public_TExp_consent_mono t1 t2 :
   negb (is_mod t2) →
   minted t2 -∗
   □ (∀ k μ, ⌜frac_of (log k t1) ≠ Frac.zero⌝ →
           ⌜∀ y, y ∈ μ → negb (is_mod y)⌝ →
-          public (mpow k μ) -∗ exp_pred t2 (TExp (mpow k μ) t2)) -∗
+          public (TExp k (TMul (SMS.make μ ∅))) -∗
+          exp_pred t2 (TExp (TExp k (TMul (SMS.make μ ∅))) t2)) -∗
   public t1 -∗ public (TExp t1 t2).
 Proof.
 move=> Nm2; iIntros "#m2 #c #p1".
@@ -1483,8 +1464,8 @@ iAssert (minted (TExp t1 t2)) as "#m".
 { by iApply all_minted_TExp; iSplit => //; iApply public_minted. }
 iPoseProof (public_minted with "p1") as "#m1".
 iAssert (public t1) as "#p1'"; first done.
-rewrite [public (TExp _ _)]public_glogs; iSplit => //.
-iEval (rewrite public_glogs) in "p1'"; iDestruct "p1'" as "[_ #g1]".
+rewrite [public (TExp _ _)]public_public_dh; iSplit => //.
+iEval (rewrite public_public_dh) in "p1'"; iDestruct "p1'" as "[_ #g1]".
 iIntros "!> %k".
 set t := TExp t1 t2.
 set r1 := frac_of (log k t1).
@@ -1495,7 +1476,7 @@ case: (decide (t2 ∈ Poly.vars (Frac.den r1))) => [xD|xD].
   iAssert (public t2) as "#p2".
   { by iApply (big_sepL_elem_of with "d1"). }
   iPoseProof (public_TExp with "p1 p2") as "pt".
-  iEval (rewrite public_glogs) in "pt"; iDestruct "pt" as "[_ #gt]".
+  iEval (rewrite public_public_dh) in "pt"; iDestruct "pt" as "[_ #gt]".
   by iApply "gt".
 set A := Poly.vars (Frac.den r1).
 iAssert (□ ∀ y, ⌜y ∈ A⌝ → public y)%I as "#pA".
@@ -1535,7 +1516,7 @@ iAssert (□ ∀ y, ⌜y ∈ μ⌝ → minted y)%I as "#mμ".
   rewrite /Frac.vars elem_of_app; left.
   by apply/Poly.elem_of_vars; exists μ. }
 iPoseProof (allows_consent kD μA Nm2 with "mk mμ m2 [] [n1]") as "jx".
-- iIntros "!> %μ' %hμ' #pμ'"; rewrite -(mpow_TExp _ hμ' Nm2).
+- iIntros "!> %μ' %hμ' #pμ'"; rewrite -(TExp_mono_TExp _ hμ' Nm2).
   by iApply ("c" with "[%] [%] pμ'").
 - by iApply "n1".
 have hxμ y : y ∈ {[+ t2 +]} ⊎ μ → negb (is_mod y).
@@ -1555,13 +1536,13 @@ Lemma public_TExp_consent t1 t2 :
   public (TExp t1 t2).
 Proof.
 move=> Nm2; iIntros "#m2 #c #p1".
-iApply (public_TExp_consent_mpow t1 Nm2 with "m2 [] p1").
+iApply (public_TExp_consent_mono t1 Nm2 with "m2 [] p1").
 iIntros "!> %k %μ %nk %hμ #pμ"; iApply ("c" with "[%] pμ").
 have [ν νr] := Frac.num_car_exists _ nk.
 have [u [ut G]] := gfactors_of_log νr.
 have kD := log_neq0_Ndh nk.
 apply/list_elem_of_fmap; exists u; split; last exact/SMS.elem_of_elements.
-by rewrite (base_gfactor_of G) (base_mpow kD hμ).
+by rewrite (base_gfactor_of G) (base_TExp_mono kD hμ).
 Qed.
 
 End Group.
@@ -1754,7 +1735,8 @@ iMod (meta_set _ _ γP with "nonce") as "#nonce"; eauto.
 rewrite (meta_token_difference (nonce_loc a) (↑nroot.@"dh")); last solve_ndisj.
 iDestruct "token" as "[dh token]".
 iMod (meta_set _ _ γQ with "dh") as "#dh"; eauto.
-rewrite (meta_token_difference (nonce_loc a) (↑nroot.@"minted")); last solve_ndisj.
+rewrite (meta_token_difference (nonce_loc a) (↑nroot.@"minted"));
+  last solve_ndisj.
 iDestruct "token" as "[minted token]".
 iMod (meta_set _ _ () (nroot.@"minted") with "minted") as "#minted" => //.
 iSplitR.
@@ -1819,7 +1801,8 @@ Proof. case: sk => seed. by rewrite public_adec_key. Qed.
 
 Lemma public_verify_key (sk : sign_key) : public (Spec.pkey sk) ⊣⊢ minted sk.
 Proof.
-rewrite [term_of_sign_key]unlock; case: sk => seed /=. rewrite public_TKey /= minted_TKey.
+rewrite [term_of_sign_key]unlock; case: sk => seed /=.
+rewrite public_TKey /= minted_TKey.
 iSplit; eauto.
 iIntros "[#p_k|[? ?]]"; eauto.
 by iApply public_minted.

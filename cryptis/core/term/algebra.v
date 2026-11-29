@@ -22,7 +22,8 @@ Implicit Types (t k : term) (ts : list term) (s : tsms).
     their laws also follow by comparing counts ([count_inj]).  The group
     laws of [TGMul] and [TExp] follow, and the last sections relate the atoms
     of terms ([atoms]) to the variables of their fractions
-    ([elem_of_atoms_frac]) and raise bases to monomials ([mpow]). *)
+    ([elem_of_atoms_frac]) and describe the powers of bases by monomials
+    ([TExp_mono_spec]). *)
 
 Section Exponents.
 
@@ -907,13 +908,10 @@ End Coefficients.
 (** ** Monomial powers
 
     A DH term is a power or a product ([is_dh]); a base is any other term.
-    [mpow k ν] raises the base [k] to the monomial [ν] of atoms; its only
-    logarithm is [ν], at [k] ([frac_of_log_mpow]). *)
+    Raising a base [k] to the product of a monomial [ν] of atoms gives a
+    power whose only logarithm is [ν], at [k] ([frac_of_log_TExp_mono]). *)
 
 Definition is_dh t := is_exp t || is_gmul t.
-
-Definition mpow k (ν : MSet.mset term) : term :=
-  TExp k (TFrac (Frac.of_poly (Poly.mono ν))).
 
 Lemma is_dh_Nmod t : is_dh t → negb (is_mod t).
 Proof.
@@ -932,85 +930,74 @@ Qed.
 #[local] Lemma Ndh_base k : negb (is_dh k) → negb (is_exp k) ∧ negb (is_gmul k).
 Proof. by rewrite /is_dh; case: (is_exp k); case: (is_gmul k). Qed.
 
-#[local] Lemma all_vars_mono (ν : MSet.mset term) :
+Lemma frac_of_TMul_mono (ν : MSet.mset term) :
   (∀ x, x ∈ ν → negb (is_mod x)) →
-  Frac.all_vars (λ x, negb (is_mod x)) (Frac.of_poly (Poly.mono ν)).
+  frac_of (TMul (SMS.make ν ∅)) = Frac.of_poly (Poly.mono ν).
 Proof.
-move=> h m x; rewrite Frac.num_of_poly Frac.den_of_poly Poly.oneE.
-rewrite !Poly.car_mono.
-case=> /SMS.elem_of_singleton -> xm; first exact: h.
-by case: (MSet.not_elem_of_empty _ xm).
+move=> νA; rewrite frac_of_TMul.
+have -> : Frac.sprod frac_of (SMS.make ν ∅) =
+          Frac.sprod Frac.var (SMS.make ν ∅).
+  apply: Frac.sprod_ext => x /SMS.elem_of_make_empty_r /νA.
+  exact: frac_of_Nmod.
+rewrite Frac.sprodE SMS.pos_make_empty_r SMS.neg_make_empty_r.
+rewrite MSet.elements_empty Frac.fprod_nil Frac.fprod_var Frac.divE.
+by rewrite Frac.inv_one (comm Frac.mul) (left_id Frac.one Frac.mul).
 Qed.
 
-Lemma frac_of_mono (ν : MSet.mset term) :
-  (∀ x, x ∈ ν → negb (is_mod x)) →
-  frac_of (TFrac (Frac.of_poly (Poly.mono ν))) = Frac.of_poly (Poly.mono ν).
-Proof. by move=> h; apply: frac_of_TFrac; exact: all_vars_mono. Qed.
+Lemma TExp_mono_empty k : TExp k (TMul (SMS.make ∅ ∅)) = k.
+Proof. exact: TExp_unit. Qed.
 
-Lemma mpow_empty k : mpow k ∅ = k.
-Proof.
-rewrite /mpow; have -> : TFrac (Frac.of_poly (Poly.mono ∅)) = TMul ∅.
-  apply: frac_of_inj; rewrite frac_of_mono; last first.
-    by move=> x xe; case: (MSet.not_elem_of_empty _ xe).
-  by rewrite frac_of_TMul_empty -Poly.oneE -Frac.oneE.
-exact: TExp_unit.
-Qed.
-
-Lemma frac_of_log_mpow k ν g :
+Lemma frac_of_log_TExp_mono k ν g :
   negb (is_dh k) → (∀ x, x ∈ ν → negb (is_mod x)) →
-  frac_of (log g (mpow k ν)) =
+  frac_of (log g (TExp k (TMul (SMS.make ν ∅)))) =
   if bool_decide (k = g) then Frac.of_poly (Poly.mono ν) else Frac.zero.
 Proof.
 move=> /Ndh_base [kX kG] νA.
-rewrite /mpow frac_of_log_TExp frac_of_log_atom // frac_of_mono //.
+rewrite frac_of_log_TExp frac_of_log_atom // frac_of_TMul_mono //.
 case: bool_decide; first exact: (left_id Frac.one Frac.mul).
 exact: Frac.mul_zero_l.
 Qed.
 
-Lemma mpow_spec k ν :
+Lemma TExp_mono_spec k ν :
   negb (is_dh k) → (∀ x, x ∈ ν → negb (is_mod x)) →
-  negb (is_gmul (mpow k ν)) ∧ base (mpow k ν) = k ∧
-  frac_of (expo (mpow k ν)) = Frac.of_poly (Poly.mono ν).
+  negb (is_gmul (TExp k (TMul (SMS.make ν ∅)))) ∧
+  base (TExp k (TMul (SMS.make ν ∅))) = k ∧
+  frac_of (expo (TExp k (TMul (SMS.make ν ∅)))) = Frac.of_poly (Poly.mono ν).
 Proof.
 move=> /Ndh_base [kX kG] νA.
 have mr : Frac.mono_num (Frac.mul (frac_of (expo k))
-                           (frac_of (TFrac (Frac.of_poly (Poly.mono ν))))).
+                           (frac_of (TMul (SMS.make ν ∅)))).
   rewrite expo_expN // frac_of_TMul_empty (left_id Frac.one Frac.mul).
-  by rewrite frac_of_mono //; exists ν; rewrite Frac.num_of_poly.
+  by rewrite frac_of_TMul_mono //; exists ν; rewrite Frac.num_of_poly.
 have [N [B X]] := TExp_Ngmul_frac kG mr.
-split=> //; split; first by rewrite /mpow B base_expN.
-rewrite /mpow X expo_expN // frac_of_TMul_empty (left_id Frac.one Frac.mul).
-exact: frac_of_mono.
+split=> //; split; first by rewrite B base_expN.
+rewrite X expo_expN // frac_of_TMul_empty (left_id Frac.one Frac.mul).
+exact: frac_of_TMul_mono.
 Qed.
 
-Lemma base_mpow k ν :
-  negb (is_dh k) → (∀ x, x ∈ ν → negb (is_mod x)) → base (mpow k ν) = k.
-Proof. by move=> kD νA; case: (mpow_spec kD νA) => _ []. Qed.
+Lemma base_TExp_mono k ν :
+  negb (is_dh k) → (∀ x, x ∈ ν → negb (is_mod x)) →
+  base (TExp k (TMul (SMS.make ν ∅))) = k.
+Proof. by move=> kD νA; case: (TExp_mono_spec kD νA) => _ []. Qed.
 
-Lemma mpow_atom k x : negb (is_mod x) → TExp k x = mpow k {[+ x +]}.
-Proof.
-move=> nx; rewrite /mpow; congr TExp; apply: frac_of_inj.
-rewrite frac_of_mono; last by move=> y /MSet.elem_of_singleton ->.
-by rewrite frac_of_Nmod // Frac.varE Poly.varE.
-Qed.
-
-Lemma mpow_TExp k ν x :
+Lemma TExp_mono_TExp k ν x :
   (∀ y, y ∈ ν → negb (is_mod y)) → negb (is_mod x) →
-  TExp (mpow k ν) x = mpow k ({[+ x +]} ⊎ ν).
+  TExp (TExp k (TMul (SMS.make ν ∅))) x =
+  TExp k (TMul (SMS.make ({[+ x +]} ⊎ ν) ∅)).
 Proof.
-move=> νA nx; rewrite /mpow TExpA; congr TExp; apply: frac_of_inj.
-rewrite frac_of_TMul2 !frac_of_mono //; last first.
+move=> νA nx; rewrite TExpA; congr TExp; apply: frac_of_inj.
+rewrite frac_of_TMul2 !frac_of_TMul_mono //; last first.
   by move=> y /MSet.elem_of_disj_union [/MSet.elem_of_singleton ->|/νA].
 rewrite frac_of_Nmod // Frac.varE -Frac.of_poly_mul Poly.varE Poly.mul_mono.
 congr (Frac.of_poly (Poly.mono _)); apply: MSet.count_inj => z.
 by rewrite !MSet.count_disj_union; lia.
 Qed.
 
-Lemma pos_exps_mpow k ν :
+Lemma pos_exps_TExp_mono k ν :
   negb (is_dh k) → (∀ x, x ∈ ν → negb (is_mod x)) →
-  SMS.pos (exps (mpow k ν)) = ν.
+  SMS.pos (exps (TExp k (TMul (SMS.make ν ∅)))) = ν.
 Proof.
-move=> kD νA; have [_ [_ X]] := mpow_spec kD νA.
+move=> kD νA; have [_ [_ X]] := TExp_mono_spec kD νA.
 rewrite /exps factorsE X Frac.num_of_poly Frac.den_of_poly Poly.oneE.
 rewrite !PolyGcd.content_mono !unit_atoms_mono !(right_id ∅ (⊎)) SMS.pos_make.
 apply: MSet.count_inj => z.

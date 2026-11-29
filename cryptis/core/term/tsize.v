@@ -153,7 +153,7 @@ Register Scheme term_ind as ind_dep for term.
 
     The bases, the atoms of the denominators and of the numerator monomials
     of the logarithms of a DH term are smaller than it, and so are the powers
-    of a base by a numerator monomial missing one atom ([tsize_glogs]). *)
+    of a base by a numerator monomial missing one atom ([tsize_public_dh]). *)
 
 #[local] Lemma tsize_dh_entry pt (k : PreTerm.pre_term) :
   PreTerm.wf pt → PreTerm.is_dh pt →
@@ -231,26 +231,27 @@ rewrite /PreTerm.wf_atom; apply/andb_True; split; first exact: wf_unfold_term.
 by rewrite -is_mod_unfold; exact: νA.
 Qed.
 
-#[local] Lemma unfold_mpow k ν :
+#[local] Lemma unfold_TExp_mono k ν :
   negb (is_dh k) → (∀ x, x ∈ ν → negb (is_mod x)) →
-  unfold_term (mpow k ν) =
+  unfold_term (TExp k (TMul (SMS.make ν ∅))) =
   PreTerm.mk_exp (unfold_term k)
     (Frac.of_poly (Poly.mono (MSet.map unfold_term ν))).
 Proof.
-move=> kD νA; have [N [B X]] := @mpow_spec k ν kD νA.
-rewrite -(PreTerm.dh_of_dh_map _ (wf_unfold_term (mpow k ν))).
-rewrite -/(dh_map (mpow k ν)) (dh_map_Ngmul N) B X Frac.map_of_poly.
+move=> kD νA; have [N [B X]] := @TExp_mono_spec k ν kD νA.
+set u := TExp k (TMul (SMS.make ν ∅)) in N B X *.
+rewrite -(PreTerm.dh_of_dh_map _ (wf_unfold_term u)).
+rewrite -/(dh_map u) (dh_map_Ngmul N) B X Frac.map_of_poly.
 rewrite Poly.map_mono; apply: PreTerm.dh_of_singleton.
 by apply: Frac.mono_num_neq0; exists (MSet.map unfold_term ν);
   rewrite Frac.num_of_poly.
 Qed.
 
-#[local] Lemma tsize_mpow k ν :
+#[local] Lemma tsize_TExp_mono k ν :
   negb (is_dh k) → (∀ x, x ∈ ν → negb (is_mod x)) →
-  tsize (mpow k ν) ≤
+  tsize (TExp k (TMul (SMS.make ν ∅))) ≤
   S (tsize k + S (PreTerm.mono_size (MSet.map unfold_term ν))).
 Proof.
-move=> kD νA; rewrite /tsize (@unfold_mpow k ν kD νA).
+move=> kD νA; rewrite /tsize (@unfold_TExp_mono k ν kD νA).
 have A := @wf_frac_mono_map ν νA.
 apply: Nat.le_trans (PreTerm.tsize_mk_exp_le _ _ _ A (Frac.num_of_poly _)) _.
 have := PreTerm.tsize_mod_of_frac_le _ A.
@@ -258,13 +259,14 @@ rewrite Frac.num_of_poly Frac.den_of_poly PreTerm.poly_size_monoE.
 rewrite PreTerm.poly_size_one; lia.
 Qed.
 
-Lemma tsize_glogs t k :
+Lemma tsize_public_dh t k :
   is_dh t → frac_of (log k t) ≠ Frac.zero →
   tsize k < tsize t ∧
   (∀ y, y ∈ Poly.vars (Frac.den (frac_of (log k t))) → tsize y < tsize t) ∧
   ∀ ν, ν ∈ Poly.car (Frac.num (frac_of (log k t))) →
     (∀ x, x ∈ ν → tsize x < tsize t) ∧
-    (∀ x, x ∈ ν → tsize (mpow k (ν ∖ {[+ x +]})) < tsize t).
+    (∀ x, x ∈ ν →
+       tsize (TExp k (TMul (SMS.make (ν ∖ {[+ x +]}) ∅))) < tsize t).
 Proof.
 move=> D nz.
 have kD := log_neq0_Ndh nz.
@@ -313,7 +315,7 @@ have Eν : ν = {[+ x +]} ⊎ ν ∖ {[+ x +]}.
   rewrite MSet.count_disj_union MSet.count_difference !MSet.count_singleton.
   by case: bool_decide_reflect => [->|_]; lia.
 case: (decide (ν ∖ {[+ x +]} = ∅)) => [->|ne].
-  by rewrite mpow_empty /tsize.
+  by rewrite TExp_mono_empty /tsize.
 have hμ y : y ∈ ν ∖ {[+ x +]} → negb (is_mod y).
   move=> yμ; apply: (νA ν y νr); rewrite Eν.
   by apply/MSet.elem_of_disj_union; right.
@@ -322,7 +324,7 @@ have Ms : PreTerm.mono_size (MSet.map unfold_term ν) =
           PreTerm.mono_size (MSet.map unfold_term (ν ∖ {[+ x +]})).
   rewrite {1}Eν MSet.map_disj_union MSet.map_singleton.
   by rewrite PreTerm.mono_size_disj_union PreTerm.mono_size_singleton.
-have := @tsize_mpow k _ kD hμ; have := PreTerm.tsize_pos (unfold_term x).
+have := @tsize_TExp_mono k _ kD hμ; have := PreTerm.tsize_pos (unfold_term x).
 case: Sν => [[y Ey]|lt]; last by rewrite /tsize; lia.
 exfalso; apply: ne.
 have Ex : ν = {[+ x +]}.
