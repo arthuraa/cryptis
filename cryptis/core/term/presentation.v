@@ -282,7 +282,7 @@ Implicit Types (x : pre_term) (p : Poly.poly pre_term) (r : frac).
 Implicit Types (a b : pre_term).
 
 Lemma fval_encode_poly p :
-  (∀ x, x ∈ Poly.vars p → wf_atom x) → fval (encode_poly p) = Frac.of_poly p.
+  (∀ x, x ∈ Poly.vars p → wf_atom x) → fval (encode_poly p) = p.
 Proof.
 move=> h.
 have hp : wf_frac (Frac.of_poly p).

@@ -23,7 +23,7 @@ Proof. by move=> nx y /MSet.elem_of_singleton ->. Qed.
 
 #[local] Lemma TExp_single k x :
   negb (is_mod x) →
-  TExp k x = TExp k (TFrac (Frac.of_poly (Poly.mono {[+ x +]}))).
+  TExp k x = TExp k (TFrac (Poly.mono {[+ x +]})).
 Proof.
 move=> nx; congr TExp; apply: frac_of_inj.
 rewrite (frac_of_mono (single_atoms nx)) frac_of_Nmod //.
@@ -31,7 +31,7 @@ by rewrite Frac.varE Poly.varE.
 Qed.
 
 #[local] Lemma mono_car (ν : MSet.mset term) :
-  ν ∈ Poly.car (Frac.num (Frac.of_poly (Poly.mono ν))).
+  ν ∈ Poly.car (Frac.num (Poly.mono ν)).
 Proof.
 by rewrite Frac.num_of_poly Poly.car_mono; apply/SMS.elem_of_singleton.
 Qed.
@@ -69,7 +69,7 @@ Proof.
 move=> gD Nm_a Nm_b.
 have abA y : y ∈ ({[+ a; b +]} : MSet.mset term) → negb (is_mod y).
   by case/MSet.elem_of_disj_union => /MSet.elem_of_singleton ->.
-have -> : TMul a b = TFrac (Frac.of_poly (Poly.mono {[+ a; b +]})).
+have -> : TMul a b = TFrac (Poly.mono {[+ a; b +]}).
   apply: frac_of_inj; rewrite frac_of_TMul (frac_of_mono abA) !frac_of_Nmod //.
   by rewrite !Frac.varE -Frac.of_poly_mul !Poly.varE Poly.mul_mono.
 rewrite (frac_of_log_TExp_mono _ gD abA) bool_decide_eq_true_2 //.
@@ -93,7 +93,7 @@ Qed.
 #[local] Lemma share_mono k μ :
   negb (is_dh k) → (∀ x, x ∈ μ → negb (is_mod x)) →
   (∃ k' x, negb (is_dh k') ∧ negb (is_mod x) ∧
-           TExp k (TFrac (Frac.of_poly (Poly.mono μ))) = TExp k' x) →
+           TExp k (TFrac (Poly.mono μ)) = TExp k' x) →
   ∃ x, μ = {[+ x +]}.
 Proof.
 move=> kD μA [k' [x [k'D [nx E]]]]; exists x.
@@ -108,7 +108,7 @@ Qed.
 #[local] Lemma share_pair k μ a b :
   negb (is_dh k) → (∀ x, x ∈ μ → negb (is_mod x)) → {[+ a; b +]} ⊆ μ →
   ¬ (∃ k' x, negb (is_dh k') ∧ negb (is_mod x) ∧
-             TExp k (TFrac (Frac.of_poly (Poly.mono μ))) = TExp k' x).
+             TExp k (TFrac (Poly.mono μ)) = TExp k' x).
 Proof.
 move=> kD μA ab /(share_mono kD μA) [x ex].
 move: (MSet.subseteq_size _ _ ab); rewrite ex.
@@ -201,7 +201,7 @@ iDestruct "H" as "[p_c|(%μ & %abμ & %μν & contra)]".
   case: c_ab => ->.
   - iDestruct (dh_seed_elim0 with "aP p_c") as ">[]".
   - iDestruct (dh_seed_elim0 with "bP p_c") as ">[]".
-iAssert (▷ □ dh_publ (TExp g (TFrac (Frac.of_poly (Poly.mono μ)))))%I
+iAssert (▷ □ dh_publ (TExp g (TFrac (Poly.mono μ))))%I
   as "[>%ks _]".
   iDestruct "aP" as "(_ & _ & _ & #aP & _)".
   iDestruct "bP" as "(_ & _ & _ & #bP & _)".
@@ -288,7 +288,7 @@ Implicit Types t : term.
 
 Lemma dh_key_share_pair k μ a b :
   negb (is_dh k) → (∀ x, x ∈ μ → negb (is_mod x)) → {[+ a; b +]} ⊆ μ →
-  dh_key_share (TExp k (TFrac (Frac.of_poly (Poly.mono μ)))) ⊢@{iProp} False.
+  dh_key_share (TExp k (TFrac (Poly.mono μ))) ⊢@{iProp} False.
 Proof. by move=> kD μA ab; iIntros "%ks"; case: (share_pair kD μA ab ks). Qed.
 
 (* [dh_public_TExp] without [dh_seed]'s secrecy clause on [a].  That clause is
@@ -368,7 +368,7 @@ iDestruct "H" as "[H|(%μ & %abμ & %μν & H)]".
   by case: c_ab => ->; eauto.
 have μA y : y ∈ μ → negb (is_mod y).
   by move=> /(MSet.elem_of_subseteq _ _ _ μν); exact: νA.
-iAssert (▷ □ dh_key_share (TExp k (TFrac (Frac.of_poly (Poly.mono μ)))))%I
+iAssert (▷ □ dh_key_share (TExp k (TFrac (Poly.mono μ))))%I
   as ">%contra".
   by case: c_ab => ->; [iApply "pred_a"|iApply "pred_b"].
 by case: (share_pair kD μA abμ contra).

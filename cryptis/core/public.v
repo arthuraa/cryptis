@@ -318,14 +318,14 @@ Proof. by case => *; subst. Qed.
 
 Definition allows (P : term → iProp) k (ν : MSet.mset term) : iProp :=
   ([∗ list] x ∈ elements ν,
-     □ (P x → P (TExp k (TFrac (Frac.of_poly (Poly.mono (ν ∖ {[+ x +]}))))))) ∧
+     □ (P x → P (TExp k (TFrac (Poly.mono (ν ∖ {[+ x +]})))))) ∧
   ((⌜ν = ∅⌝ ∧ P k) ∨
    (∃ x, ⌜x ∈ ν⌝ ∧
-      (P x ∨ exp_pred x (TExp k (TFrac (Frac.of_poly (Poly.mono ν))))) ∧
-      P (TExp k (TFrac (Frac.of_poly (Poly.mono (ν ∖ {[+ x +]})))))) ∨
+      (P x ∨ exp_pred x (TExp k (TFrac (Poly.mono ν)))) ∧
+      P (TExp k (TFrac (Poly.mono (ν ∖ {[+ x +]}))))) ∨
    (⌜ν ≠ ∅⌝ ∧
     [∗ list] x ∈ elements ν,
-      exp_pred x (TExp k (TFrac (Frac.of_poly (Poly.mono ν)))))).
+      exp_pred x (TExp k (TFrac (Poly.mono ν))))).
 
 Definition public_dh (P : term → iProp) t : iProp :=
   ∀ k, ([∗ list] y ∈ Poly.vars (Frac.den (frac_of (log k t))), P y) ∧
@@ -752,8 +752,8 @@ Qed.
 
 #[local] Lemma public_TExp_mono k ν :
   negb (is_dh k) → (∀ x, x ∈ ν → negb (is_mod x)) →
-  public (TExp k (TFrac (Frac.of_poly (Poly.mono ν)))) ⊣⊢
-  minted (TExp k (TFrac (Frac.of_poly (Poly.mono ν)))) ∧ allows public k ν.
+  public (TExp k (TFrac (Poly.mono ν))) ⊣⊢
+  minted (TExp k (TFrac (Poly.mono ν))) ∧ allows public k ν.
 Proof.
 move=> kD νA; rewrite public_public_dh /public_dh.
 apply: (anti_symm _).
@@ -800,7 +800,7 @@ iIntros "#mk #mν #py #jν".
 have Ey : ({[+ y +]} ⊎ ν) ∖ {[+ y +]} = ν.
   apply: MSet.count_inj => z.
   rewrite MSet.count_difference MSet.count_disj_union MSet.count_singleton; lia.
-iAssert (public (TExp k (TFrac (Frac.of_poly (Poly.mono ν))))) as "#pν".
+iAssert (public (TExp k (TFrac (Poly.mono ν)))) as "#pν".
 { rewrite (public_TExp_mono kD νA); iSplit => //.
   by iApply (all_minted_TExp_mono _ νA with "mk mν"). }
 iSplit; last first.
@@ -1096,7 +1096,7 @@ case D: (is_dh t).
     rewrite /Frac.vars elem_of_app; left.
     by apply/Poly.elem_of_vars; exists ν. }
   iAssert (□ ∀ x, ⌜x ∈ ν⌝ →
-     public (TExp k (TFrac (Frac.of_poly (Poly.mono (ν ∖ {[+ x +]}))))))%I
+     public (TExp k (TFrac (Poly.mono (ν ∖ {[+ x +]})))))%I
     as "#ps".
   { iIntros "!> %x %xν".
     iApply (IH _ (Ls x xν) with "[] contra").
@@ -1165,7 +1165,7 @@ have kD : negb (is_dh t1).
   by rewrite /is_dh; move: Ne Ng; case: (is_exp t1); case: (is_gmul t1).
 have hX y : y ∈ ({[+ t2 +]} : MSet.mset term) → negb (is_mod y).
   by move=> /MSet.elem_of_singleton ->.
-have E : TExp t1 t2 = TExp t1 (TFrac (Frac.of_poly (Poly.mono {[+ t2 +]}))).
+have E : TExp t1 t2 = TExp t1 (TFrac (Poly.mono {[+ t2 +]})).
   congr TExp; apply: frac_of_inj.
   by rewrite (frac_of_mono hX) frac_of_Nmod // Frac.varE Poly.varE.
 have Ex : ({[+ t2 +]} : MSet.mset term) ∖ {[+ t2 +]} = ∅.
@@ -1203,7 +1203,7 @@ Qed.
   ∃ x, ⌜x ∈ X⌝ ∧
     (public x ∨
      ∃ μ, ⌜X ⊆ μ⌝ ∧ ⌜μ ⊆ ν⌝ ∧
-       exp_pred x (TExp k (TFrac (Frac.of_poly (Poly.mono μ))))).
+       exp_pred x (TExp k (TFrac (Poly.mono μ)))).
 Proof.
 move=> kD.
 have [n En] : ∃ n, length (elements ν) = n by eexists.
@@ -1247,7 +1247,7 @@ Lemma public_inv t k ν X :
   ∃ x, ⌜x ∈ X⌝ ∧
     (public x ∨
      ∃ μ, ⌜X ⊆ μ⌝ ∧ ⌜μ ⊆ ν⌝ ∧
-       exp_pred x (TExp k (TFrac (Frac.of_poly (Poly.mono μ))))).
+       exp_pred x (TExp k (TFrac (Poly.mono μ)))).
 Proof.
 move=> νr sub nX; iIntros "#p".
 have nr := Frac.num_car_neq0 _ _ νr.
@@ -1263,7 +1263,7 @@ Lemma public_inv_same t k ν x :
   public t -∗
   public x ∨
   ∃ μ, ⌜x ∈ μ⌝ ∧ ⌜μ ⊆ ν⌝ ∧
-    exp_pred x (TExp k (TFrac (Frac.of_poly (Poly.mono μ)))).
+    exp_pred x (TExp k (TFrac (Poly.mono μ))).
 Proof.
 move=> νr xν; iIntros "#p".
 have sub : ({[+ x +]} : MSet.mset term) ⊆ ν by apply/MSet.singleton_subseteq.
@@ -1279,7 +1279,7 @@ Qed.
 
 Lemma public_monomial t k ν :
   ν ∈ Poly.car (Frac.num (frac_of (log k t))) →
-  public t ⊢ public (TExp k (TFrac (Frac.of_poly (Poly.mono ν)))).
+  public t ⊢ public (TExp k (TFrac (Poly.mono ν))).
 Proof.
 move=> νr; iIntros "#p".
 have nr := Frac.num_car_neq0 _ _ νr.
@@ -1295,19 +1295,18 @@ iEval (rewrite public_public_dh) in "p"; iDestruct "p" as "[_ #g]".
 by iDestruct ("g" $! k) as "[_ g']"; iApply "g'".
 Qed.
 
-Lemma public_TGMul_make (P N : MSet.mset term) :
-  □ (∀ t, ⌜t ∈ P ∨ t ∈ N⌝ → public t) -∗ public (TGMul (SMS.make P N)).
+#[local] Lemma public_TGMul_sub (P N : MSet.mset term) :
+  □ (∀ t, ⌜t ∈ P ∨ t ∈ N⌝ → public t) -∗ public (TGMul (P - N)).
 Proof.
 induction P as [|x P IH] using MSet.mset_ind.
   induction N as [|y N IHN] using MSet.mset_ind; iIntros "#H".
-    have -> : SMS.make (∅ : MSet.mset term) ∅ = ∅.
-      apply: SMS.count_inj => z.
-      by rewrite SMS.count_make ?SMS.count_empty !MSet.count_empty.
-    by iApply public_TGMul0.
-  have -> : SMS.make ∅ ({[+ y +]} ⊎ N) = SMS.inv {[+ y +]} ⊎ SMS.make ∅ N.
+    by rewrite SMS.sub_diag; iApply public_TGMul0.
+  have -> : ((∅ : MSet.mset term) - ({[+ y +]} ⊎ N))%S =
+            SMS.inv {[+ y +]} ⊎ ((∅ : MSet.mset term) - N)%S.
     apply: SMS.count_inj => z.
     rewrite SMS.count_disj_union SMS.count_inv SMS.count_singleton.
-    rewrite !SMS.count_make MSet.count_disj_union MSet.count_singleton.
+    rewrite !SMS.count_sub !SMS.count_of_mset.
+    rewrite MSet.count_disj_union MSet.count_singleton.
     by rewrite !MSet.count_empty; case: bool_decide => /=; lia.
   rewrite TGMul_disj_union; iApply public_TGMul2.
     rewrite (_ : TGMul (SMS.inv {[+ y +]}) = TGInv y) // public_TGInv.
@@ -1317,10 +1316,10 @@ induction P as [|x P IH] using MSet.mset_ind.
     by case: (MSet.not_elem_of_empty _ tE).
   by iApply "H"; iPureIntro; right; apply/MSet.elem_of_disj_union; right.
 iIntros "#H".
-have -> : SMS.make ({[+ x +]} ⊎ P) N = {[+ x +]} ⊎ SMS.make P N.
+have -> : (({[+ x +]} ⊎ P) - N)%S = {[+ x +]} ⊎ (P - N)%S.
   apply: SMS.count_inj => z.
-  rewrite SMS.count_disj_union SMS.count_singleton !SMS.count_make.
-  rewrite MSet.count_disj_union MSet.count_singleton.
+  rewrite SMS.count_disj_union SMS.count_singleton !SMS.count_sub.
+  rewrite !SMS.count_of_mset MSet.count_disj_union MSet.count_singleton.
   by case: bool_decide => /=; lia.
 rewrite TGMul_disj_union TGMul_singleton; iApply public_TGMul2.
   iApply "H"; iPureIntro; left.
@@ -1333,8 +1332,8 @@ Qed.
 Lemma public_TGMul s :
   □ (∀ t, ⌜t ∈ s⌝ → public t) -∗ public (TGMul s).
 Proof.
-rewrite -{2}(SMS.make_pos_neg s); iIntros "#H".
-iApply public_TGMul_make; iIntros "!> %t [%tp|%tn]"; iApply "H"; iPureIntro.
+rewrite -{2}(SMS.sub_pos_neg s); iIntros "#H".
+iApply public_TGMul_sub; iIntros "!> %t [%tp|%tn]"; iApply "H"; iPureIntro.
 - exact: SMS.elem_of_pos.
 - exact: SMS.elem_of_neg.
 Qed.
@@ -1343,9 +1342,9 @@ Qed.
   negb (is_dh k) → (∀ y, y ∈ ν → negb (is_mod y)) → negb (is_mod x) →
   minted k -∗ □ (∀ y, ⌜y ∈ ν⌝ → minted y) -∗ minted x -∗
   □ (∀ μ, ⌜∀ y, y ∈ μ → negb (is_mod y)⌝ →
-          public (TExp k (TFrac (Frac.of_poly (Poly.mono μ)))) -∗
+          public (TExp k (TFrac (Poly.mono μ))) -∗
           exp_pred x
-            (TExp k (TFrac (Frac.of_poly (Poly.mono ({[+ x +]} ⊎ μ)))))) -∗
+            (TExp k (TFrac (Poly.mono ({[+ x +]} ⊎ μ))))) -∗
   allows public k ν -∗ allows public k ({[+ x +]} ⊎ ν).
 Proof.
 move=> kD νA nx.
@@ -1355,7 +1354,7 @@ iIntros "#mk #mν #mx #c #jν".
 have Ex : ({[+ x +]} ⊎ ν) ∖ {[+ x +]} = ν.
   apply: MSet.count_inj => z.
   rewrite MSet.count_difference MSet.count_disj_union MSet.count_singleton; lia.
-iAssert (public (TExp k (TFrac (Frac.of_poly (Poly.mono ν))))) as "#pν".
+iAssert (public (TExp k (TFrac (Poly.mono ν)))) as "#pν".
 { rewrite (public_TExp_mono kD νA); iSplit => //.
   by iApply (all_minted_TExp_mono _ νA with "mk mν"). }
 iSplit; last first.
@@ -1396,9 +1395,9 @@ Lemma public_TExp_consent t1 t2 :
   negb (is_mod t2) →
   minted t2 -∗
   □ (∀ k μ, ⌜k ∈ bases t1⌝ → ⌜∀ y, y ∈ μ → negb (is_mod y)⌝ →
-          public (TExp k (TFrac (Frac.of_poly (Poly.mono μ)))) -∗
+          public (TExp k (TFrac (Poly.mono μ))) -∗
           exp_pred t2
-            (TExp (TExp k (TFrac (Frac.of_poly (Poly.mono μ)))) t2)) -∗
+            (TExp (TExp k (TFrac (Poly.mono μ))) t2)) -∗
   public t1 -∗ public (TExp t1 t2).
 Proof.
 move=> Nm2; iIntros "#m2 #c #p1".

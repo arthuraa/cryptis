@@ -10,10 +10,10 @@
 
     [make p q] puts [p / q] in canonical form, and [add], [mul] and [inv]
     are computed with it.  [of_poly] is the canonical injection of
-    polynomials, an injective ring morphism ([of_poly_inj], [of_poly_add],
-    [of_poly_mul]).  As in mathcomp, inversion and division are total:
-    [inv zero = zero] ([inv_zero]) and [div f zero = zero] ([div_zero]), and
-    [make p q = div (of_poly p) (of_poly q)] ([make_div]).  The operations
+    polynomials, a coercion and an injective ring morphism ([of_poly_inj],
+    [of_poly_add], [of_poly_mul]).  As in mathcomp, inversion and division
+    are total: [inv zero = zero] ([inv_zero]) and [div f zero = zero]
+    ([div_zero]), and [make p q = div p q] ([make_div]).  The operations
     form a field ([frac_field_theory]), and [f + g], [f - g], [f * g],
     [f / g], [- f] and [/ f] denote them in [frac_scope], delimited by
     [%F].
@@ -121,8 +121,12 @@ Qed.
 (** *** Operations *)
 
 lock Definition of_poly p : frac := mk p Poly.one (wf_of_poly p).
-lock Definition zero : frac := of_poly Poly.zero.
-lock Definition one : frac := of_poly Poly.one.
+
+#[warnings="-uniform-inheritance"]
+Local Coercion of_poly : Poly.poly >-> frac.
+
+lock Definition zero : frac := Poly.zero.
+lock Definition one : frac := Poly.one.
 
 lock Definition make p q : frac :=
   match decide (q = Poly.zero) with
@@ -144,10 +148,10 @@ Proof. by rewrite [of_poly]unlock. Qed.
 Lemma den_of_poly p : den (of_poly p) = Poly.one.
 Proof. by rewrite [of_poly]unlock. Qed.
 
-Lemma zeroE : zero = of_poly Poly.zero.
+Lemma zeroE : zero = Poly.zero.
 Proof. by rewrite [zero]unlock. Qed.
 
-Lemma oneE : one = of_poly Poly.one.
+Lemma oneE : one = Poly.one.
 Proof. by rewrite [one]unlock. Qed.
 
 Lemma num_zero : num zero = Poly.zero.
@@ -424,7 +428,7 @@ Qed.
 Lemma of_poly_inj p q : of_poly p = of_poly q → p = q.
 Proof. by move=> /(f_equal num); rewrite !num_of_poly. Qed.
 
-Lemma of_poly_add p q : of_poly (p + q)%P = add (of_poly p) (of_poly q).
+Lemma of_poly_add p q : of_poly (p + q)%P = add p q.
 Proof.
 rewrite -!of_poly_make (add_make _ _ _ _ Poly.one_neq0 Poly.one_neq0).
 apply: make_eq; first exact: Poly.one_neq0.
@@ -432,7 +436,7 @@ apply: make_eq; first exact: Poly.one_neq0.
 - ring.
 Qed.
 
-Lemma of_poly_mul p q : of_poly (p * q)%P = mul (of_poly p) (of_poly q).
+Lemma of_poly_mul p q : of_poly (p * q)%P = mul p q.
 Proof.
 rewrite -!of_poly_make (mul_make _ _ _ _ Poly.one_neq0 Poly.one_neq0).
 apply: make_eq; first exact: Poly.one_neq0.
@@ -440,7 +444,7 @@ apply: make_eq; first exact: Poly.one_neq0.
 - ring.
 Qed.
 
-Lemma make_div p q : make p q = div (of_poly p) (of_poly q).
+Lemma make_div p q : make p q = div p q.
 Proof.
 rewrite !divE -!of_poly_make (inv_make _ _ Poly.one_neq0).
 case: (decide (q = Poly.zero)) => [->|nq].
@@ -454,7 +458,7 @@ apply: make_eq => //; first exact: PolyGcd.mul_neq0 Poly.one_neq0 nq.
 ring.
 Qed.
 
-Lemma of_poly_opp p : of_poly (- p)%P = opp (of_poly p).
+Lemma of_poly_opp p : of_poly (- p)%P = opp p.
 Proof.
 by apply: num_den_inj; rewrite ?num_opp ?den_opp ?num_of_poly ?den_of_poly.
 Qed.
@@ -493,7 +497,7 @@ split.
 - by apply: (PolyGcd.over_quot _ g) => //; rewrite -Eq.
 Qed.
 
-Lemma over_of_poly vs p : PolyGcd.over vs p → over vs (of_poly p).
+Lemma over_of_poly vs p : PolyGcd.over vs p → over vs p.
 Proof.
 by move=> op; rewrite /over num_of_poly den_of_poly; split=> //;
   exact: PolyGcd.over_one.
@@ -555,9 +559,9 @@ Qed.
     the monomial content of the numerator minus that of the denominator.  It is
     additive on nonzero fractions ([valuation_mul]). *)
 
-lock Definition var x : frac := of_poly (Poly.var x).
+lock Definition var x : frac := Poly.var x.
 
-Lemma varE x : var x = of_poly (Poly.var x).
+Lemma varE x : var x = Poly.var x.
 Proof. by rewrite [var]unlock. Qed.
 
 Lemma var_neq0 x : var x ≠ zero.
@@ -636,7 +640,7 @@ rewrite /= !PolyGcd.content_mul // !MSet.count_disj_union valuationE; lia.
 Qed.
 
 Lemma valuation_of_poly x p :
-  valuation x (of_poly p) = Z.of_nat (MSet.count x (PolyGcd.content p)).
+  valuation x p = Z.of_nat (MSet.count x (PolyGcd.content p)).
 Proof.
 rewrite !valuationE num_of_poly den_of_poly Poly.oneE PolyGcd.content_mono.
 rewrite MSet.count_empty; lia.
@@ -680,10 +684,10 @@ Qed.
 
 Definition vars f : list T := Poly.vars (num f) ++ Poly.vars (den f).
 
-Lemma car_num_var x : Poly.car (num (of_poly (Poly.var x))) = {[+ {[+ x +]} +]}.
+Lemma car_num_var x : Poly.car (num (Poly.var x)) = {[+ {[+ x +]} +]}.
 Proof. by rewrite num_of_poly Poly.varE Poly.car_mono. Qed.
 
-Lemma car_den_of_poly p : Poly.car (den (of_poly p)) = {[+ ∅ +]}.
+Lemma car_den_of_poly p : Poly.car (den p) = {[+ ∅ +]}.
 Proof. by rewrite den_of_poly Poly.oneE Poly.car_mono. Qed.
 
 Lemma vars_over vs f y : over vs f → y ∈ vars f → y ∈ vs.
@@ -826,7 +830,7 @@ move=> [/SMS.elem_of_singleton ->|/SMS.elem_of_singleton ->].
 Qed.
 
 Lemma all_vars_of_poly P p :
-  (∀ m x, m ∈ Poly.car p → x ∈ m → P x) → all_vars P (of_poly p).
+  (∀ m x, m ∈ Poly.car p → x ∈ m → P x) → all_vars P p.
 Proof.
 move=> h m x; rewrite num_of_poly den_of_poly Poly.oneE Poly.car_mono.
 case=> [mp|/SMS.elem_of_singleton ->]; first exact: h.
@@ -1070,6 +1074,8 @@ End Frac.
 
 Arguments frac T {_ _ _ _}.
 
+#[local] Coercion of_poly : Poly.poly >-> frac.
+
 (** ** Renaming variables
 
     [map f r] renames the variables of [r] with [f], and [map g] undoes it
@@ -1091,7 +1097,7 @@ lock Definition map (f : T → U) (r : frac T) : frac U :=
 Lemma mapE f r : map f r = make (Poly.map f (num r)) (Poly.map f (den r)).
 Proof. by rewrite [map]unlock. Qed.
 
-Lemma map_of_poly f p : map f (of_poly p) = of_poly (Poly.map f p).
+Lemma map_of_poly f (p : Poly.poly T) : map f p = Poly.map f p.
 Proof. by rewrite mapE num_of_poly den_of_poly Poly.map_one of_poly_make. Qed.
 
 Lemma map_zero f : map f zero = zero.
@@ -1340,7 +1346,7 @@ Lemma evalE radd rO ropp rmul rI rinv f r :
 Proof. by rewrite [eval]unlock. Qed.
 
 Lemma eval_of_poly radd rO ropp rmul rI rinv f p :
-  eval radd rO ropp rmul rI rinv f (of_poly p) =
+  eval radd rO ropp rmul rI rinv f p =
   Poly.eval radd rO ropp rmul rI f p.
 Proof. by rewrite evalE den_of_poly bool_decide_eq_true_2 // num_of_poly. Qed.
 
@@ -1707,8 +1713,8 @@ Lemma peval_mono φ m :
 Proof. by rewrite Poly.eval_mono MSet.evalE fprod_fold_tree. Qed.
 
 Lemma peval_var_map (f : T → U) p :
-  Poly.eval add zero opp mul one (λ x, of_poly (Poly.var (f x))) p =
-  of_poly (Poly.map f p).
+  Poly.eval add zero opp mul one (λ x, Poly.var (f x) : frac U) p =
+  Poly.map f p.
 Proof.
 rewrite -Poly.eval_var_map zeroE oneE; symmetry.
 apply: Poly.eval_hom => //.
@@ -1806,7 +1812,7 @@ Context {T : Type} `{EqDecision T, Lexico T}
   `{!StrictOrder (@lexico T _), !TrichotomyT (@lexico T _)}.
 
 Lemma peval_var (p : Poly.poly T) :
-  Poly.eval add zero opp mul one var p = of_poly p.
+  Poly.eval add zero opp mul one var p = p.
 Proof.
 rewrite (_ : var = λ x, of_poly (Poly.var ((λ y : T, y) x))).
   by rewrite [var]unlock.
@@ -1827,7 +1833,7 @@ End EvalVar.
 
     [ssum g s] adds up [g x] over a signed multiset [s], subtracting the
     negative elements; it does not depend on how [s] is written
-    ([ssum_make]). *)
+    ([ssum_sub]). *)
 
 Section SSum.
 
@@ -1866,11 +1872,10 @@ rewrite -fsum_app -fmap_app; apply: fsum_perm.
 apply: fmap_Permutation; exact: MSet.elements_disj_union.
 Qed.
 
-Lemma ssum_make g X Y :
-  ssum g (SMS.make X Y) =
-  sub (fsum (g <$> elements X)) (fsum (g <$> elements Y)).
+Lemma ssum_sub g (X Y : MSet.mset A) :
+  ssum g (X - Y) = sub (fsum (g <$> elements X)) (fsum (g <$> elements Y)).
 Proof.
-rewrite !ssumE SMS.pos_make SMS.neg_make.
+rewrite !ssumE SMS.pos_sub SMS.neg_sub.
 have EX : X = (X ∖ Y) ⊎ (X ∖ (X ∖ Y)).
   apply: MSet.count_inj => x.
   rewrite MSet.count_disj_union !MSet.count_difference; lia.
@@ -1883,13 +1888,13 @@ Qed.
 
 Lemma ssum_empty g : ssum g ∅ = zero.
 Proof.
-rewrite (_ : ∅ = SMS.make ∅ ∅) // ssum_make MSet.elements_empty fsum_nil.
+rewrite ssumE SMS.pos_empty SMS.neg_empty MSet.elements_empty fsum_nil.
 ring.
 Qed.
 
 Lemma ssum_singleton g x : ssum g {[+ x +]} = g x.
 Proof.
-rewrite (SMS.singleton_make x) ssum_make MSet.elements_singleton.
+rewrite ssumE SMS.pos_singleton SMS.neg_singleton MSet.elements_singleton.
 rewrite MSet.elements_empty /= fsum_cons !fsum_nil.
 by move: (g x) => a; ring.
 Qed.
@@ -1897,9 +1902,7 @@ Qed.
 Lemma ssum_disj_union g s1 s2 :
   ssum g (s1 ⊎ s2) = add (ssum g s1) (ssum g s2).
 Proof.
-change (s1 ⊎ s2) with
-  (SMS.make (SMS.pos s1 ⊎ SMS.pos s2) (SMS.neg s1 ⊎ SMS.neg s2)).
-rewrite ssum_make !fsum_disj_union !ssumE.
+rewrite (SMS.disj_union_pos_neg s1 s2) ssum_sub !fsum_disj_union !ssumE.
 by move: (fsum _) (fsum _) (fsum _) (fsum _) => a b c d; ring.
 Qed.
 
@@ -2081,19 +2084,18 @@ Qed.
 
 Lemma sprod_empty g : sprod g ∅ = one.
 Proof.
-rewrite sprodE (_ : ∅ = SMS.make ∅ ∅) // SMS.pos_make SMS.neg_make.
-rewrite (_ : (∅ : MSet.mset A) ∖ ∅ = ∅); first by MSet.mset_solver.
+rewrite sprodE SMS.pos_empty SMS.neg_empty.
 by rewrite MSet.elements_empty fprod_nil; field; exact: one_neq0.
 Qed.
 
 Lemma sprod_pair g x y : sprod g {[+ x; y +]} = mul (g x) (g y).
 Proof.
-have E : ({[+ x; y +]} : SMS.sms A) = SMS.make ({[+ x +]} ⊎ {[+ y +]}) ∅.
+have E : ({[+ x; y +]} : SMS.sms A) = SMS.of_mset ({[+ x +]} ⊎ {[+ y +]}).
   apply: SMS.count_inj => z.
-  rewrite SMS.count_disj_union !SMS.count_singleton SMS.count_make.
-  rewrite MSet.count_disj_union !MSet.count_singleton MSet.count_empty.
+  rewrite SMS.count_disj_union !SMS.count_singleton SMS.count_of_mset.
+  rewrite MSet.count_disj_union !MSet.count_singleton.
   by case: bool_decide; case: bool_decide => /=; lia.
-rewrite E sprodE SMS.pos_make_empty_r SMS.neg_make_empty_r.
+rewrite E sprodE SMS.pos_of_mset SMS.neg_of_mset.
 rewrite fprod_disj_union MSet.elements_empty !MSet.elements_singleton /=.
 by rewrite !fprod_cons !fprod_nil divE inv_one; ring.
 Qed.
@@ -2122,11 +2124,11 @@ rewrite (M (SMS.pos s)); first by move=> x xp; apply: e; apply: SMS.elem_of_pos.
 by rewrite (M (SMS.neg s)) // => x xn; apply: e; apply: SMS.elem_of_neg.
 Qed.
 
-Lemma sprod_make g X Y : (∀ x, x ∈ X → x ∈ Y → g x ≠ zero) →
-  sprod g (SMS.make X Y) =
-  div (fprod (g <$> elements X)) (fprod (g <$> elements Y)).
+Lemma sprod_sub g (X Y : MSet.mset A) :
+  (∀ x, x ∈ X → x ∈ Y → g x ≠ zero) →
+  sprod g (X - Y) = div (fprod (g <$> elements X)) (fprod (g <$> elements Y)).
 Proof.
-move=> hz; rewrite !sprodE SMS.pos_make SMS.neg_make.
+move=> hz; rewrite !sprodE SMS.pos_sub SMS.neg_sub.
 have EX : X = (X ∖ Y) ⊎ (X ∖ (X ∖ Y)).
   apply: MSet.count_inj => x.
   rewrite MSet.count_disj_union !MSet.count_difference; lia.
@@ -2146,9 +2148,7 @@ Lemma sprod_disj_union g s1 s2 : (∀ x, x ∈ s1 → x ∈ s2 → g x ≠ zero)
   sprod g (s1 ⊎ s2) = mul (sprod g s1) (sprod g s2).
 Proof.
 move=> hz.
-change (s1 ⊎ s2) with
-  (SMS.make (SMS.pos s1 ⊎ SMS.pos s2) (SMS.neg s1 ⊎ SMS.neg s2)).
-rewrite sprod_make.
+rewrite (SMS.disj_union_pos_neg s1 s2) sprod_sub.
   move=> x /MSet.elem_of_disj_union hp /MSet.elem_of_disj_union hn.
   have d1 := SMS.pos_neg_disj s1; have d2 := SMS.pos_neg_disj s2.
   case: hp hn => hp [] hn.
@@ -2223,8 +2223,8 @@ set X := MSet.bind (λ x, SMS.pos (f x)) (SMS.pos s) ⊎
          MSet.bind (λ x, SMS.neg (f x)) (SMS.neg s).
 set Y := MSet.bind (λ x, SMS.neg (f x)) (SMS.pos s) ⊎
          MSet.bind (λ x, SMS.pos (f x)) (SMS.neg s).
-have E : SMS.bind f s = SMS.make X Y.
-  by rewrite -{1}(SMS.make_pos_neg s) SMS.bind_make.
+have E : SMS.bind f s = (X - Y)%S.
+  by rewrite -{1}(SMS.sub_pos_neg s) SMS.bind_sub.
 have D : ∀ y, y ∈ X → y ∈ Y → g y ≠ zero.
   move=> y /MSet.elem_of_disj_union [] /MSet.elem_of_bind [x [xs yx]] _.
   - by apply: (nz x); [exact: SMS.elem_of_pos xs|exact: SMS.elem_of_pos yx].
@@ -2234,7 +2234,7 @@ have S l : fprod ((λ x, sprod g (f x)) <$> l) =
         (fprod ((λ x, fprod (g <$> elements (SMS.neg (f x)))) <$> l)).
   rewrite -fprod_fmap_div; congr fprod.
   by apply: list_fmap_ext => i x _; rewrite sprodE.
-rewrite E (sprod_make _ _ _ D) /X /Y !fprod_disj_union !fprod_mbind.
+rewrite E (sprod_sub _ _ _ D) /X /Y !fprod_disj_union !fprod_mbind.
 rewrite [in RHS]sprodE !S !divE !inv_mul !inv_inv; cbv beta.
 by move: (fprod _) (fprod _) (fprod _) (fprod _) => a b c d; ring.
 Qed.
@@ -2257,7 +2257,7 @@ Add Ring frac_ring_V : (frac_ring_theory (T := U)).
 Implicit Types (φ : T → frac U) (s : SMS.sms T).
 
 Lemma fprod_var (X : MSet.mset T) :
-  fprod (var <$> elements X) = of_poly (Poly.mono X).
+  fprod (var <$> elements X) = Poly.mono X.
 Proof.
 rewrite -peval_mono (_ : var = λ x, of_poly (Poly.var ((λ y : T, y) x))).
   by rewrite [var]unlock.
@@ -2374,7 +2374,7 @@ Qed.
 
 Lemma ssum_map (g : B → frac U) s :
   ssum g (SMS.map f s) = ssum (λ x, g (f x)) s.
-Proof. by rewrite SMS.map_pos_neg ssum_make !fsum_map ssumE. Qed.
+Proof. by rewrite SMS.map_pos_neg ssum_sub !fsum_map ssumE. Qed.
 
 Lemma sprod_map (g : B → frac U) s :
   (∀ a b, f a = f b → a = b) →
@@ -2386,7 +2386,7 @@ have D : ∀ y, y ∈ MSet.map f (SMS.pos s) → y ∈ MSet.map f (SMS.neg s) �
   move=> y /MSet.elem_of_map [x1 [-> x1p]] /MSet.elem_of_map [x2 [e x2n]].
   rewrite -(finj _ _ e) in x2n.
   by case: (SMS.pos_neg_disj s x1).
-by rewrite SMS.map_pos_neg (sprod_make _ _ _ D) !fprod_map sprodE.
+by rewrite SMS.map_pos_neg (sprod_sub _ _ _ D) !fprod_map sprodE.
 Qed.
 
 End SMap.
@@ -2401,3 +2401,5 @@ Infix "*" := Frac.mul : frac_scope.
 Infix "/" := Frac.div : frac_scope.
 Notation "- f" := (Frac.opp f) : frac_scope.
 Notation "/ f" := (Frac.inv f) : frac_scope.
+
+Coercion Frac.of_poly : Poly.poly >-> Frac.frac.

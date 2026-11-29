@@ -940,7 +940,7 @@ Proof. exact: Vec.eval_empty. Qed.
 (** An encoded fraction whose head is not a field operation is a lone
     atom. *)
 Lemma mod_of_frac_Nmod r : is_mod (mod_of_frac r) = false →
-  ∃ a, r = Frac.of_poly (Poly.var a) ∧ mod_of_frac r = a.
+  ∃ a, r = Poly.var a ∧ mod_of_frac r = a.
 Proof.
 rewrite /mod_of_frac Frac.evalE; case: bool_decide_reflect => [d1|//].
 rewrite Poly.evalE SMS.evalE.

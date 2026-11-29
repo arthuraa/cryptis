@@ -327,7 +327,7 @@ Lemma twp_poly_const z E Ψ :
 Proof.
 have eN : NILV = repr (∅ : MSet.mset T).
   by rewrite repr_msetE MSet.elements_empty [@repr_list]unlock.
-rewrite repr_polyE [Poly.const]unlock; cbn [Poly.car]; rewrite repr_sms_make.
+rewrite repr_polyE [Poly.const]unlock; cbn [Poly.car]; rewrite repr_sms_sub.
 iIntros "HΨ"; wp_lam; wp_pures; rewrite eN.
 wp_apply (twp_replicate_list _ _ (∅ : MSet.mset T)).
 wp_apply (twp_mset_of_list _ mleP).

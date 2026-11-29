@@ -312,7 +312,7 @@ iDestruct "H" as "[H|(%μ & %abμ & %μν & H)]".
   + iDestruct ("s_a" with "H") as "#P". iNext. iModIntro. by iLeft.
   + iDestruct ("s_b" with "H") as "#P". iNext. iModIntro. by iRight.
 - iAssert (▷ □ nsl_dh_key_share skI skR
-              (TExp (TInt 0) (TFrac (Frac.of_poly (Poly.mono μ)))))%I as "#ks".
+              (TExp (TInt 0) (TFrac (Poly.mono μ))))%I as "#ks".
   { by case: c_ab => ->; [iApply "pred_a"|iApply "pred_b"]. }
   have μA y : y ∈ μ → negb (is_mod y).
     move=> /(MSet.elem_of_subseteq _ _ _ μν) /MSet.elem_of_disj_union.

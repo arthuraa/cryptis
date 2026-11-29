@@ -250,8 +250,8 @@ Qed.
 (** *** Constants and subtraction *)
 
 lock Definition const (n : Z) : poly :=
-  mk (SMS.make (MSet.of_list (replicate (Z.to_nat n) ∅))
-               (MSet.of_list (replicate (Z.to_nat (- n)) ∅))).
+  mk (MSet.of_list (replicate (Z.to_nat n) ∅) -
+      MSet.of_list (replicate (Z.to_nat (- n)) ∅)).
 
 lock Definition sub p q : poly := add p (opp q).
 
@@ -265,7 +265,8 @@ have e k : MSet.count m (MSet.of_list (replicate k ∅)) =
            if bool_decide (m = ∅) then k else 0.
   rewrite MSet.count_of_list.
   by elim: k => [|k IH] /=; rewrite ?IH; case_bool_decide.
-rewrite coeffE [const]unlock /= SMS.count_make !e; case_bool_decide; lia.
+rewrite coeffE [const]unlock /= SMS.count_sub !SMS.count_of_mset !e.
+by case_bool_decide; lia.
 Qed.
 
 Lemma coeff_sub m p q : coeff m (sub p q) = (coeff m p - coeff m q)%Z.
@@ -740,7 +741,7 @@ Qed.
 
 Lemma map_const f z : map f (const z) = const z.
 Proof.
-apply: car_inj; rewrite car_map ![const]unlock /= SMS.map_make.
+apply: car_inj; rewrite car_map ![const]unlock /= SMS.map_sub.
 by rewrite !MSet.map_of_list !fmap_replicate MSet.map_empty.
 Qed.
 

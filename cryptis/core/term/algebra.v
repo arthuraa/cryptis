@@ -468,7 +468,7 @@ Proof. by rewrite /is_dh; case: (is_exp k); case: (is_gmul k). Qed.
 
 #[local] Lemma all_vars_mono (ν : MSet.mset term) :
   (∀ x, x ∈ ν → negb (is_mod x)) →
-  Frac.all_vars (λ x, negb (is_mod x)) (Frac.of_poly (Poly.mono ν)).
+  Frac.all_vars (λ x, negb (is_mod x)) (Poly.mono ν).
 Proof.
 move=> h m x; rewrite Frac.num_of_poly Frac.den_of_poly Poly.oneE.
 rewrite !Poly.car_mono.
@@ -478,16 +478,16 @@ Qed.
 
 Lemma frac_of_mono (ν : MSet.mset term) :
   (∀ x, x ∈ ν → negb (is_mod x)) →
-  frac_of (TFrac (Frac.of_poly (Poly.mono ν))) = Frac.of_poly (Poly.mono ν).
+  frac_of (TFrac (Poly.mono ν)) = Poly.mono ν.
 Proof. by move=> h; apply: frac_of_TFrac; exact: all_vars_mono. Qed.
 
-Lemma TExp_mono_empty k : TExp k (TFrac (Frac.of_poly (Poly.mono ∅))) = k.
+Lemma TExp_mono_empty k : TExp k (TFrac (Poly.mono ∅)) = k.
 Proof. by rewrite -Poly.oneE -Frac.oneE; exact: TExp_unit. Qed.
 
 Lemma frac_of_log_TExp_mono k ν g :
   negb (is_dh k) → (∀ x, x ∈ ν → negb (is_mod x)) →
-  frac_of (log g (TExp k (TFrac (Frac.of_poly (Poly.mono ν))))) =
-  if bool_decide (k = g) then Frac.of_poly (Poly.mono ν) else Frac.zero.
+  frac_of (log g (TExp k (TFrac (Poly.mono ν)))) =
+  if bool_decide (k = g) then Poly.mono ν else Frac.zero.
 Proof.
 move=> /Ndh_base [kX kG] νA.
 rewrite frac_of_log_TExp frac_of_log_atom // frac_of_mono //.
@@ -497,11 +497,11 @@ Qed.
 
 Lemma TExp_mono_spec k ν :
   negb (is_dh k) → (∀ x, x ∈ ν → negb (is_mod x)) →
-  negb (is_gmul (TExp k (TFrac (Frac.of_poly (Poly.mono ν))))) ∧
-  base (TExp k (TFrac (Frac.of_poly (Poly.mono ν)))) = k.
+  negb (is_gmul (TExp k (TFrac (Poly.mono ν)))) ∧
+  base (TExp k (TFrac (Poly.mono ν))) = k.
 Proof.
 move=> /Ndh_base [kX kG] νA.
-have me : mono_num (TFrac (Frac.of_poly (Poly.mono ν))).
+have me : mono_num (TFrac (Poly.mono ν)).
   by rewrite /mono_num frac_of_mono //; exists ν; rewrite Frac.num_of_poly.
 have [N B] := TExp_Ngmul kG me.
 by split=> //; rewrite B base_expN.
@@ -509,13 +509,13 @@ Qed.
 
 Lemma base_TExp_mono k ν :
   negb (is_dh k) → (∀ x, x ∈ ν → negb (is_mod x)) →
-  base (TExp k (TFrac (Frac.of_poly (Poly.mono ν)))) = k.
+  base (TExp k (TFrac (Poly.mono ν))) = k.
 Proof. by move=> kD νA; case: (TExp_mono_spec kD νA). Qed.
 
 Lemma TExp_mono_TExp k ν x :
   (∀ y, y ∈ ν → negb (is_mod y)) → negb (is_mod x) →
-  TExp (TExp k (TFrac (Frac.of_poly (Poly.mono ν)))) x =
-  TExp k (TFrac (Frac.of_poly (Poly.mono ({[+ x +]} ⊎ ν)))).
+  TExp (TExp k (TFrac (Poly.mono ν))) x =
+  TExp k (TFrac (Poly.mono ({[+ x +]} ⊎ ν))).
 Proof.
 move=> νA nx; rewrite TExpA; congr TExp; apply: frac_of_inj.
 rewrite frac_of_TMul !frac_of_mono //; last first.

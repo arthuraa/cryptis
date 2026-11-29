@@ -314,11 +314,6 @@ rewrite unlock unfold_fold PreTerm.normalize_wf //.
 by apply: PreTerm.wf_exp.
 Qed.
 
-Lemma unfold_TGMul_make X Y :
-  unfold_term (TGMul (SMS.make X Y)) =
-  PreTerm.gmul (SMS.make (MSet.map unfold_term X) (MSet.map unfold_term Y)).
-Proof. by rewrite unfold_TGMul SMS.map_make. Qed.
-
 Definition base t := fold_term (PreTerm.base (unfold_term t)).
 
 Definition is_nonce t :=

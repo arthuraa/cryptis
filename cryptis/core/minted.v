@@ -129,7 +129,7 @@ Qed.
 Lemma all_minted_TExp_mono k (ν : MSet.mset term) :
   (∀ x, x ∈ ν → negb (is_mod x)) →
   minted k -∗ □ (∀ x, ⌜x ∈ ν⌝ → minted x) -∗
-  minted (TExp k (TFrac (Frac.of_poly (Poly.mono ν)))).
+  minted (TExp k (TFrac (Poly.mono ν))).
 Proof.
 move=> νA; iIntros "#mk #mν"; iApply all_minted_TExp; iSplit => //.
 iEval (rewrite minted_atoms); iApply big_sepL_forall.

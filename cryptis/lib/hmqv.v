@@ -781,13 +781,11 @@ Add Ring kf_pring : (Poly.poly_ring_theory (T := term)).
 #[local] Lemma lin_parts (r A : tfrac) (Q S : Poly.poly term) y :
   Frac.all_vars (λ z, z ≠ y) A →
   (∀ m, m ∈ Poly.car Q → y ∉ m) → (∀ m, m ∈ Poly.car S → y ∉ m) →
-  r = Frac.mul (Frac.add A (Frac.mul (Frac.of_poly Q)
-                                     (Frac.of_poly (Poly.var y))))
-               (Frac.of_poly S) →
+  r = Frac.mul (Frac.add A (Frac.mul Q (Poly.var y))) S →
   (∀ m, m ∈ Poly.car (Frac.den r) → y ∉ m) ∧
   (∀ ρ, ρ ∈ Poly.car (Q * (S * Frac.den r))%P →
         ({[+ y +]} ⊎ ρ) ∈ Poly.car (Frac.num r)) ∧
-  ∃ P0, Frac.of_poly P0 = Frac.mul A (Frac.of_poly (S * Frac.den r)%P) ∧
+  ∃ P0, Frac.of_poly P0 = Frac.mul A (S * Frac.den r)%P ∧
         ∀ ρ, ρ ∈ Poly.car P0 → ρ ∈ Poly.car (Frac.num r).
 Proof.
 move=> hA hQ hS er.

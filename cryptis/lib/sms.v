@@ -1,10 +1,12 @@
 (** Signed multisets over a type [T] ordered by a [Lexico] instance.
 
     [sms T] is the free abelian group on [T]: [∅] is its unit, [⊎] its
-    operation, [inv] its inverse and [{[+ x +]}] its generators.  [count x s]
-    is the signed multiplicity of [x] in [s], and equality is Leibniz
-    ([count_inj]) and decidable.  [bind] substitutes signed multisets for
-    elements, and [filter] keeps the elements that satisfy a predicate.
+    operation, [inv] its inverse, [-] its subtraction (in [sms_scope],
+    delimited by [%S] and bound to [sms]) and [{[+ x +]}] its generators.
+    [count x s] is the signed multiplicity of [x] in [s], and equality is
+    Leibniz ([count_inj]) and decidable.  [bind] substitutes signed multisets
+    for elements, and [filter] keeps the elements that satisfy a
+    predicate.
     [eval op u i f s] lifts [f] to any abelian group, sending [{[+ x +]}]
     to [f x] on the nose.
     [sms_ind] is the induction principle: a signed multiset is built from [∅]
@@ -14,12 +16,14 @@
     [uncurryK]).
 
     A signed multiset is a pair of disjoint multisets ([MSet.mset]): its
-    positive occurrences [pos s] and its negative ones [neg s].  [make X Y]
-    has the positive occurrences [X] and the negative ones [Y]; its sides are
-    [to X Y], which cancels the common occurrences by taking [X ∖ Y] and
-    [Y ∖ X].  [inv] swaps the sides, so no element needs an inverse.  The
-    operations are locked, since computing with them in proofs is slow;
-    [unlock] exposes their definitions. *)
+    positive occurrences [pos s] and its negative ones [neg s].  A multiset is
+    a signed multiset without negative occurrences ([of_mset], a coercion).
+    Subtraction cancels the common occurrences: [X - Y] has the sides
+    [to X Y], that is [X ∖ Y] and [Y ∖ X] ([pos_sub], [neg_sub]), and every
+    signed multiset is [pos s - neg s] ([sub_pos_neg]).  [inv] swaps the
+    sides, so no element needs an inverse.  The operations are locked, since
+    computing with them in proofs is slow; [unlock] exposes their
+    definitions. *)
 
 From elpi.apps Require Import locker.
 From mathcomp Require Import ssreflect.
@@ -27,6 +31,9 @@ From stdpp Require Import list numbers proof_irrel sorting.
 From Stdlib Require Import ZArith Lia.
 From Stdlib Require Import Setoid Morphisms.
 From cryptis.lib Require Import list_sort fold fmap mset.
+
+Declare Scope sms_scope.
+Delimit Scope sms_scope with S.
 
 Module SMS.
 
@@ -53,20 +60,32 @@ Implicit Types (s : sms).
 #[local] Lemma disjoint_swap X Y : X ## Y → Y ## X.
 Proof. by move=> d x xY xX; exact: d x xX xY. Qed.
 
-lock Definition make X Y :=
-  mk (to X Y).1 (to X Y).2 (bool_decide_pack _ (to_disjoint X Y)).
+#[local] Lemma disjoint_empty_r X : X ## ∅.
+Proof. by move=> x _ h; case: (MSet.not_elem_of_empty x h). Qed.
+
+lock Definition of_mset X : sms :=
+  mk X ∅ (bool_decide_pack _ (disjoint_empty_r X)).
 lock Definition inv s :=
   mk (neg s) (pos s)
      (bool_decide_pack _
         (disjoint_swap _ _ (bool_decide_unpack _ (pos_neg_disjoint s)))).
+lock Definition sub s1 s2 :=
+  mk (to (pos s1 ⊎ neg s2) (neg s1 ⊎ pos s2)).1
+     (to (pos s1 ⊎ neg s2) (neg s1 ⊎ pos s2)).2
+     (bool_decide_pack _ (to_disjoint _ _)).
 lock Definition count x s : Z :=
   (Z.of_nat (MSet.count x (pos s)) - Z.of_nat (MSet.count x (neg s)))%Z.
 
-#[global] Instance empty_instance : Empty sms := make ∅ ∅.
+#[warnings="-uniform-inheritance"]
+Local Coercion of_mset : MSet.mset >-> sms.
+Bind Scope sms_scope with sms.
+Infix "-" := sub : sms_scope.
+
+#[global] Instance empty_instance : Empty sms := of_mset ∅.
 #[global] Instance singleton_instance : SingletonMS T sms :=
-  λ x, make {[+ x +]} ∅.
+  λ x, of_mset {[+ x +]}.
 #[global] Instance disj_union_instance : DisjUnion sms :=
-  λ s1 s2, make (pos s1 ⊎ pos s2) (neg s1 ⊎ neg s2).
+  λ s1 s2, sub s1 (inv s2).
 #[global] Instance elements_instance : Elements T sms :=
   λ s, elements (pos s) ++ elements (neg s).
 #[global] Instance elem_of_instance : ElemOf T sms :=
@@ -112,47 +131,58 @@ move=> e; apply: sms_eq; apply: MSet.count_inj => z; apply: Nat2Z.inj.
 - by rewrite !count_neg_max e.
 Qed.
 
-Lemma pos_make X Y : pos (make X Y) = X ∖ Y.
-Proof. by rewrite [make]unlock. Qed.
+Lemma pos_of_mset X : pos (of_mset X) = X.
+Proof. by rewrite [of_mset]unlock. Qed.
 
-Lemma neg_make X Y : neg (make X Y) = Y ∖ X.
-Proof. by rewrite [make]unlock. Qed.
+Lemma neg_of_mset X : neg (of_mset X) = ∅.
+Proof. by rewrite [of_mset]unlock. Qed.
 
-Lemma count_make z X Y :
-  count z (make X Y) =
-  (Z.of_nat (MSet.count z X) - Z.of_nat (MSet.count z Y))%Z.
-Proof. rewrite countE pos_make neg_make !MSet.count_difference; lia. Qed.
+#[local] Lemma pos_sub_sides s1 s2 :
+  pos (s1 - s2) = (pos s1 ⊎ neg s2) ∖ (neg s1 ⊎ pos s2).
+Proof. by rewrite [sub]unlock. Qed.
 
-Lemma make_eq X Y X' Y' : X ⊎ Y' = X' ⊎ Y → make X Y = make X' Y'.
+#[local] Lemma neg_sub_sides s1 s2 :
+  neg (s1 - s2) = (neg s1 ⊎ pos s2) ∖ (pos s1 ⊎ neg s2).
+Proof. by rewrite [sub]unlock. Qed.
+
+Lemma pos_sub X Y : pos (X - Y) = X ∖ Y.
+Proof. rewrite pos_sub_sides !pos_of_mset !neg_of_mset; MSet.mset_solver. Qed.
+
+Lemma neg_sub X Y : neg (X - Y) = Y ∖ X.
+Proof. rewrite neg_sub_sides !pos_of_mset !neg_of_mset; MSet.mset_solver. Qed.
+
+Lemma count_of_mset z X : count z (of_mset X) = Z.of_nat (MSet.count z X).
+Proof. rewrite countE pos_of_mset neg_of_mset MSet.count_empty; lia. Qed.
+
+Lemma count_sub z s1 s2 : count z (s1 - s2) = (count z s1 - count z s2)%Z.
 Proof.
-move=> e; apply: count_inj => z; rewrite !count_make.
-have := f_equal (MSet.count z) e; rewrite !MSet.count_disj_union; lia.
+rewrite !countE pos_sub_sides neg_sub_sides !MSet.count_difference.
+rewrite !MSet.count_disj_union; lia.
 Qed.
 
-Lemma make_pos_neg s : make (pos s) (neg s) = s.
+Lemma sub_pos_neg s : (pos s - neg s)%S = s.
 Proof.
-apply: sms_eq; rewrite ?pos_make ?neg_make; apply: MSet.count_inj => z;
+apply: sms_eq; rewrite ?pos_sub ?neg_sub; apply: MSet.count_inj => z;
   rewrite MSet.count_difference; have := count_pos_neg z s; lia.
 Qed.
 
-Lemma singleton_make x : {[+ x +]} = make {[+ x +]} ∅.
+Lemma of_mset_empty : of_mset ∅ = ∅.
+Proof. done. Qed.
+
+Lemma of_mset_singleton x : of_mset {[+ x +]} = {[+ x +]}.
 Proof. done. Qed.
 
 Lemma pos_singleton x : pos {[+ x +]} = {[+ x +]}.
-Proof. rewrite singleton_make pos_make; MSet.mset_solver. Qed.
+Proof. exact: pos_of_mset. Qed.
 
 Lemma neg_singleton x : neg {[+ x +]} = ∅.
-Proof. rewrite singleton_make neg_make; MSet.mset_solver. Qed.
+Proof. exact: neg_of_mset. Qed.
 
 Lemma pos_empty : pos ∅ = ∅.
-Proof.
-by rewrite (_ : ∅ = make ∅ ∅) // pos_make; MSet.mset_solver.
-Qed.
+Proof. exact: pos_of_mset. Qed.
 
 Lemma neg_empty : neg ∅ = ∅.
-Proof.
-by rewrite (_ : ∅ = make ∅ ∅) // neg_make; MSet.mset_solver.
-Qed.
+Proof. exact: neg_of_mset. Qed.
 
 Lemma pos_inv s : pos (inv s) = neg s.
 Proof. by rewrite [inv]unlock. Qed.
@@ -169,45 +199,53 @@ Proof. done. Qed.
 (** *** Counts *)
 
 Lemma count_empty z : count z ∅ = 0%Z.
-Proof. by rewrite count_make MSet.count_empty. Qed.
+Proof. by rewrite count_of_mset MSet.count_empty. Qed.
 
 Lemma count_singleton z x : count z {[+ x +]} = Z.b2z (bool_decide (z = x)).
-Proof.
-rewrite count_make MSet.count_singleton MSet.count_empty.
-by case_bool_decide.
-Qed.
-
-Lemma count_disj_union z s1 s2 :
-  count z (s1 ⊎ s2) = (count z s1 + count z s2)%Z.
-Proof. rewrite count_make !MSet.count_disj_union !countE; lia. Qed.
+Proof. rewrite count_of_mset MSet.count_singleton; by case_bool_decide. Qed.
 
 Lemma count_inv z s : count z (inv s) = (- count z s)%Z.
 Proof. rewrite !countE pos_inv neg_inv; lia. Qed.
 
-Lemma disj_union_make X1 Y1 X2 Y2 :
-  make X1 Y1 ⊎ make X2 Y2 = make (X1 ⊎ X2) (Y1 ⊎ Y2).
+Lemma count_disj_union z s1 s2 :
+  count z (s1 ⊎ s2) = (count z s1 + count z s2)%Z.
 Proof.
-apply: count_inj => z; rewrite count_disj_union !count_make.
-rewrite !MSet.count_disj_union; lia.
+rewrite (_ : s1 ⊎ s2 = (s1 - inv s2)%S) // count_sub count_inv; lia.
 Qed.
 
-Lemma make_singleton_l x X Y : make ({[+ x +]} ⊎ X) Y = {[+ x +]} ⊎ make X Y.
+Lemma subE s1 s2 : (s1 - s2)%S = s1 ⊎ inv s2.
 Proof.
-apply: count_inj => z; rewrite count_disj_union count_singleton !count_make.
-rewrite MSet.count_disj_union MSet.count_singleton.
+apply: count_inj => z; rewrite count_disj_union count_sub count_inv; lia.
+Qed.
+
+Lemma disj_union_pos_neg s1 s2 :
+  s1 ⊎ s2 = ((pos s1 ⊎ pos s2) - (neg s1 ⊎ neg s2))%S.
+Proof.
+apply: count_inj => z; rewrite count_disj_union count_sub !count_of_mset.
+by rewrite !MSet.count_disj_union !countE; lia.
+Qed.
+
+#[local] Lemma sub_singleton_l x X Y :
+  (({[+ x +]} ⊎ X) - Y)%S = {[+ x +]} ⊎ (X - Y)%S.
+Proof.
+apply: count_inj => z; rewrite count_disj_union count_singleton !count_sub.
+rewrite !count_of_mset MSet.count_disj_union MSet.count_singleton.
 case_bool_decide; simpl; lia.
 Qed.
 
-Lemma make_singleton_r y X Y :
-  make X ({[+ y +]} ⊎ Y) = inv {[+ y +]} ⊎ make X Y.
+#[local] Lemma sub_singleton_r y X Y :
+  (X - ({[+ y +]} ⊎ Y))%S = inv {[+ y +]} ⊎ (X - Y)%S.
 Proof.
 apply: count_inj => z; rewrite count_disj_union count_inv count_singleton.
-rewrite !count_make MSet.count_disj_union MSet.count_singleton.
+rewrite !count_sub !count_of_mset MSet.count_disj_union MSet.count_singleton.
 case_bool_decide; simpl; lia.
 Qed.
 
-Lemma inv_make X Y : inv (make X Y) = make Y X.
-Proof. apply: count_inj => z; rewrite count_inv !count_make; lia. Qed.
+Lemma inv_sub s1 s2 : inv (s1 - s2) = (s2 - s1)%S.
+Proof. apply: count_inj => z; rewrite count_inv !count_sub; lia. Qed.
+
+Lemma sub_diag s : (s - s)%S = ∅.
+Proof. apply: count_inj => z; rewrite count_sub count_empty; lia. Qed.
 
 (** *** Group laws *)
 
@@ -274,10 +312,7 @@ have := count_pos_neg x s; lia.
 Qed.
 
 Lemma elements_empty : elements (∅ : sms) = [].
-Proof.
-rewrite elements_pos_neg (_ : ∅ = make ∅ ∅) // pos_make neg_make.
-by rewrite (_ : ∅ ∖ ∅ = ∅) ?MSet.elements_empty //; MSet.mset_solver.
-Qed.
+Proof. by rewrite elements_pos_neg pos_empty neg_empty MSet.elements_empty. Qed.
 
 Lemma elements_empty_inv s : elements s = [] → s = ∅.
 Proof.
@@ -336,28 +371,22 @@ Proof.
 by rewrite -elem_of_elements elements_singleton list_elem_of_singleton.
 Qed.
 
-Lemma pos_make_empty_r X : pos (make X ∅) = X.
-Proof. rewrite pos_make; MSet.mset_solver. Qed.
-
-Lemma neg_make_empty_r X : neg (make X ∅) = ∅.
-Proof. rewrite neg_make; MSet.mset_solver. Qed.
-
-Lemma elements_make_empty_r X : elements (make X ∅) = elements X.
+Lemma elements_of_mset X : elements (of_mset X) = elements X.
 Proof.
-rewrite elements_pos_neg pos_make_empty_r neg_make_empty_r.
+rewrite elements_pos_neg pos_of_mset neg_of_mset.
 by rewrite MSet.elements_empty app_nil_r.
 Qed.
 
-Lemma elem_of_make_empty_r x X : x ∈ make X ∅ ↔ x ∈ X.
+Lemma elem_of_of_mset x X : x ∈ of_mset X ↔ x ∈ X.
 Proof.
-rewrite elem_of_pos_neg pos_make_empty_r neg_make_empty_r.
+rewrite elem_of_pos_neg pos_of_mset neg_of_mset.
 split; last by left.
 by case=> // h; case: (MSet.not_elem_of_empty x h).
 Qed.
 
-Lemma elem_of_make {x X Y} : x ∈ make X Y → x ∈ X ∨ x ∈ Y.
+Lemma elem_of_sub {x X Y} : x ∈ (X - Y)%S → x ∈ X ∨ x ∈ Y.
 Proof.
-rewrite elem_of_pos_neg pos_make neg_make !MSet.elem_of_difference.
+rewrite elem_of_pos_neg pos_sub neg_sub !MSet.elem_of_difference.
 by case=> ?; [left|right]; apply/MSet.elem_of_count; lia.
 Qed.
 
@@ -369,17 +398,21 @@ Lemma sms_ind (P : sms → Prop) :
   (∀ x s, P s → P (inv {[+ x +]} ⊎ s)) →
   ∀ s, P s.
 Proof.
-move=> P0 Ppos Pneg s; rewrite -(make_pos_neg s).
+move=> P0 Ppos Pneg s; rewrite -(sub_pos_neg s).
 move: (pos s) (neg s) => X Y.
 elim/(MSet.mset_ind (T := T)): Y => [|y Y IHY].
-  elim/(MSet.mset_ind (T := T)): X => [|x X IHX]; first exact: P0.
-  by rewrite make_singleton_l; apply: Ppos.
-by rewrite make_singleton_r; apply: Pneg.
+  elim/(MSet.mset_ind (T := T)): X => [|x X IHX]; first by rewrite sub_diag.
+  by rewrite sub_singleton_l; apply: Ppos.
+by rewrite sub_singleton_r; apply: Pneg.
 Qed.
 
 End SignedMultiset.
 
 Arguments sms T {_ _ _ _}.
+
+#[local] Coercion of_mset : MSet.mset >-> sms.
+Bind Scope sms_scope with sms.
+Local Infix "-" := sub : sms_scope.
 
 (** ** Binding
 
@@ -399,9 +432,8 @@ Context `{EqDecision U, Lexico U}
 Implicit Types (x : T) (X Y : MSet.mset T) (s : sms T).
 
 lock Definition bind (f : T → sms U) s : sms U :=
-  make
-    (MSet.bind (λ x, pos (f x)) (pos s) ⊎ MSet.bind (λ x, neg (f x)) (neg s))
-    (MSet.bind (λ x, neg (f x)) (pos s) ⊎ MSet.bind (λ x, pos (f x)) (neg s)).
+  ((MSet.bind (λ x, pos (f x)) (pos s) ⊎ MSet.bind (λ x, neg (f x)) (neg s)) -
+   (MSet.bind (λ x, neg (f x)) (pos s) ⊎ MSet.bind (λ x, pos (f x)) (neg s)))%S.
 
 lock Definition map (f : T → U) s : sms U := bind (λ x, {[+ f x +]}) s.
 
@@ -411,7 +443,9 @@ Lemma count_bind (z : U) f s :
    Z.of_nat (MSet.count z (MSet.bind (λ x, neg (f x)) (neg s))) -
    Z.of_nat (MSet.count z (MSet.bind (λ x, neg (f x)) (pos s))) -
    Z.of_nat (MSet.count z (MSet.bind (λ x, pos (f x)) (neg s))))%Z.
-Proof. rewrite [bind]unlock count_make !MSet.count_disj_union; lia. Qed.
+Proof.
+rewrite [bind]unlock count_sub !count_of_mset !MSet.count_disj_union; lia.
+Qed.
 
 (** When a single element [x0] of [s] contributes to [z], the count of [z]
     is that contribution times the count of [x0]. *)
@@ -445,15 +479,16 @@ rewrite count_bind (S _ _ Pp Zp) (S _ _ Pn Zn) (S _ _ Pp Zn) (S _ _ Pn Zp).
 rewrite !countE !Nat2Z.inj_mul; ring.
 Qed.
 
-(** [bind] ignores the cancellations of [make]. *)
-Lemma bind_make f X Y :
-  bind f (make X Y) =
-  make (MSet.bind (λ x, pos (f x)) X ⊎ MSet.bind (λ x, neg (f x)) Y)
-       (MSet.bind (λ x, neg (f x)) X ⊎ MSet.bind (λ x, pos (f x)) Y).
+(** [bind] ignores the cancellations of subtraction. *)
+Lemma bind_sub f X Y :
+  bind f (X - Y) =
+  ((MSet.bind (λ x, pos (f x)) X ⊎ MSet.bind (λ x, neg (f x)) Y) -
+   (MSet.bind (λ x, neg (f x)) X ⊎ MSet.bind (λ x, pos (f x)) Y))%S.
 Proof.
 have eX : X = (X ∖ Y) ⊎ (X ∖ (X ∖ Y)) by MSet.mset_solver.
 have eY : Y = (Y ∖ X) ⊎ (X ∖ (X ∖ Y)) by MSet.mset_solver.
-apply: count_inj => z; rewrite count_bind count_make pos_make neg_make.
+apply: count_inj => z; rewrite count_bind count_sub !count_of_mset.
+rewrite pos_sub neg_sub.
 have cX g : MSet.count z (MSet.bind g X) =
     MSet.count z (MSet.bind g (X ∖ Y)) +
     MSet.count z (MSet.bind g (X ∖ (X ∖ Y))).
@@ -466,43 +501,37 @@ rewrite !MSet.count_disj_union (cX (λ x, pos (f x))) (cX (λ x, neg (f x))).
 rewrite (cY (λ x, pos (f x))) (cY (λ x, neg (f x))); lia.
 Qed.
 
-Lemma bind_make_singleton_l f x X Y :
-  bind f (make ({[+ x +]} ⊎ X) Y) = f x ⊎ bind f (make X Y).
+Lemma bind_of_mset f X :
+  bind f (of_mset X) =
+  (MSet.bind (λ x, pos (f x)) X - MSet.bind (λ x, neg (f x)) X)%S.
 Proof.
-apply: count_inj => z; rewrite count_disj_union !bind_make !count_make.
-by rewrite !MSet.bind_disj_union !MSet.bind_singleton
-  !MSet.count_disj_union !countE; lia.
-Qed.
-
-Lemma bind_make_singleton_r f y X Y :
-  bind f (make X ({[+ y +]} ⊎ Y)) = inv (f y) ⊎ bind f (make X Y).
-Proof.
-apply: count_inj => z; rewrite count_disj_union count_inv !bind_make.
-by rewrite !count_make !MSet.bind_disj_union !MSet.bind_singleton
-  !MSet.count_disj_union !countE; lia.
+apply: count_inj => z; rewrite count_bind count_sub !count_of_mset.
+by rewrite pos_of_mset neg_of_mset !MSet.bind_empty MSet.count_empty; lia.
 Qed.
 
 Lemma elem_of_bind {f s} {y : U} : y ∈ bind f s → ∃ x, x ∈ s ∧ y ∈ f x.
 Proof.
-rewrite [bind]unlock => /elem_of_make.
+rewrite [bind]unlock => /elem_of_sub.
 rewrite !MSet.elem_of_disj_union !MSet.elem_of_bind.
 by case=> [[]|[]] [x [xs yx]]; exists x; split; first [by left|by right].
 Qed.
 
 Lemma bind_singleton f x : bind f {[+ x +]} = f x.
 Proof.
-rewrite singleton_make bind_make !MSet.bind_singleton !MSet.bind_empty.
-by rewrite !(right_id ∅ (⊎)) make_pos_neg.
+by rewrite -of_mset_singleton bind_of_mset !MSet.bind_singleton sub_pos_neg.
 Qed.
 
 Lemma bind_empty f : bind f ∅ = ∅.
-Proof. by rewrite bind_make !MSet.bind_empty !(left_id ∅ (⊎)). Qed.
+Proof.
+apply: count_inj => z; rewrite count_bind pos_empty neg_empty count_empty.
+by rewrite !MSet.bind_empty MSet.count_empty.
+Qed.
 
 Lemma bind_disj_union f s1 s2 : bind f (s1 ⊎ s2) = bind f s1 ⊎ bind f s2.
 Proof.
-rewrite bind_make; apply: count_inj => z.
-rewrite count_make count_disj_union !count_bind !MSet.bind_disj_union.
-rewrite !MSet.count_disj_union; lia.
+rewrite (disj_union_pos_neg s1 s2) bind_sub; apply: count_inj => z.
+rewrite count_sub !count_of_mset count_disj_union !count_bind.
+rewrite !MSet.bind_disj_union !MSet.count_disj_union; lia.
 Qed.
 
 Lemma bind_inv f s : bind f (inv s) = inv (bind f s).
@@ -547,9 +576,9 @@ elim/(sms_ind (T := T)): s => [|x s IH|x s IH];
   rewrite !(count_disj_union, count_inv, count_empty); lia.
 Qed.
 
-Lemma map_make f X Y : map f (make X Y) = make (MSet.map f X) (MSet.map f Y).
+Lemma map_sub f X Y : map f (X - Y) = (MSet.map f X - MSet.map f Y)%S.
 Proof.
-rewrite [map]unlock bind_make.
+rewrite [map]unlock bind_sub.
 have ep W : MSet.bind (λ x, pos {[+ f x +]}) W = MSet.map f W.
   rewrite -MSet.bind_singletons; apply: MSet.bind_ext => x _.
   exact: pos_singleton.
@@ -560,19 +589,19 @@ by rewrite !ep !en (right_id ∅ (⊎)) (left_id ∅ (⊎)).
 Qed.
 
 Lemma map_pos_neg f s :
-  map f s = make (MSet.map f (pos s)) (MSet.map f (neg s)).
-Proof. by rewrite -{1}(make_pos_neg s) map_make. Qed.
+  map f s = (MSet.map f (pos s) - MSet.map f (neg s))%S.
+Proof. by rewrite -{1}(sub_pos_neg s) map_sub. Qed.
 
 Lemma count_map_inj f x s :
   (∀ a b, f a = f b → a = b) → count (f x) (map f s) = count x s.
 Proof.
-move=> finj; rewrite map_pos_neg count_make.
+move=> finj; rewrite map_pos_neg count_sub !count_of_mset.
 by rewrite !(MSet.count_map_inj f x _ finj) countE.
 Qed.
 
 Lemma elem_of_map {f s} {y : U} : y ∈ map f s → ∃ x, y = f x ∧ x ∈ s.
 Proof.
-rewrite map_pos_neg => /elem_of_make.
+rewrite map_pos_neg => /elem_of_sub.
 by case=> /MSet.elem_of_map [x [-> xs]]; exists x; split=> //; [left|right].
 Qed.
 
@@ -595,7 +624,7 @@ Proof.
 move=> finj mono.
 have dm : MSet.map f (pos s) ## MSet.map f (neg s).
   exact: MSet.map_disjoint finj (pos_neg_disj s).
-rewrite map_pos_neg elements_pos_neg pos_make neg_make.
+rewrite map_pos_neg elements_pos_neg pos_sub neg_sub.
 rewrite MSet.difference_disjoint_l // MSet.difference_disjoint_l.
   by move=> y h1 h2; exact: dm y h2 h1.
 by rewrite !MSet.elements_map // -fmap_app.
@@ -621,7 +650,7 @@ Lemma pos_map_inj (f : T → U) s :
   pos (map f s) = MSet.map f (pos s) ∧ neg (map f s) = MSet.map f (neg s).
 Proof.
 move=> finj; have d := MSet.map_disjoint f _ _ finj (pos_neg_disj s).
-rewrite map_pos_neg pos_make neg_make.
+rewrite map_pos_neg pos_sub neg_sub.
 rewrite MSet.difference_disjoint_l // MSet.difference_disjoint_l //.
 by move=> y h1 h2; exact: d y h2 h1.
 Qed.
@@ -638,7 +667,7 @@ Lemma map_map {T U V : Type}
     (f : T → U) (g : U → V) (s : sms T) :
   map g (map f s) = map (λ x, g (f x)) s.
 Proof.
-rewrite [map f s]map_pos_neg map_make !MSet.map_map.
+rewrite [map f s]map_pos_neg map_sub !MSet.map_map.
 by rewrite [map (λ x, g (f x)) s]map_pos_neg.
 Qed.
 
@@ -816,11 +845,10 @@ have -> : pos s = ∅ by exact: MSet.elements_empty_inv.
 by rewrite MSet.eval_empty (left_id u op).
 Qed.
 
-Lemma eval_make f X Y :
-  eval op u i f (make X Y) ≈
-  op (MSet.eval op u f X) (i (MSet.eval op u f Y)).
+Lemma eval_sub f X Y :
+  eval op u i f (X - Y) ≈ op (MSet.eval op u f X) (i (MSet.eval op u f Y)).
 Proof.
-rewrite eval_pos_neg pos_make neg_make.
+rewrite eval_pos_neg pos_sub neg_sub.
 have EX : X = (X ∖ Y) ⊎ (X ∖ (X ∖ Y)).
   apply: MSet.count_inj => x.
   rewrite MSet.count_disj_union !MSet.count_difference; lia.
@@ -837,8 +865,8 @@ Qed.
 Lemma eval_disj_union f s1 s2 :
   eval op u i f (s1 ⊎ s2) ≈ op (eval op u i f s1) (eval op u i f s2).
 Proof.
-change (s1 ⊎ s2) with (make (pos s1 ⊎ pos s2) (neg s1 ⊎ neg s2)).
-rewrite eval_make !MSet.eval_disj_union !eval_pos_neg inv_op.
+rewrite (disj_union_pos_neg s1 s2) eval_sub !MSet.eval_disj_union.
+rewrite !eval_pos_neg inv_op.
 exact: op_interchange.
 Qed.
 
@@ -1071,3 +1099,7 @@ End Curry.
    would otherwise unfold [curry] through all its map updates. *)
 
 End SMS.
+
+Coercion SMS.of_mset : MSet.mset >-> SMS.sms.
+Bind Scope sms_scope with SMS.sms.
+Infix "-" := SMS.sub : sms_scope.

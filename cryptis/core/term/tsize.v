@@ -135,7 +135,7 @@ Qed.
 
 #[local] Lemma wf_frac_mono_map (ν : MSet.mset term) :
   (∀ x, x ∈ ν → negb (is_mod x)) →
-  PreTerm.wf_frac (Frac.of_poly (Poly.mono (MSet.map unfold_term ν))).
+  PreTerm.wf_frac (Poly.mono (MSet.map unfold_term ν)).
 Proof.
 move=> νA m x; rewrite Frac.num_of_poly Frac.den_of_poly Poly.oneE.
 rewrite !Poly.car_mono.
@@ -148,14 +148,13 @@ Qed.
 
 #[local] Lemma unfold_TExp_mono k ν :
   negb (is_dh k) → (∀ x, x ∈ ν → negb (is_mod x)) →
-  unfold_term (TExp k (TFrac (Frac.of_poly (Poly.mono ν)))) =
-  PreTerm.mk_exp (unfold_term k)
-    (Frac.of_poly (Poly.mono (MSet.map unfold_term ν))).
+  unfold_term (TExp k (TFrac (Poly.mono ν))) =
+  PreTerm.mk_exp (unfold_term k) (Poly.mono (MSet.map unfold_term ν)).
 Proof.
 move=> kD νA.
 have kD' : negb (PreTerm.is_dh (unfold_term k)).
   by rewrite PreTerm.is_dh_exp_gmul -is_exp_unfold -is_gmul_unfold.
-set u := TExp k (TFrac (Frac.of_poly (Poly.mono ν))).
+set u := TExp k (TFrac (Poly.mono ν)).
 have E : dh_map u =
     {[unfold_term k := Frac.of_poly (Poly.mono (MSet.map unfold_term ν))]}.
   apply/FMap.fmap_eq => pk; rewrite dh_map_TExp frac_of_mono //.
@@ -171,7 +170,7 @@ Qed.
 
 #[local] Lemma tsize_TExp_mono k ν :
   negb (is_dh k) → (∀ x, x ∈ ν → negb (is_mod x)) →
-  tsize (TExp k (TFrac (Frac.of_poly (Poly.mono ν)))) ≤
+  tsize (TExp k (TFrac (Poly.mono ν))) ≤
   S (tsize k + S (PreTerm.mono_size (MSet.map unfold_term ν))).
 Proof.
 move=> kD νA; rewrite /tsize (@unfold_TExp_mono k ν kD νA).
@@ -189,7 +188,7 @@ Lemma tsize_public_dh t k :
   ∀ ν, ν ∈ Poly.car (Frac.num (frac_of (log k t))) →
     (∀ x, x ∈ ν → tsize x < tsize t) ∧
     (∀ x, x ∈ ν →
-       tsize (TExp k (TFrac (Frac.of_poly (Poly.mono (ν ∖ {[+ x +]}))))) <
+       tsize (TExp k (TFrac (Poly.mono (ν ∖ {[+ x +]})))) <
        tsize t).
 Proof.
 move=> D nz.
