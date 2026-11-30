@@ -127,9 +127,9 @@ iIntros (? x xa%list_elem_of_lookup_2); iApply "mν"; iPureIntro.
 move: xa; rewrite elem_of_atoms_frac (to_frac_mono νA).
 rewrite /Frac.vars Frac.num_of_poly Frac.den_of_poly elem_of_app.
 case=> /Poly.elem_of_vars [m [mr xm]]; last first.
-  move: mr xm; rewrite Poly.oneE Poly.car_mono => /SMS.elem_of_singleton ->.
+  move: mr xm; rewrite Poly.oneE Poly.elem_of_monos_mono => ->.
   by move=> xm; case: (MSet.not_elem_of_empty _ xm).
-by move: mr xm; rewrite Poly.car_mono => /SMS.elem_of_singleton ->.
+by move: mr xm; rewrite Poly.elem_of_monos_mono => ->.
 Qed.
 
 Lemma minted_dh t k :

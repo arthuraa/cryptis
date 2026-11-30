@@ -3,7 +3,7 @@ From elpi.apps Require Import locker.
 From mathcomp Require Import ssreflect.
 From Stdlib Require Import ZArith.ZArith Lia.
 From stdpp Require Import sorting gmap.
-From cryptis.lib Require Import list_sort mathcomp_compat fmap mset sms.
+From cryptis.lib Require Import list_sort mathcomp_compat ffun mset sms.
 From cryptis.lib Require Import poly poly_gcd frac vec.
 From iris.heap_lang Require locations.
 From iris.heap_lang Require Import notation.
@@ -44,56 +44,99 @@ Proof. move => wf. by rewrite [nonces_of_term]unlock (@fold_termK pt wf). Qed.
 
 (** ** Atoms *)
 
-(* The nonces of a pre-term are those of the leaves of its field ([fall]) or
-   group ([gall]) structure; for a normal form, these leaves are the atoms of
-   its reading. *)
-#[local] Lemma fall_nonces_sub (N : gset nonce) pt :
-  nonces_of_pre_term pt ⊆ N →
-  PreTerm.fall (λ y, nonces_of_pre_term y ⊆ N) pt.
-Proof.
-elim: pt => [o|o t IH|o t1 IH1 t2 IH2] h.
-- by case: o h.
-- by case: o h => [kt| | | |] h //=; apply: IH.
-- case: o h => [| | | | |] h //=;
-    by split; [apply: IH1|apply: IH2]; set_solver.
-Qed.
-
-#[local] Lemma fall_nonces (N : gset nonce) pt :
-  PreTerm.fall (λ y, nonces_of_pre_term y ⊆ N) pt →
-  nonces_of_pre_term pt ⊆ N.
+(* The nonces of a pre-term contain those of the leaves of its readings
+   ([nonces_to_frac], [nonces_to_vec]), and an encoded value has no other
+   nonces than its leaves ([nonces_of_frac_sub], [nonces_of_vec_sub]). *)
+#[local] Lemma nonces_to_frac pt :
+  Frac.all_vars (λ y, nonces_of_pre_term y ⊆ nonces_of_pre_term pt)
+    (PreTerm.to_frac pt).
 Proof.
 elim: pt => [o|o t IH|o t1 IH1 t2 IH2].
-- by case: o => //= _; set_solver.
-- by case: o => //= /IH.
-- by case: o => //= [[/IH1 h1 /IH2 h2]|[/IH1 h1 /IH2 h2]]; set_solver.
+- case: o => [n|a| | |] /=; try (apply: Frac.all_vars_var; set_solver).
+  + exact: Frac.all_vars_zero.
+  + exact: Frac.all_vars_one.
+- case: o => [kt| | | |] /=; try (apply: Frac.all_vars_var; set_solver).
+  + exact: Frac.all_vars_opp.
+  + exact: Frac.all_vars_inv.
+- case: o => [| | | | |] /=; try (apply: Frac.all_vars_var; set_solver).
+  + by apply: Frac.all_vars_add;
+      [apply: Frac.all_vars_impl IH1|apply: Frac.all_vars_impl IH2] => y;
+      set_solver.
+  + by apply: Frac.all_vars_mul;
+      [apply: Frac.all_vars_impl IH1|apply: Frac.all_vars_impl IH2] => y;
+      set_solver.
 Qed.
 
-#[local] Lemma gall_nonces_sub (N : gset nonce) pt :
-  nonces_of_pre_term pt ⊆ N →
-  PreTerm.gall (λ y, nonces_of_pre_term y ⊆ N)
-    (λ y, nonces_of_pre_term y ⊆ N) pt.
+#[local] Lemma nonces_to_vec pt :
+  (∀ k : PreTerm.pre_term, PreTerm.to_vec pt !!! k ≠ Frac.zero →
+     nonces_of_pre_term k ⊆ nonces_of_pre_term pt) ∧
+  (∀ k : PreTerm.pre_term,
+     Frac.all_vars (λ y, nonces_of_pre_term y ⊆ nonces_of_pre_term pt)
+       (PreTerm.to_vec pt !!! k)).
 Proof.
-elim: pt => [o|o t IH|o t1 IH1 t2 IH2] h.
-- by case: o h.
-- by case: o h => [kt| | | |] h //=; apply: IH.
-- case: o h => [| | | | |] h //=; split.
-  + by apply: IH1; set_solver.
-  + by apply: IH2; set_solver.
-  + by apply: IH1; set_solver.
-  + by apply: fall_nonces_sub; set_solver.
-Qed.
-
-#[local] Lemma gall_nonces (N : gset nonce) pt :
-  PreTerm.gall (λ y, nonces_of_pre_term y ⊆ N)
-    (λ y, nonces_of_pre_term y ⊆ N) pt →
-  nonces_of_pre_term pt ⊆ N.
-Proof.
+have leaf u : PreTerm.is_dh u = false →
+    (∀ k : PreTerm.pre_term, PreTerm.to_vec u !!! k ≠ Frac.zero →
+       nonces_of_pre_term k ⊆ nonces_of_pre_term u) ∧
+    (∀ k : PreTerm.pre_term,
+       Frac.all_vars (λ y, nonces_of_pre_term y ⊆ nonces_of_pre_term u)
+         (PreTerm.to_vec u !!! k)).
+  move=> gu; rewrite PreTerm.to_vec_base //.
+  split=> k; rewrite FFun.lookup_singleton.
+    by case: bool_decide_reflect => [->|].
+  by case: bool_decide; [exact: Frac.all_vars_one|exact: Frac.all_vars_zero].
 elim: pt => [o|o t IH|o t1 IH1 t2 IH2].
-- by case: o => //= _; set_solver.
-- by case: o => //= /IH.
-- case: o => //=.
-  + by case=> /IH1 h1 /IH2 h2; set_solver.
-  + by case=> /IH1 h1 /fall_nonces h2; set_solver.
+- case: o => [n|a| | |]; try exact: leaf.
+  split=> k; rewrite PreTerm.to_vec_O0GOne FFun.lookup_empty //.
+  exact: Frac.all_vars_zero.
+- case: o => [kt| | | |]; try exact: leaf.
+  have [k1 v1] := IH.
+  split=> k; rewrite PreTerm.to_vec_O1GInv Vec.lookup_opp /=.
+    by move=> nk; apply: k1 => e; apply: nk; rewrite e Frac.opp_zero.
+  exact: Frac.all_vars_opp.
+- case: o => [| | | | |]; try exact: leaf.
+  + have [k1 v1] := IH1; have [k2 v2] := IH2.
+    split=> k; rewrite PreTerm.to_vec_O2GMul /=.
+      by case/PreTerm.lookup_add_neq0 => [/k1|/k2]; set_solver.
+    rewrite Vec.lookup_add; apply: Frac.all_vars_add;
+      [apply: Frac.all_vars_impl (v1 k)|apply: Frac.all_vars_impl (v2 k)] => y;
+      set_solver.
+  + have [k1 v1] := IH1; have fe := @nonces_to_frac t2.
+    split=> k; rewrite PreTerm.to_vec_O2Exp Vec.lookup_scale /=.
+      move=> nk; enough (nonces_of_pre_term k ⊆ nonces_of_pre_term t1).
+        set_solver.
+      by apply: k1 => z; apply: nk; rewrite z Frac.mul_zero_l.
+    apply: Frac.all_vars_mul;
+      [apply: Frac.all_vars_impl (v1 k)|apply: Frac.all_vars_impl fe] => y;
+      set_solver.
+Qed.
+
+#[local] Lemma nonces_of_frac_sub (N : gset nonce) r :
+  (∀ x, x ∈ Frac.vars r → nonces_of_pre_term x ⊆ N) →
+  nonces_of_pre_term (PreTerm.of_frac r) ⊆ N.
+Proof.
+move=> h; apply: (Frac.eval_ind (λ s, nonces_of_pre_term s ⊆ N)) => /=.
+- exact: empty_subseteq.
+- exact: empty_subseteq.
+- exact: h.
+- by move=> a b ha hb; apply: union_least.
+- done.
+- by move=> a b ha hb; apply: union_least.
+- done.
+Qed.
+
+#[local] Lemma nonces_of_vec_sub (N : gset nonce) (m : PreTerm.dhmap) :
+  (∀ k : PreTerm.pre_term, m !!! k ≠ Frac.zero → nonces_of_pre_term k ⊆ N) →
+  (∀ (k : PreTerm.pre_term) x, x ∈ Frac.vars (m !!! k) →
+     nonces_of_pre_term x ⊆ N) →
+  nonces_of_pre_term (PreTerm.of_vec m) ⊆ N.
+Proof.
+move=> hk hv; apply: (Vec.eval_ind (λ s, nonces_of_pre_term s ⊆ N)) => /=.
+- exact: empty_subseteq.
+- by move=> k r /FFun.elem_of_to_list [kr nr]; apply: hk; rewrite kr.
+- move=> k r /FFun.elem_of_to_list [kr nr]; apply: union_least.
+    by apply: hk; rewrite kr.
+  by apply: nonces_of_frac_sub => x; rewrite -kr; apply: hv.
+- by move=> a b ha hb; apply: union_least.
 Qed.
 
 #[local] Lemma nonces_of_pre_term_atoms pt :
@@ -103,15 +146,19 @@ Qed.
 Proof.
 move=> wpt; apply/set_equiv_subseteq; split.
 - rewrite -{1}(PreTerm.of_frac_to_frac _ wpt).
-  apply: fall_nonces; apply: PreTerm.fall_of_frac => x xr; split.
-    move=> y yx; apply/elem_of_union_list; exists (nonces_of_pre_term x).
-    by split=> //; exact: list_elem_of_fmap_2.
-  have := proj1 (Frac.all_vars_iff _ _) (PreTerm.to_frac_atoms _ wpt) x xr.
-  by move=> /andb_True [_ /PreTerm.Is_true_negb].
+  apply: nonces_of_frac_sub => x xr y yx.
+  apply/elem_of_union_list; exists (nonces_of_pre_term x).
+  by split=> //; exact: list_elem_of_fmap_2.
 - move=> y /elem_of_union_list [X [/list_elem_of_fmap [x [-> xr]] yx]].
-  have := PreTerm.fall_vars _ _
-    (@fall_nonces_sub (nonces_of_pre_term pt) pt ltac:(reflexivity)).
-  by move=> /Frac.all_vars_iff /(_ x xr); apply.
+  by have /Frac.all_vars_iff /(_ x xr) := @nonces_to_frac pt; apply.
+Qed.
+
+#[local] Lemma elem_of_vars_unfold y u :
+  y ∈ Frac.vars (PreTerm.to_frac (unfold_term u)) ↔
+  ∃ z, y = unfold_term z ∧ z ∈ atoms u.
+Proof.
+rewrite -unfold_to_frac.
+exact: (Frac.elem_of_vars_map _ fold_term _ _ unfold_termK).
 Qed.
 
 Lemma nonces_of_term_atoms t :
@@ -123,13 +170,14 @@ have E : nonces_of_term t ≡
   by rewrite [nonces_of_term]unlock; apply: nonces_of_pre_term_atoms.
 rewrite E => x; rewrite !elem_of_union_list.
 split.
-- case=> X [/list_elem_of_fmap [y [-> /elem_of_pre_frac_vars [z [-> zt]]]] xz].
+- case=> X [/list_elem_of_fmap [y [-> /elem_of_vars_unfold [z [-> zt]]]] xz].
   exists (nonces_of_term z); split.
     exact: (list_elem_of_fmap_2 nonces_of_term (atoms t) z zt).
   by rewrite [nonces_of_term]unlock.
-- case=> X [/list_elem_of_fmap [z [-> /elem_of_atoms zt]] xz].
+- case=> X [/list_elem_of_fmap [z [-> zt]] xz].
   exists (nonces_of_pre_term (unfold_term z)); split.
-    exact: (list_elem_of_fmap_2 nonces_of_pre_term _ _ zt).
+    apply: (list_elem_of_fmap_2 nonces_of_pre_term).
+    by apply/elem_of_vars_unfold; exists z.
   by move: xz; rewrite [nonces_of_term]unlock.
 Qed.
 
@@ -138,7 +186,7 @@ Qed.
 #[local] Definition dh_nonces (m : PreTerm.dhmap) : gset nonce :=
   ⋃ ((λ p, nonces_of_pre_term p.1 ∪
            ⋃ (nonces_of_pre_term <$> Frac.vars p.2))
-       <$> FMap.to_list m).
+       <$> FFun.to_list m).
 
 #[local] Lemma elem_of_dh_nonces m x :
   x ∈ dh_nonces m ↔
@@ -147,7 +195,7 @@ Qed.
         ∃ y, y ∈ Frac.vars (m !!! k) ∧ x ∈ nonces_of_pre_term y).
 Proof.
 rewrite /dh_nonces elem_of_union_list; split.
-- case=> X [/list_elem_of_fmap [[k r] [-> /FMap.elem_of_to_list [mk nr]]]].
+- case=> X [/list_elem_of_fmap [[k r] [-> /FFun.elem_of_to_list [mk nr]]]].
   rewrite /= elem_of_union elem_of_union_list => h.
   exists k; rewrite mk.
   split=> //.
@@ -163,7 +211,7 @@ rewrite /dh_nonces elem_of_union_list; split.
        nonces_of_pre_term p.1 ∪
        ⋃ (nonces_of_pre_term <$> Frac.vars p.2))
       _ (k, m !!! k)).
-    exact/FMap.elem_of_to_list.
+    exact/FFun.elem_of_to_list.
   rewrite elem_of_union elem_of_union_list.
   case: h => [|[y [yr xy]]]; first tauto.
   right; exists (nonces_of_pre_term y); split=> //.
@@ -174,10 +222,10 @@ Qed.
   x ∈ dh_nonces {[b := Frac.one]} ↔ x ∈ nonces_of_pre_term b.
 Proof.
 rewrite elem_of_dh_nonces; split.
-- case=> k [nk h]; move: nk h; rewrite FMap.lookup_singleton.
+- case=> k [nk h]; move: nk h; rewrite FFun.lookup_singleton.
   case: bool_decide_reflect => [->|_]; last by move=> /(_ eq_refl).
   by move=> _ [//|[y [/(Frac.vars_one y) []]]].
-- move=> h; exists b; rewrite FMap.lookup_singleton bool_decide_eq_true_2 //.
+- move=> h; exists b; rewrite FFun.lookup_singleton bool_decide_eq_true_2 //.
   by split; [exact: Frac.one_neq0|left].
 Qed.
 
@@ -188,26 +236,19 @@ Proof.
 move=> wpt; case D: (PreTerm.is_dh pt).
   2: by rewrite (PreTerm.to_vec_base _ D) dh_nonces_atom.
 split; last first.
-  have [K V] := PreTerm.gall_ok _ _ _
-    (@gall_nonces_sub (nonces_of_pre_term pt) pt ltac:(reflexivity)).
+  have [K V] := nonces_to_vec pt.
   move=> /elem_of_dh_nonces [k [nk [xk|[y [yr xy]]]]].
     exact: K k nk x xk.
   exact: (proj1 (Frac.all_vars_iff _ _) (V k) y yr x xy).
 move: x; rewrite -{1}(PreTerm.of_vec_to_vec _ wpt).
-apply: gall_nonces; apply: PreTerm.gall_of_vec.
-- move=> k nk; split.
-    by move=> y yk; apply/elem_of_dh_nonces; exists k; split=> //; left.
-  have [_ [gk _]] := PreTerm.wf_to_vec _ wpt k nk.
-  by apply/PreTerm.Is_true_negb.
-- move=> k y yk.
+apply: nonces_of_vec_sub.
+- move=> k nk y yk; apply/elem_of_dh_nonces; exists k; split=> //.
+  by left.
+- move=> k y yk z zy.
   have nk : PreTerm.to_vec pt !!! k ≠ Frac.zero.
     by move=> e; move: yk; rewrite e => /(Frac.vars_zero y).
-  split.
-    move=> z zy; apply/elem_of_dh_nonces; exists k; split=> //.
-    by right; exists y.
-  have [_ [_ ak]] := PreTerm.wf_to_vec _ wpt k nk.
-  have := proj1 (Frac.all_vars_iff _ _) ak y yk.
-  by move=> /andb_True [_ /PreTerm.Is_true_negb].
+  apply/elem_of_dh_nonces; exists k; split=> //.
+  by right; exists y.
 Qed.
 
 #[local] Lemma nonces_of_term_dh t x :
@@ -225,10 +266,10 @@ Lemma elem_of_nonces_of_term_log x t :
 Proof.
 have E k : PreTerm.to_vec (unfold_term t) !!! unfold_term k =
             PreTerm.to_frac (unfold_term (log k t)).
-  by rewrite to_vec_log unfold_to_frac.
+  by rewrite unfold_log PreTerm.to_frac_log.
 have Z k : to_frac (log k t) ≠ Frac.zero ↔
            PreTerm.to_vec (unfold_term t) !!! unfold_term k ≠ Frac.zero.
-  rewrite to_vec_log; split=> nz e; apply: nz.
+  rewrite E -unfold_to_frac; split=> nz e; apply: nz.
     by apply: (Frac.map_inj _ unfold_term_inj); rewrite e Frac.map_zero.
   by rewrite e Frac.map_zero.
 rewrite nonces_of_term_dh elem_of_dh_nonces; split.
@@ -238,15 +279,16 @@ rewrite nonces_of_term_dh elem_of_dh_nonces; split.
   exists (fold_term pk); split; first by apply/Z; rewrite ek.
   rewrite (nonces_of_term_fold wk).
   case: h => [xk|[py [pyv xpy]]]; first by left.
-  have /elem_of_pre_frac_vars [y [Ey yl]] :
+  have /elem_of_vars_unfold [y [Ey yl]] :
       py ∈ Frac.vars (PreTerm.to_frac (unfold_term (log (fold_term pk) t))).
     by rewrite -E ek.
   right; exists y; split=> //.
   by rewrite [nonces_of_term]unlock -Ey.
 - case=> k [nk h]; exists (unfold_term k); split; first exact/Z.
-  case: h => [xk|[y [/elem_of_atoms yl xy]]].
+  case: h => [xk|[y [yl xy]]].
     by left; move: xk; rewrite [nonces_of_term]unlock.
-  right; exists (unfold_term y); split; first by rewrite E.
+  right; exists (unfold_term y); split.
+    by rewrite E; apply/elem_of_vars_unfold; exists y.
   by move: xy; rewrite [nonces_of_term]unlock.
 Qed.
 

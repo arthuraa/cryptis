@@ -542,11 +542,12 @@ by move=> hf hg; rewrite divE; apply: over_mul => //; apply: over_inv.
 Qed.
 
 Lemma over_elem vs f m x :
-  over vs f → m ∈ Poly.car (num f) ∨ m ∈ Poly.car (den f) → x ∈ m → x ∈ vs.
+  over vs f → m ∈ Poly.monos (num f) ∨ m ∈ Poly.monos (den f) → x ∈ m →
+  x ∈ vs.
 Proof.
 move=> [on od] mf xm; case: (decide (x ∈ vs)) => // nx; exfalso.
 have cx : 0 < MSet.count x m by apply/MSet.elem_of_count.
-case: mf => /(proj2 (Poly.coeff_neq0_elem _ _)) mf.
+case: mf => /Poly.elem_of_monos /(proj2 (Poly.coeff_neq0_elem _ _)) mf.
 - have := PolyGcd.count_le_deg x m (num f) mf.
   by rewrite (on x nx); lia.
 - have := PolyGcd.count_le_deg x m (den f) mf.
@@ -705,18 +706,19 @@ Qed.
 Lemma vars_one y : y ∉ vars one.
 Proof.
 rewrite /vars num_one den_one elem_of_app.
-rewrite !Poly.elem_of_vars Poly.oneE Poly.car_mono.
-case=> -[m [/SMS.elem_of_singleton -> e]];
+rewrite !Poly.elem_of_vars Poly.oneE.
+case=> -[m [/Poly.elem_of_monos_mono -> e]];
   by case: (MSet.not_elem_of_empty _ e).
 Qed.
 
 Lemma vars_zero y : y ∉ vars zero.
 Proof.
 rewrite /vars num_zero den_zero elem_of_app.
-rewrite !Poly.elem_of_vars Poly.car_zero Poly.oneE Poly.car_mono.
+rewrite !Poly.elem_of_vars Poly.oneE.
 case=> -[m [mz ym]].
-  by move/SMS.elem_of_count: mz; rewrite SMS.count_empty.
-move/SMS.elem_of_singleton: mz ym => -> e.
+  move/Poly.elem_of_monos: mz; rewrite Poly.car_zero.
+  by move=> /SMS.elem_of_count; rewrite SMS.count_empty.
+move/Poly.elem_of_monos_mono: mz ym => -> e.
 by case: (MSet.not_elem_of_empty _ e).
 Qed.
 
@@ -742,7 +744,7 @@ Qed.
 
 (** [all_vars P f]: every variable of [f] satisfies [P]. *)
 Definition all_vars (P : T → Prop) f : Prop :=
-  ∀ m x, m ∈ Poly.car (num f) ∨ m ∈ Poly.car (den f) → x ∈ m → P x.
+  ∀ m x, m ∈ Poly.monos (num f) ∨ m ∈ Poly.monos (den f) → x ∈ m → P x.
 
 Lemma vars_num f x : x ∈ Poly.vars (num f) → x ∈ vars f.
 Proof. by move=> h; rewrite /vars elem_of_app; left. Qed.
@@ -823,48 +825,48 @@ Proof. by move=> PQ h m x mr xm; apply: PQ; apply: h mr xm. Qed.
 
 Lemma all_vars_var (P : T → Prop) x : P x → all_vars P (var x).
 Proof.
-move=> Px m y; rewrite varE car_num_var car_den_of_poly.
+move=> Px m y; rewrite !Poly.elem_of_monos varE car_num_var car_den_of_poly.
 move=> [/SMS.elem_of_singleton ->|/SMS.elem_of_singleton ->].
 - by move=> /MSet.elem_of_singleton ->.
 - by move=> ym; case: (MSet.not_elem_of_empty y).
 Qed.
 
 Lemma all_vars_of_poly P p :
-  (∀ m x, m ∈ Poly.car p → x ∈ m → P x) → all_vars P p.
+  (∀ m x, m ∈ Poly.monos p → x ∈ m → P x) → all_vars P p.
 Proof.
-move=> h m x; rewrite num_of_poly den_of_poly Poly.oneE Poly.car_mono.
-case=> [mp|/SMS.elem_of_singleton ->]; first exact: h.
+move=> h m x; rewrite !Poly.elem_of_monos num_of_poly den_of_poly.
+rewrite Poly.oneE Poly.car_mono.
+case=> [/Poly.elem_of_monos mp|/SMS.elem_of_singleton ->]; first exact: h.
 by move=> e; case: (MSet.not_elem_of_empty _ e).
 Qed.
 
 Lemma all_vars_make_mono P f n :
-  n ∈ Poly.car (num f) → all_vars P f →
+  n ∈ Poly.monos (num f) → all_vars P f →
   all_vars P (make (Poly.mono n) (den f)).
 Proof.
 move=> nf /all_vars_iff af; apply: (all_vars_over _ (vars f)) => //.
 apply: over_make.
-- apply: PolyGcd.over_intro => m x; rewrite Poly.car_mono.
-  move=> /SMS.elem_of_singleton -> xn.
+- apply: PolyGcd.over_intro => m x /Poly.elem_of_monos_mono -> xn.
   by apply/elem_of_app; left; apply/Poly.elem_of_vars; exists n.
 - apply: PolyGcd.over_mono (PolyGcd.over_vars _) => x xv.
   by apply/elem_of_app; right.
 Qed.
 
-Lemma num_car_neq0 f m : m ∈ Poly.car (num f) → f ≠ zero.
+Lemma num_monos_neq0 f m : m ∈ Poly.monos (num f) → f ≠ zero.
 Proof.
-move=> mf e; move: mf; rewrite e num_zero Poly.car_zero.
+move=> /Poly.elem_of_monos mf e; move: mf; rewrite e num_zero Poly.car_zero.
 by move=> /SMS.elem_of_count; rewrite SMS.count_empty.
 Qed.
 
 Lemma den_vars_neq0 f y : y ∈ Poly.vars (den f) → f ≠ zero.
 Proof. by move=> yf e; move: yf; rewrite e den_zero => /(Poly.vars_one y). Qed.
 
-Lemma num_car_exists f : f ≠ zero → ∃ m, m ∈ Poly.car (num f).
+Lemma num_monos_exists f : f ≠ zero → ∃ m, m ∈ Poly.monos (num f).
 Proof.
 move=> nf; destruct (elements (Poly.car (num f))) as [|m l] eqn:E.
   exfalso; apply: nf; apply: num_eq0; apply: Poly.car_inj.
   by rewrite Poly.car_zero; exact: SMS.elements_empty_inv.
-by exists m; apply/SMS.elem_of_elements; rewrite E; left.
+by exists m; apply/Poly.elem_of_monos/SMS.elem_of_elements; rewrite E; left.
 Qed.
 
 (** ** Monomial numerators and denominators
@@ -1010,13 +1012,14 @@ Qed.
 
 Lemma content_den_missing f a :
   f ≠ zero → a ∈ PolyGcd.content (den f) →
-  ∃ m, m ∈ Poly.car (num f) ∧ a ∉ m.
+  ∃ m, m ∈ Poly.monos (num f) ∧ a ∉ m.
 Proof.
 move=> nf aD.
 case: (decide (Exists (λ m, MSet.count a m = 0)
                       (elements (Poly.car (num f))))).
   case/Exists_exists=> m [mN am]; exists m; split.
-    apply/SMS.elem_of_elements; by [|apply/list_elem_of_In].
+    apply/Poly.elem_of_monos/SMS.elem_of_elements.
+    by [|apply/list_elem_of_In].
   exact/MSet.not_elem_of_count.
 move=> no; exfalso.
 have nN : num f ≠ Poly.zero := num_neq0 _ nf.
@@ -1025,7 +1028,8 @@ have aN : a ∈ PolyGcd.content (num f).
   apply/MSet.singleton_subseteq; apply/MSet.elem_of_count.
   case: (decide (MSet.count a m = 0)) => [am|]; last lia.
   case: no; apply/Exists_exists; exists m; split=> //.
-  have me : m ∈ elements (Poly.car (num f)) by apply/SMS.elem_of_elements.
+  have me : m ∈ elements (Poly.car (num f)).
+    by apply/SMS.elem_of_elements/Poly.elem_of_monos.
   by [|apply/list_elem_of_In].
 have dN : PolyGcd.dvd (Poly.var a) (num f).
   exact/PolyGcd.var_dvd_content.
@@ -1120,12 +1124,20 @@ Lemma all_vars_map (P : T → Prop) (Q : U → Prop) f r :
 Proof.
 move=> /all_vars_iff A PQ; rewrite mapE.
 apply: (all_vars_over _ (f <$> vars r)).
-  apply: over_make; apply: PolyGcd.over_intro => m y;
-    rewrite Poly.car_map => /SMS.elem_of_map [n [-> nr]];
+  apply: over_make; apply: PolyGcd.over_intro => m y /Poly.elem_of_monos;
+    rewrite Poly.car_map => /SMS.elem_of_map [n [-> /Poly.elem_of_monos nr]];
     move=> /MSet.elem_of_map [x [-> xn]]; apply: list_elem_of_fmap_2;
     rewrite /vars elem_of_app Poly.elem_of_vars Poly.elem_of_vars;
     by [left; exists n|right; exists n].
 by move=> y /list_elem_of_fmap [x [-> /A]]; exact: PQ.
+Qed.
+
+Lemma vars_map f r y : y ∈ vars (map f r) → ∃ x, y = f x ∧ x ∈ vars r.
+Proof.
+have A : all_vars (λ y, ∃ x, y = f x ∧ x ∈ vars r) (map f r).
+  apply: (all_vars_map (λ x, x ∈ vars r)); first by apply/all_vars_iff.
+  by move=> x xr; exists x.
+exact: (proj1 (all_vars_iff _ _) A).
 Qed.
 
 (** Renaming by an injective function is a field morphism. *)
@@ -1205,7 +1217,7 @@ Context `{EqDecision U, Lexico U}
 Add Ring poly_ring_T' : (Poly.poly_ring_theory (T := T)).
 
 Lemma map_cancel (f : T → U) (g : U → T) r :
-  (∀ m x, m ∈ Poly.car (num r) ∨ m ∈ Poly.car (den r) → x ∈ m →
+  (∀ m x, m ∈ Poly.monos (num r) ∨ m ∈ Poly.monos (den r) → x ∈ m →
      g (f x) = x) →
   map g (map f r) = r.
 Proof.
@@ -1228,6 +1240,19 @@ have nq' : Poly.map g q' ≠ Poly.zero.
   by rewrite -Qq Eq Poly.map_mul e0 (right_absorb Poly.zero Poly.mul).
 apply: make_eq => //; first exact: den_neq0.
 by rewrite -Qp -Qq Ep Eq !Poly.map_mul; ring.
+Qed.
+
+Lemma elem_of_vars_map (f : T → U) (g : U → T) r y :
+  (∀ x, g (f x) = x) →
+  y ∈ vars (map f r) ↔ ∃ x, y = f x ∧ x ∈ vars r.
+Proof.
+move=> gf; split; first exact: vars_map.
+case=> x [-> xr].
+have xr' : x ∈ vars (map g (map f r)).
+  by rewrite map_cancel // => m z _ _; exact: gf.
+have [u [Ex ur]] := vars_map _ _ _ xr'.
+have [x' [Eu _]] := vars_map _ _ _ ur.
+by rewrite Ex Eu gf -Eu.
 Qed.
 
 End MapCancel.
@@ -1267,7 +1292,8 @@ have ou : PolyGcd.over (Poly.vars (Poly.map f (den r))) u.
 have fu : Poly.map f (Poly.map g u) = u.
   rewrite Poly.map_map; apply: Poly.map_id_ext => m x mu xu.
   have /Poly.elem_of_vars [m' [m'd xm']] := PolyGcd.over_elem _ _ _ _ ou mu xu.
-  move: m'd; rewrite Poly.car_map => /SMS.elem_of_map [m0 [em _]].
+  move: m'd => /Poly.elem_of_monos.
+  rewrite Poly.car_map => /SMS.elem_of_map [m0 [em _]].
   move: xm'; rewrite em => /MSet.elem_of_map [x0 [-> _]].
   by rewrite gf.
 have dvd_g q : PolyGcd.dvd u (Poly.map f q) → PolyGcd.dvd (Poly.map g u) q.
@@ -1369,7 +1395,7 @@ Lemma eval_ind (Q : U → Prop) radd rO ropp rmul rI rinv f r :
   Q (eval radd rO ropp rmul rI rinv f r).
 Proof.
 move=> Q0 Q1 Qf Qadd Qopp Qmul Qinv.
-have Qp p : (∀ m x, m ∈ Poly.car p → x ∈ m → x ∈ vars r) →
+have Qp p : (∀ m x, m ∈ Poly.monos p → x ∈ m → x ∈ vars r) →
     Q (Poly.eval radd rO ropp rmul rI f p).
   move=> h; apply: Poly.eval_ind => // m x mp xm; apply: Qf; exact: h mp xm.
 have Qn : Q (Poly.eval radd rO ropp rmul rI f (num r)).
@@ -1394,7 +1420,7 @@ Context {f : T → U} {P : T → Prop}.
 Local Infix "≈" := R (at level 70).
 Local Abbreviation pe := (Poly.eval radd rO ropp rmul rI f).
 Local Abbreviation ev := (eval radd rO ropp rmul rI rinv f).
-Local Abbreviation Pv p := (∀ m x, m ∈ Poly.car p → x ∈ m → P x).
+Local Abbreviation Pv p := (∀ m x, m ∈ Poly.monos p → x ∈ m → P x).
 
 #[local] Lemma rth :
   ring_theory rO rI radd rmul (λ a b, radd a (ropp b)) ropp R.

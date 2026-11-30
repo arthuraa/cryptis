@@ -5,7 +5,7 @@
 
 From mathcomp Require Import ssreflect.
 From stdpp Require Import list_numbers.
-From cryptis.lib Require Import list_sort fmap mset sms poly poly_gcd frac vec.
+From cryptis.lib Require Import list_sort ffun mset sms poly poly_gcd frac vec.
 From cryptis.core.pre_term Require Import base with_stdpp normalize.
 
 Module PreTerm.
@@ -42,7 +42,7 @@ Definition entry_size_with b (r : frac) :=
     (elements (SMS.neg (Poly.car (Frac.num r)))).
 
 Definition dh_size_with (m : dhmap) :=
-  sum_list_with (λ e, entry_size_with e.1 e.2) (FMap.to_list m).
+  sum_list_with (λ e, entry_size_with e.1 e.2) (FFun.to_list m).
 
 Definition tsize_body (pt : pre_term) : nat :=
   if is_mod pt then
@@ -73,47 +73,110 @@ Abbreviation dh_size := (dh_size_with tsize).
 Lemma height_gt0 pt : 0 < height pt.
 Proof. by case: pt => [?|? ?|? ? ?] /=; lia. Qed.
 
-Lemma fall_lower P t : (∀ x, height x ≤ height t → P x) → fall P t.
+(** The leaves of the readings of a pre-term are no higher than it, and
+    lower than it when they are not the pre-term itself. *)
+#[local] Lemma to_frac_lower P t :
+  (∀ x, height x ≤ height t → P x) → Frac.all_vars P (to_frac t).
 Proof.
 elim: t => [o|o t IH|o t1 IH1 t2 IH2] h.
-- by case: o h => [n|a| | |] h //=; apply: h.
-- case: o h => [kt| | | |] h /=; try by apply: h.
-  + by apply: IH => x hx; apply: h => /=; lia.
-  + by apply: IH => x hx; apply: h => /=; lia.
-- case: o h => [| | | | |] h /=; try by apply: h.
-  + by split; [apply: IH1|apply: IH2] => x hx; apply: h => /=; lia.
-  + by split; [apply: IH1|apply: IH2] => x hx; apply: h => /=; lia.
+- case: o h => [n|a| | |] h /=; try (apply: Frac.all_vars_var; apply: h; lia).
+  + exact: Frac.all_vars_zero.
+  + exact: Frac.all_vars_one.
+- case: o h => [kt| | | |] h /=; try (apply: Frac.all_vars_var; apply: h; lia).
+  + by apply: Frac.all_vars_opp; apply: IH => x hx; apply: h => /=; lia.
+  + by apply: Frac.all_vars_inv; apply: IH => x hx; apply: h => /=; lia.
+- case: o h => [| | | | |] h /=; try (apply: Frac.all_vars_var; apply: h; lia).
+  + by apply: Frac.all_vars_add; [apply: IH1|apply: IH2] => x hx;
+      apply: h => /=; lia.
+  + by apply: Frac.all_vars_mul; [apply: IH1|apply: IH2] => x hx;
+      apply: h => /=; lia.
 Qed.
 
-Lemma gall_lower Pb Pe t :
+#[local] Lemma to_vec_lower Pb Pe t :
   (∀ x, height x ≤ height t → Pb x) → (∀ x, height x ≤ height t → Pe x) →
-  gall Pb Pe t.
+  (∀ k, to_vec t !!! k ≠ Frac.zero → Pb k) ∧
+  (∀ k, Frac.all_vars Pe (to_vec t !!! k)).
 Proof.
+have leaf u : is_dh u = false → Pb u →
+    (∀ k, to_vec u !!! k ≠ Frac.zero → Pb k) ∧
+    (∀ k, Frac.all_vars Pe (to_vec u !!! k)).
+  move=> gu pu; rewrite to_vec_base //.
+  split=> k; rewrite FFun.lookup_singleton.
+    by case: bool_decide_reflect => [->|].
+  by case: bool_decide; [exact: Frac.all_vars_one|exact: Frac.all_vars_zero].
 elim: t => [o|o t IH|o t1 IH1 t2 IH2] hb he.
-- by case: o hb he => [n|a| | |] hb he //=; apply: hb.
-- case: o hb he => [kt| | | |] hb he /=; try by apply: hb.
-  by apply: IH => x hx; [apply: hb|apply: he] => /=; lia.
-- case: o hb he => [| | | | |] hb he /=; try by apply: hb.
-  + by split; [apply: IH1|apply: IH2] => x hx; [apply: hb|apply: he|
-      apply: hb|apply: he] => /=; lia.
-  + split; first by apply: IH1 => x hx; [apply: hb|apply: he] => /=; lia.
-    by apply: fall_lower => x hx; apply: he => /=; lia.
+- case: o hb he => [n|a| | |] hb he; try (apply: leaf => //; apply: hb; lia).
+  split=> k; rewrite to_vec_O0GOne FFun.lookup_empty //.
+  exact: Frac.all_vars_zero.
+- case: o hb he => [kt| | | |] hb he; try (apply: leaf => //; apply: hb; lia).
+  have [k1 v1] : (∀ k, to_vec t !!! k ≠ Frac.zero → Pb k) ∧
+                 (∀ k, Frac.all_vars Pe (to_vec t !!! k)).
+    by apply: IH => x hx; [apply: hb|apply: he] => /=; lia.
+  split=> k; rewrite to_vec_O1GInv Vec.lookup_opp.
+    by move=> nk; apply: k1 => e; apply: nk; rewrite e Frac.opp_zero.
+  exact: Frac.all_vars_opp.
+- case: o hb he => [| | | | |] hb he; try (apply: leaf => //; apply: hb; lia).
+  + have [k1 v1] : (∀ k, to_vec t1 !!! k ≠ Frac.zero → Pb k) ∧
+                   (∀ k, Frac.all_vars Pe (to_vec t1 !!! k)).
+      by apply: IH1 => x hx; [apply: hb|apply: he] => /=; lia.
+    have [k2 v2] : (∀ k, to_vec t2 !!! k ≠ Frac.zero → Pb k) ∧
+                   (∀ k, Frac.all_vars Pe (to_vec t2 !!! k)).
+      by apply: IH2 => x hx; [apply: hb|apply: he] => /=; lia.
+    split=> k; rewrite to_vec_O2GMul.
+      by case/lookup_add_neq0; [apply: k1|apply: k2].
+    by rewrite Vec.lookup_add; apply: Frac.all_vars_add; [exact: v1|exact: v2].
+  + have [k1 v1] : (∀ k, to_vec t1 !!! k ≠ Frac.zero → Pb k) ∧
+                   (∀ k, Frac.all_vars Pe (to_vec t1 !!! k)).
+      by apply: IH1 => x hx; [apply: hb|apply: he] => /=; lia.
+    have fe : Frac.all_vars Pe (to_frac t2).
+      by apply: to_frac_lower => x hx; apply: he => /=; lia.
+    split=> k; rewrite to_vec_O2Exp Vec.lookup_scale.
+      by move=> nk; apply: k1 => z; apply: nk; rewrite z Frac.mul_zero_l.
+    by apply: Frac.all_vars_mul; [exact: v1|exact: fe].
 Qed.
 
-Lemma fall_height t : is_mod t → fall (λ x, height x < height t) t.
+#[local] Lemma to_frac_lower_lt n t :
+  height t < n → Frac.all_vars (λ x, height x < n) (to_frac t).
+Proof. by move=> ht; apply: to_frac_lower => x /=; lia. Qed.
+
+#[local] Lemma to_vec_lower_lt n t :
+  height t < n →
+  (∀ k, to_vec t !!! k ≠ Frac.zero → height k < n) ∧
+  (∀ k, Frac.all_vars (λ x, height x < n) (to_vec t !!! k)).
+Proof. by move=> ht; apply: to_vec_lower => x /=; lia. Qed.
+
+#[local] Lemma to_frac_height t :
+  is_mod t → Frac.all_vars (λ x, height x < height t) (to_frac t).
 Proof.
-case: t => [o|o t|o t1 t2]; case: o => //= *; try split;
-  apply: fall_lower => x /=; lia.
+move=> M; move: M (to_frac_lower_lt (height t)).
+case: t => [o|o t|o t1 t2]; case: o => //= _ F.
+- exact: Frac.all_vars_zero.
+- exact: Frac.all_vars_one.
+- by apply: Frac.all_vars_opp; apply: F; lia.
+- by apply: Frac.all_vars_inv; apply: F; lia.
+- by apply: Frac.all_vars_add; apply: F; lia.
+- by apply: Frac.all_vars_mul; apply: F; lia.
 Qed.
 
-Lemma gall_height t :
-  is_dh t → gall (λ x, height x < height t) (λ x, height x < height t) t.
+#[local] Lemma to_vec_height t :
+  is_dh t →
+  (∀ k, to_vec t !!! k ≠ Frac.zero → height k < height t) ∧
+  (∀ k, Frac.all_vars (λ x, height x < height t) (to_vec t !!! k)).
 Proof.
-case: t => [o|o t|o t1 t2]; case: o => //= *.
-- by apply: gall_lower => x /=; lia.
-- by split; apply: gall_lower => x /=; lia.
-- split; first by apply: gall_lower => x /=; lia.
-  by apply: fall_lower => x /=; lia.
+move=> D; move: D (to_vec_lower_lt (height t)) (to_frac_lower_lt (height t)).
+case: t => [o|o t|o t1 t2]; case: o => //= _ L F.
+- split=> k; rewrite FFun.lookup_empty //; exact: Frac.all_vars_zero.
+- have [k1 v1] := L t ltac:(lia).
+  split=> k; rewrite Vec.lookup_opp.
+    by move=> nk; apply: k1 => e; apply: nk; rewrite e Frac.opp_zero.
+  exact: Frac.all_vars_opp.
+- have [k1 v1] := L t1 ltac:(lia); have [k2 v2] := L t2 ltac:(lia).
+  split=> k; first by case/lookup_add_neq0; [apply: k1|apply: k2].
+  by rewrite Vec.lookup_add; apply: Frac.all_vars_add; [exact: v1|exact: v2].
+- have [k1 v1] := L t1 ltac:(lia); have fe := F t2 ltac:(lia).
+  split=> k; rewrite Vec.lookup_scale.
+    by move=> nk; apply: k1 => z; apply: nk; rewrite z Frac.mul_zero_l.
+  by apply: Frac.all_vars_mul; [exact: v1|exact: fe].
 Qed.
 
 Lemma sum_list_with_ext {A} (f g : A → nat) l :
@@ -132,7 +195,7 @@ by apply: sum_list_with_ext => x /MSet.elem_of_elements; apply: h.
 Qed.
 
 Lemma poly_size_with_ext f g (q : poly) :
-  (∀ n x, n ∈ Poly.car q → x ∈ n → f x = g x) →
+  (∀ n x, n ∈ Poly.monos q → x ∈ n → f x = g x) →
   poly_size_with f q = poly_size_with g q.
 Proof.
 move=> h; rewrite /poly_size_with.
@@ -141,7 +204,7 @@ have E : ∀ X : MSet.mset (MSet.mset pre_term),
     sum_list_with (mono_size_with f) (elements X) =
     sum_list_with (mono_size_with g) (elements X).
   move=> X hX; apply: sum_list_with_ext => n /MSet.elem_of_elements nX.
-  by apply: mono_size_with_ext => x; apply: h; apply: hX.
+  by apply: mono_size_with_ext => x; apply: h; apply/Poly.elem_of_monos/hX.
 rewrite E; last by move=> n nq; apply/SMS.elem_of_pos_neg; left.
 by rewrite E // => n nq; apply/SMS.elem_of_pos_neg; right.
 Qed.
@@ -161,7 +224,7 @@ Lemma dh_size_with_ext f g m :
   dh_size_with f m = dh_size_with g m.
 Proof.
 move=> hk hv; rewrite /dh_size_with.
-apply: sum_list_with_ext => -[k v] /FMap.elem_of_to_list [mk nv].
+apply: sum_list_with_ext => -[k v] /FFun.elem_of_to_list [mk nv].
 have fk : f k = g k by apply: hk; rewrite mk.
 have A := hv k; rewrite mk in A.
 have hd : poly_size_with f (Frac.den v) = poly_size_with g (Frac.den v).
@@ -172,7 +235,7 @@ have F : ∀ X : MSet.mset (MSet.mset pre_term),
     sum_list_with (λ n, factor_size_with g k n (Frac.den v)) (elements X).
   move=> X hX; apply: sum_list_with_ext => n /MSet.elem_of_elements nX.
   apply: factor_size_with_ext => // x xn.
-  by apply: (A n x) => //; left; apply: hX.
+  by apply: (A n x) => //; left; apply/Poly.elem_of_monos/hX.
 rewrite /entry_size_with [(k, v).1]/= [(k, v).2]/= F; last first.
   by move=> n nq; apply/SMS.elem_of_pos_neg; left.
 by rewrite F // => n nq; apply/SMS.elem_of_pos_neg; right.
@@ -183,16 +246,16 @@ Lemma tsize_body_ext f g pt :
 Proof.
 move=> h; rewrite /tsize_body.
 case M: (is_mod pt).
-  have /fall_vars A := fall_height pt ltac:(by rewrite M).
-  have A' : ∀ n x, n ∈ Poly.car (Frac.num (to_frac pt)) ∨
-                   n ∈ Poly.car (Frac.den (to_frac pt)) → x ∈ n → f x = g x.
+  have A := to_frac_height pt ltac:(by rewrite M).
+  have A' : ∀ n x, n ∈ Poly.monos (Frac.num (to_frac pt)) ∨
+                   n ∈ Poly.monos (Frac.den (to_frac pt)) → x ∈ n → f x = g x.
     by move=> n x nr xn; apply: h; apply: (A n x nr xn).
   rewrite (poly_size_with_ext f g (Frac.num _));
     last by move=> n x nr; apply: A'; left.
   rewrite (poly_size_with_ext f g (Frac.den _)) //.
   by move=> n x nr; apply: A'; right.
 case D: (is_dh pt).
-  have [K V] := gall_ok _ _ _ (gall_height pt ltac:(by rewrite D)).
+  have [K V] := to_vec_height pt ltac:(by rewrite D).
   rewrite (dh_size_with_ext f g) //.
   - by move=> k /K; apply: h.
   - by move=> k; apply: Frac.all_vars_impl (V k) => x; apply: h.
@@ -269,9 +332,10 @@ by rewrite Poly.oneE poly_size_monoE /mono_size_with MSet.elements_empty.
 Qed.
 
 Lemma poly_size_ge (q : poly) n :
-  n ∈ Poly.car q → mono_size n ≤ poly_size q.
+  n ∈ Poly.monos q → mono_size n ≤ poly_size q.
 Proof.
-rewrite /poly_size_with => /SMS.elem_of_pos_neg [] /MSet.elem_of_elements h.
+move=> /Poly.elem_of_monos; rewrite /poly_size_with.
+move=> /SMS.elem_of_pos_neg [] /MSet.elem_of_elements h.
 - set P := sum_list_with _ (elements (SMS.pos _)).
   have : mono_size n ≤ P := sum_list_with_in _ _ _ h.
   lia.
@@ -291,7 +355,7 @@ have nz : (Poly.mono n : frac) ≠ Frac.zero.
   by apply: Frac.mono_num_neq0; exists n; rewrite Frac.num_of_poly.
 rewrite (tsize_dh (PT2 O2Exp b (of_frac (Poly.mono n)))) // to_vec_O2Exp.
 rewrite (to_frac_of_frac _ wr) (to_vec_Ndh _ bD) Vec.scale_singleton.
-rewrite (left_id Frac.one Frac.mul) /dh_size_with FMap.to_list_singleton //=.
+rewrite (left_id Frac.one Frac.mul) /dh_size_with FFun.to_list_singleton //=.
 rewrite /entry_size_with Frac.num_of_poly Frac.den_of_poly Poly.car_mono.
 rewrite SMS.pos_singleton SMS.neg_singleton MSet.elements_singleton.
 rewrite MSet.elements_empty /= /factor_size_with poly_size_one; lia.

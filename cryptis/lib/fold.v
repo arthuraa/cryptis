@@ -4,7 +4,7 @@
     right, and returns [u] only for the empty list, so a one-element list
     folds to its element on the nose.  It is the fold behind the evaluation
     functions of the free structures ([MSet.eval], [SMS.eval], [Poly.eval],
-    [Frac.eval], [FMap.eval], [Vec.eval]), which must send a generator to its
+    [Frac.eval], [FFun.eval], [Vec.eval]), which must send a generator to its
     image exactly.
 
     A map that turns [op] into [op'] commutes with the fold on the nose

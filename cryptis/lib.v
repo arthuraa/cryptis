@@ -56,6 +56,13 @@ move=> sub a /elem_of_union_list [Y [/list_elem_of_fmap [u [-> u_l1]] aY]].
 apply/elem_of_union_list; exists (f u); split => //.
 apply/list_elem_of_fmap; exists u; split => //; exact: sub.
 Qed.
+
+Lemma impl_proper_L (PROP : bi) (P : Prop) (φ ψ : PROP) :
+  (P → φ ⊣⊢ ψ) → (⌜P⌝ → φ) ⊣⊢ (⌜P⌝ → ψ).
+Proof.
+move=> E; apply: (anti_symm _); iIntros "H %p";
+  [rewrite -(E p)|rewrite (E p)]; by iApply "H".
+Qed.
 (* /UPSTREAM *)
 
 Section Escrow.

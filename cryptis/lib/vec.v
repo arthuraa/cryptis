@@ -19,11 +19,11 @@ From elpi.apps Require Import locker.
 From mathcomp Require Import ssreflect.
 From stdpp Require Import gmap list.
 From Stdlib Require Import ZArith Ring Setoid Morphisms.
-From cryptis.lib Require Import fold fmap mset sms poly poly_gcd frac.
+From cryptis.lib Require Import fold ffun mset sms poly poly_gcd frac.
 
 Module Vec.
 
-Abbreviation vec T V := (FMap.fmap T (Frac.frac V) Frac.zero).
+Abbreviation vec T V := (FFun.ffun T (Frac.frac V) Frac.zero).
 
 Section Vec.
 
@@ -38,40 +38,40 @@ Add Ring frac_ring : (Frac.frac_ring_theory (T := V)).
 Implicit Types (k : T) (r : Frac.frac V) (v w : vec T V).
 
 lock Definition add v w : vec T V :=
-  FMap.cast (left_id Frac.zero Frac.add Frac.zero) (FMap.merge Frac.add v w).
+  FFun.cast (left_id Frac.zero Frac.add Frac.zero) (FFun.merge Frac.add v w).
 lock Definition opp v : vec T V :=
-  FMap.cast Frac.opp_zero (FMap.map Frac.opp v).
+  FFun.cast Frac.opp_zero (FFun.map Frac.opp v).
 lock Definition scale r v : vec T V :=
-  FMap.cast (Frac.mul_zero_l r) (FMap.map (λ f, Frac.mul f r) v).
+  FFun.cast (Frac.mul_zero_l r) (FFun.map (λ f, Frac.mul f r) v).
 Definition basis k : vec T V := {[k := Frac.one]}.
 
 Lemma addE v w :
   add v w =
-  FMap.cast (left_id Frac.zero Frac.add Frac.zero) (FMap.merge Frac.add v w).
+  FFun.cast (left_id Frac.zero Frac.add Frac.zero) (FFun.merge Frac.add v w).
 Proof. by rewrite [add]unlock. Qed.
 
-Lemma oppE v : opp v = FMap.cast Frac.opp_zero (FMap.map Frac.opp v).
+Lemma oppE v : opp v = FFun.cast Frac.opp_zero (FFun.map Frac.opp v).
 Proof. by rewrite [opp]unlock. Qed.
 
 Lemma scaleE r v :
-  scale r v = FMap.cast (Frac.mul_zero_l r) (FMap.map (λ f, Frac.mul f r) v).
+  scale r v = FFun.cast (Frac.mul_zero_l r) (FFun.map (λ f, Frac.mul f r) v).
 Proof. by rewrite [scale]unlock. Qed.
 
 Lemma lookup_add v w k : add v w !!! k = Frac.add (v !!! k) (w !!! k).
-Proof. by rewrite addE FMap.lookup_cast FMap.lookup_merge. Qed.
+Proof. by rewrite addE FFun.lookup_cast FFun.lookup_merge. Qed.
 
 Lemma lookup_opp v k : opp v !!! k = Frac.opp (v !!! k).
-Proof. rewrite oppE FMap.lookup_cast; exact: FMap.lookup_map. Qed.
+Proof. rewrite oppE FFun.lookup_cast; exact: FFun.lookup_map. Qed.
 
 Lemma lookup_scale r v k : scale r v !!! k = Frac.mul (v !!! k) r.
 Proof.
-rewrite scaleE FMap.lookup_cast.
-exact: (FMap.lookup_map (λ f, Frac.mul f r)).
+rewrite scaleE FFun.lookup_cast.
+exact: (FFun.lookup_map (λ f, Frac.mul f r)).
 Qed.
 
 Lemma lookup_basis k k' :
   basis k' !!! k = if bool_decide (k = k') then Frac.one else Frac.zero.
-Proof. exact: FMap.lookup_singleton. Qed.
+Proof. exact: FFun.lookup_singleton. Qed.
 
 Lemma lookup_add_neq0 v w k :
   add v w !!! k ≠ Frac.zero → v !!! k ≠ Frac.zero ∨ w !!! k ≠ Frac.zero.
@@ -82,48 +82,48 @@ by move=> nz; right=> e2; apply: nz; rewrite e2; ring.
 Qed.
 
 #[global] Instance add_assoc : Assoc (=@{vec T V}) add.
-Proof. by move=> u v w; apply/FMap.fmap_eq => k; rewrite !lookup_add; ring. Qed.
+Proof. by move=> u v w; apply/FFun.ffun_eq => k; rewrite !lookup_add; ring. Qed.
 
 #[global] Instance add_comm : Comm (=@{vec T V}) add.
-Proof. by move=> v w; apply/FMap.fmap_eq => k; rewrite !lookup_add; ring. Qed.
+Proof. by move=> v w; apply/FFun.ffun_eq => k; rewrite !lookup_add; ring. Qed.
 
 #[global] Instance add_left_id : LeftId (=@{vec T V}) ∅ add.
 Proof.
-by move=> v; apply/FMap.fmap_eq => k; rewrite lookup_add FMap.lookup_empty;
+by move=> v; apply/FFun.ffun_eq => k; rewrite lookup_add FFun.lookup_empty;
   ring.
 Qed.
 
 #[global] Instance add_right_inv : RightInv (=@{vec T V}) ∅ opp add.
 Proof.
-move=> v; apply/FMap.fmap_eq => k.
-by rewrite lookup_add lookup_opp FMap.lookup_empty; ring.
+move=> v; apply/FFun.ffun_eq => k.
+by rewrite lookup_add lookup_opp FFun.lookup_empty; ring.
 Qed.
 
 Lemma scale_zero v : scale Frac.zero v = ∅.
 Proof.
-by apply/FMap.fmap_eq => k; rewrite lookup_scale FMap.lookup_empty; ring.
+by apply/FFun.ffun_eq => k; rewrite lookup_scale FFun.lookup_empty; ring.
 Qed.
 
 Lemma scale_one v : scale Frac.one v = v.
-Proof. by apply/FMap.fmap_eq => k; rewrite lookup_scale; ring. Qed.
+Proof. by apply/FFun.ffun_eq => k; rewrite lookup_scale; ring. Qed.
 
 Lemma scale_add_l a b v : scale (Frac.add a b) v = add (scale a v) (scale b v).
 Proof.
-by apply/FMap.fmap_eq => k; rewrite lookup_add !lookup_scale; ring.
+by apply/FFun.ffun_eq => k; rewrite lookup_add !lookup_scale; ring.
 Qed.
 
 Lemma scale_add_r r v w : scale r (add v w) = add (scale r v) (scale r w).
 Proof.
-by apply/FMap.fmap_eq => k; rewrite !(lookup_scale, lookup_add); ring.
+by apply/FFun.ffun_eq => k; rewrite !(lookup_scale, lookup_add); ring.
 Qed.
 
 Lemma scale_scale a r v : scale r (scale a v) = scale (Frac.mul a r) v.
-Proof. by apply/FMap.fmap_eq => k; rewrite !lookup_scale; ring. Qed.
+Proof. by apply/FFun.ffun_eq => k; rewrite !lookup_scale; ring. Qed.
 
 Lemma scale_singleton r k (x : Frac.frac V) :
   scale r {[k := x]} = {[k := Frac.mul x r]}.
 Proof.
-apply/FMap.fmap_eq => k'; rewrite lookup_scale !FMap.lookup_singleton.
+apply/FFun.ffun_eq => k'; rewrite lookup_scale !FFun.lookup_singleton.
 by case: bool_decide => //; ring.
 Qed.
 
@@ -160,7 +160,7 @@ Proof.
 rewrite Frac.ssum_eval /ssum.
 pose proof (SMS.eval_hom (λ v : vec T V, v !!! k) add Frac.add ∅ opp Frac.opp
   g (λ x, g x !!! k) s) as E.
-rewrite E ?FMap.lookup_empty //.
+rewrite E ?FFun.lookup_empty //.
 - by move=> v w; rewrite lookup_add.
 - by move=> v; rewrite lookup_opp.
 Qed.
@@ -197,32 +197,32 @@ Implicit Types (k : T) (r : Frac.frac V) (v w : vec T V).
 
 lock Definition eval (op : U → U → U) (u : U) (act : Frac.frac V → U → U)
     (f : T → U) v : U :=
-  FMap.eval op u
+  FFun.eval op u
     (λ k r, if bool_decide (r = Frac.one) then f k else act r (f k)) v.
 
 Lemma evalE op u act f v :
   eval op u act f v =
-  FMap.eval op u
+  FFun.eval op u
     (λ k r, if bool_decide (r = Frac.one) then f k else act r (f k)) v.
 Proof. by rewrite [eval]unlock. Qed.
 
 Lemma eval_empty op u act f : eval op u act f ∅ = u.
-Proof. by rewrite evalE FMap.eval_empty. Qed.
+Proof. by rewrite evalE FFun.eval_empty. Qed.
 
 Lemma eval_basis op u act f k : eval op u act f (basis k) = f k.
 Proof.
 pose proof (Frac.one_neq0 (T := V)) as n1.
-rewrite evalE /basis (FMap.eval_singleton op u _ k _ n1).
+rewrite evalE /basis (FFun.eval_singleton op u _ k _ n1).
 by rewrite bool_decide_eq_true_2.
 Qed.
 
 Lemma eval_ind (P : U → Prop) op u act f v :
-  P u → (∀ k r, (k, r) ∈ FMap.to_list v → P (f k)) →
-  (∀ k r, (k, r) ∈ FMap.to_list v → P (act r (f k))) →
+  P u → (∀ k r, (k, r) ∈ FFun.to_list v → P (f k)) →
+  (∀ k r, (k, r) ∈ FFun.to_list v → P (act r (f k))) →
   (∀ a b, P a → P b → P (op a b)) →
   P (eval op u act f v).
 Proof.
-move=> Pu Pf Pa Pop; rewrite evalE; apply: FMap.eval_ind => // k r kr.
+move=> Pu Pf Pa Pop; rewrite evalE; apply: FFun.eval_ind => // k r kr.
 by case: bool_decide; [exact: Pf kr|exact: Pa kr].
 Qed.
 
@@ -239,9 +239,9 @@ Context `{!IsAction R op u act Q}.
 Local Infix "≈" := R (at level 70).
 
 #[local] Lemma eval_act v :
-  eval op u act f v ≈ FMap.eval op u (λ k r, act r (f k)) v.
+  eval op u act f v ≈ FFun.eval op u (λ k r, act r (f k)) v.
 Proof.
-rewrite evalE; apply: FMap.eval_ext => k r _.
+rewrite evalE; apply: FFun.eval_ext => k r _.
 by case: bool_decide_reflect => [->|_]; [rewrite act_one|].
 Qed.
 
@@ -262,15 +262,15 @@ by rewrite -e right_inv.
 Qed.
 
 #[local] Lemma Q_lookup v k r : (∀ k, Q (v !!! k)) →
-  (k, r) ∈ FMap.to_list v → Q r.
-Proof. by move=> hv /FMap.elem_of_to_list [<- _]. Qed.
+  (k, r) ∈ FFun.to_list v → Q r.
+Proof. by move=> hv /FFun.elem_of_to_list [<- _]. Qed.
 
 Lemma eval_add v w :
   (∀ k, Q (v !!! k)) → (∀ k, Q (w !!! k)) →
   eval op u act f (add v w) ≈ op (eval op u act f v) (eval op u act f w).
 Proof.
-move=> hv hw; rewrite !eval_act addE FMap.eval_cast.
-apply: FMap.eval_merge => k.
+move=> hv hw; rewrite !eval_act addE FFun.eval_cast.
+apply: FFun.eval_merge => k.
 - exact: act_zero.
 - exact: act_zero.
 - by rewrite (left_id Frac.zero Frac.add) act_zero.
@@ -283,12 +283,12 @@ Proof.
 move=> hv.
 have hd : ∀ k, act (Frac.opp Frac.zero) (f k) ≈ u.
   by move=> k; rewrite Frac.opp_zero act_zero.
-rewrite !eval_act oppE FMap.eval_cast.
-rewrite (FMap.eval_map Frac.opp (λ k r, act r (f k)) v hd).
-transitivity (FMap.eval op u (λ k r, i (act r (f k))) v).
-  apply: FMap.eval_ext => k r kr; apply: act_opp.
+rewrite !eval_act oppE FFun.eval_cast.
+rewrite (FFun.eval_map Frac.opp (λ k r, act r (f k)) v hd).
+transitivity (FFun.eval op u (λ k r, i (act r (f k))) v).
+  apply: FFun.eval_ext => k r kr; apply: act_opp.
   exact: (Q_lookup _ _ _ hv kr).
-symmetry; apply: FMap.eval_hom_equiv; first by move=> a b; exact: inv_op.
+symmetry; apply: FFun.eval_hom_equiv; first by move=> a b; exact: inv_op.
 exact: inv_unit.
 Qed.
 
@@ -299,12 +299,12 @@ Proof.
 move=> Qr hv.
 have hd : ∀ k, act (Frac.mul Frac.zero r) (f k) ≈ u.
   by move=> k; rewrite Frac.mul_zero_l act_zero.
-rewrite !eval_act scaleE FMap.eval_cast.
-rewrite (FMap.eval_map (λ a, Frac.mul a r) (λ k a, act a (f k)) v hd).
-transitivity (FMap.eval op u (λ k a, act r (act a (f k))) v).
-  apply: FMap.eval_ext => k a ka; symmetry; apply: act_mul => //.
+rewrite !eval_act scaleE FFun.eval_cast.
+rewrite (FFun.eval_map (λ a, Frac.mul a r) (λ k a, act a (f k)) v hd).
+transitivity (FFun.eval op u (λ k a, act r (act a (f k))) v).
+  apply: FFun.eval_ext => k a ka; symmetry; apply: act_mul => //.
   exact: (Q_lookup _ _ _ hv ka).
-symmetry; apply: FMap.eval_hom_equiv; first by move=> a b; exact: act_op.
+symmetry; apply: FFun.eval_hom_equiv; first by move=> a b; exact: act_op.
 exact: act_unit.
 Qed.
 
@@ -320,11 +320,11 @@ Lemma eval_hom {T V U U' : Type} `{EqDecision T, Lexico T}
     (act : Frac.frac V → U → U) (act' : Frac.frac V → U' → U')
     (f : T → U) (g : T → U') (v : vec T V) :
   (∀ a b, h (op a b) = op' (h a) (h b)) →
-  (∀ k r, (k, r) ∈ FMap.to_list v → h (f k) = g k) →
-  (∀ k r, (k, r) ∈ FMap.to_list v → h (act r (f k)) = act' r (g k)) →
+  (∀ k r, (k, r) ∈ FFun.to_list v → h (f k) = g k) →
+  (∀ k r, (k, r) ∈ FFun.to_list v → h (act r (f k)) = act' r (g k)) →
   h (eval op u act f v) = eval op' (h u) act' g v.
 Proof.
-move=> hop hf ha; rewrite !evalE; apply: FMap.eval_hom => // k r kr.
+move=> hop hf ha; rewrite !evalE; apply: FFun.eval_hom => // k r kr.
 by case: bool_decide; [exact: hf kr|exact: ha kr].
 Qed.
 
@@ -342,20 +342,20 @@ Proof.
 have ? : Assoc (=@{Frac.frac V}) Frac.add by move=> ???; ring.
 have ? : Comm (=@{Frac.frac V}) Frac.add by move=> ??; ring.
 have ? : LeftId (=@{Frac.frac V}) Frac.zero Frac.add by move=> ?; ring.
-apply/FMap.fmap_eq => k'; rewrite evalE.
+apply/FFun.ffun_eq => k'; rewrite evalE.
 have hop : ∀ w1 w2 : vec T V,
     add w1 w2 !!! k' = Frac.add (w1 !!! k') (w2 !!! k').
   by move=> w1 w2; exact: lookup_add.
-have hg : ∀ k r, (k, r) ∈ FMap.to_list v →
+have hg : ∀ k r, (k, r) ∈ FFun.to_list v →
     (if bool_decide (r = Frac.one) then basis k else scale r (basis k)) !!! k' =
     (if bool_decide (k' = k) then r else Frac.zero).
   move=> k r _; case: bool_decide_reflect => [->|_];
     rewrite ?lookup_scale lookup_basis; by case: bool_decide; ring.
-rewrite (FMap.eval_hom (λ w : vec T V, w !!! k') add Frac.add ∅
+rewrite (FFun.eval_hom (λ w : vec T V, w !!! k') add Frac.add ∅
   (λ k r, if bool_decide (r = Frac.one) then basis k else scale r (basis k))
   (λ k r, if bool_decide (k' = k) then r else Frac.zero) v hop hg).
-rewrite FMap.lookup_empty.
-exact: (FMap.eval_indicator (R := eq) (λ r, r)).
+rewrite FFun.lookup_empty.
+exact: (FFun.eval_indicator (R := eq) (λ r, r)).
 Qed.
 
 End BasisId.

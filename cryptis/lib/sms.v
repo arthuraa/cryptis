@@ -11,7 +11,7 @@
     to [f x] on the nose.
     [sms_ind] is the induction principle: a signed multiset is built from [∅]
     by adding or removing one element at a time.  A signed multiset of pairs
-    is a finite map ([FMap.fmap]) from first components to signed multisets
+    is a finite map ([FFun.ffun]) from first components to signed multisets
     of second components: [curry] and [uncurry] are inverse ([curryK],
     [uncurryK]).
 
@@ -30,7 +30,7 @@ From mathcomp Require Import ssreflect.
 From stdpp Require Import list numbers proof_irrel sorting.
 From Stdlib Require Import ZArith Lia.
 From Stdlib Require Import Setoid Morphisms.
-From cryptis.lib Require Import list_sort fold fmap mset.
+From cryptis.lib Require Import list_sort fold ffun mset.
 
 Declare Scope sms_scope.
 Delimit Scope sms_scope with S.
@@ -985,22 +985,22 @@ Context `{EqDecision U, Lexico U}
   `{!StrictOrder (@lexico U _), !TrichotomyT (@lexico U _)}.
 
 Implicit Types (k : T) (v : U) (P : sms (T * U)).
-Implicit Types (m : FMap.fmap T (sms U) ∅).
+Implicit Types (m : FFun.ffun T (sms U) ∅).
 
-Definition curry_add k (s : sms U) m : FMap.fmap T (sms U) ∅ :=
+Definition curry_add k (s : sms U) m : FFun.ffun T (sms U) ∅ :=
   <[k := m !!! k ⊎ s]> m.
 
 Definition curry_list (f : U → sms U) (ps : list (T * U)) m :=
   foldr (λ p m, curry_add p.1 (f p.2) m) m ps.
 
-lock Definition curry P : FMap.fmap T (sms U) ∅ :=
+lock Definition curry P : FFun.ffun T (sms U) ∅ :=
   curry_list (λ v, {[+ v +]}) (elements (pos P))
     (curry_list (λ v, inv {[+ v +]}) (elements (neg P)) ∅).
 
 Definition uncurry_list (l : list (T * sms U)) : sms (T * U) :=
   foldr (λ p s, map (λ v, (p.1, v)) p.2 ⊎ s) ∅ l.
 
-lock Definition uncurry m : sms (T * U) := uncurry_list (FMap.to_list m).
+lock Definition uncurry m : sms (T * U) := uncurry_list (FFun.to_list m).
 
 Lemma curryE P :
   curry P =
@@ -1012,7 +1012,7 @@ Lemma lookup_curry_add k k' s m :
   curry_add k' s m !!! k =
   if bool_decide (k = k') then m !!! k ⊎ s else m !!! k.
 Proof.
-rewrite /curry_add FMap.lookup_insert.
+rewrite /curry_add FFun.lookup_insert.
 by case: (bool_decide_reflect (k = k')) => [->|].
 Qed.
 
@@ -1038,13 +1038,13 @@ have cp u : count v {[+ u +]} = (1 * Z.b2z (bool_decide (v = u)))%Z.
 have cn u : count v (inv {[+ u +]}) = (-1 * Z.b2z (bool_decide (v = u)))%Z.
   by rewrite count_inv count_singleton; lia.
 rewrite curryE (count_curry_list _ _ _ _ _ _ cp).
-rewrite (count_curry_list _ _ _ _ _ _ cn) FMap.lookup_empty count_empty.
+rewrite (count_curry_list _ _ _ _ _ _ cn) FFun.lookup_empty count_empty.
 rewrite !MSet.count_mem_elements countE; lia.
 Qed.
 
 Lemma count_uncurry_list l k v :
-  StronglySorted lexico (FMap.keys l) →
-  count (k, v) (uncurry_list l) = count v (FMap.lookup_list ∅ k l).
+  StronglySorted lexico (FFun.keys l) →
+  count (k, v) (uncurry_list l) = count v (FFun.lookup_list ∅ k l).
 Proof.
 elim: l => [|[k' s] l IH] /=; first by rewrite !count_empty.
 move=> /StronglySorted_cons [lb sl].
@@ -1052,7 +1052,7 @@ rewrite count_disj_union IH //.
 case: (bool_decide_reflect (k = k')) => [->|nk].
 - have inj : ∀ a b : U, (k', a) = (k', b) → a = b by move=> ?? [].
   rewrite (count_map_inj (λ v, (k', v)) v s inj).
-  rewrite FMap.lookup_list_lexico // count_empty; lia.
+  rewrite FFun.lookup_list_lexico // count_empty; lia.
 - rewrite not_elem_of_count /=; last lia.
   by move=> /elem_of_map [u [[/nk]]].
 Qed.
@@ -1060,8 +1060,8 @@ Qed.
 Lemma count_uncurry m k v : count (k, v) (uncurry m) = count v (m !!! k).
 Proof.
 rewrite [uncurry]unlock count_uncurry_list.
-  by rewrite FMap.keys_fmap; exact: FMap.to_list_sorted.
-by rewrite FMap.lookupE FMap.to_listE.
+  by rewrite FFun.keys_fmap; exact: FFun.to_list_sorted.
+by rewrite FFun.lookupE FFun.to_listE.
 Qed.
 
 Lemma curryK P : uncurry (curry P) = P.
@@ -1069,7 +1069,7 @@ Proof. apply: count_inj => -[k v]; by rewrite count_uncurry count_curry. Qed.
 
 Lemma uncurryK m : curry (uncurry m) = m.
 Proof.
-apply: FMap.lookup_inj => k; apply: count_inj => v.
+apply: FFun.lookup_inj => k; apply: count_inj => v.
 by rewrite count_curry count_uncurry.
 Qed.
 
@@ -1081,7 +1081,7 @@ Proof. by rewrite !elem_of_count count_uncurry. Qed.
 
 Lemma curry_singleton k v : curry {[+ (k, v) +]} = {[k := {[+ v +]}]}.
 Proof.
-apply: FMap.lookup_inj => k'; rewrite FMap.lookup_singleton.
+apply: FFun.lookup_inj => k'; rewrite FFun.lookup_singleton.
 (* Both sides compute to the same count, so plain [rewrite] would also hit the
    right-hand side. *)
 apply: count_inj => v'; rewrite {1}count_curry {1}count_singleton.

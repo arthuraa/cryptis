@@ -1,6 +1,6 @@
 From mathcomp Require Import ssreflect.
 From stdpp Require Import list_numbers.
-From cryptis.lib Require Import list_sort fmap mset sms poly poly_gcd frac.
+From cryptis.lib Require Import list_sort ffun mset sms poly poly_gcd frac.
 From cryptis.core.pre_term Require Export base with_stdpp normalize tsize.
 
 (* The pre-term layer is split by topic: [base.v] defines the datatype and its

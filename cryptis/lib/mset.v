@@ -245,6 +245,17 @@ Proof. rewrite !elem_of_count count_disj_union; lia. Qed.
 Lemma elem_of_difference x X Y : x ∈ X ∖ Y ↔ count x Y < count x X.
 Proof. rewrite elem_of_count count_difference; lia. Qed.
 
+Lemma elem_of_difference_l x X Y : x ∈ X ∖ Y → x ∈ X.
+Proof. by rewrite elem_of_difference elem_of_count; lia. Qed.
+
+Lemma disj_union_difference_singleton x X :
+  x ∈ X → X = {[+ x +]} ⊎ X ∖ {[+ x +]}.
+Proof.
+move=> /elem_of_count xX; apply: count_inj => y.
+rewrite count_disj_union count_difference !count_singleton.
+by case: bool_decide_reflect => [->|_]; lia.
+Qed.
+
 (** *** Elements *)
 
 Lemma elements_disj_union X Y : elements (X ⊎ Y) ≡ₚ elements X ++ elements Y.
@@ -252,6 +263,13 @@ Proof. exact: elements_of_list. Qed.
 
 Lemma elements_empty_inv X : elements X = [] → X = ∅.
 Proof. by move=> e; rewrite -(of_list_elements X) e. Qed.
+
+Lemma choose X : X ≠ ∅ → ∃ x, x ∈ X.
+Proof.
+move=> ne; destruct (car X) as [|x l] eqn:E.
+  by case: ne; apply: car_inj; rewrite car_empty.
+by exists x; apply/elem_of_elements; change (x ∈ car X); rewrite E; left.
+Qed.
 
 (** *** Disjointness *)
 
@@ -315,6 +333,12 @@ Lemma size_disj_union X Y : size (X ⊎ Y) = size X + size Y.
 Proof.
 rewrite !size_elements (Permutation_length (elements_disj_union X Y)).
 exact: length_app.
+Qed.
+
+Lemma size_difference_singleton x X : x ∈ X → size (X ∖ {[+ x +]}) < size X.
+Proof.
+move=> xX; rewrite {2}(disj_union_difference_singleton _ _ xX).
+by rewrite size_disj_union size_singleton; lia.
 Qed.
 
 Lemma subseteq_size X Y : X ⊆ Y → size X ≤ size Y.

@@ -27,11 +27,9 @@ rewrite (to_frac_mono (single_atoms nx)) to_frac_Nmod //.
 by rewrite Frac.varE Poly.varE.
 Qed.
 
-#[local] Lemma mono_car (ν : MSet.mset term) :
-  ν ∈ Poly.car (Frac.num (Poly.mono ν)).
-Proof.
-by rewrite Frac.num_of_poly Poly.car_mono; apply/SMS.elem_of_singleton.
-Qed.
+#[local] Lemma mono_monos (ν : MSet.mset term) :
+  ν ∈ Poly.monos (Frac.num (Poly.mono ν)).
+Proof. by rewrite Frac.num_of_poly Poly.elem_of_monos_mono. Qed.
 
 #[local] Lemma of_poly_mono_inj (μ ν : MSet.mset term) :
   Frac.of_poly (Poly.mono μ) = Frac.of_poly (Poly.mono ν) → μ = ν.
@@ -51,17 +49,17 @@ Qed.
 
 Lemma log_TExp_single g x :
   negb (is_dh g) → negb (is_mod x) →
-  {[+ x +]} ∈ Poly.car (Frac.num (to_frac (log g (TExp g x)))).
+  {[+ x +]} ∈ Poly.monos (Frac.num (to_frac (log g (TExp g x)))).
 Proof.
 move=> gD nx.
 rewrite (TExp_single _ nx) (to_frac_log_TExp_mono _ gD (single_atoms nx)).
-by rewrite bool_decide_eq_true_2 //; exact: mono_car.
+by rewrite bool_decide_eq_true_2 //; exact: mono_monos.
 Qed.
 
 Lemma log_TExp_pair g a b :
   negb (is_dh g) → negb (is_mod a) → negb (is_mod b) →
   {[+ a; b +]} ∈
-  Poly.car (Frac.num (to_frac (log g (TExp g (TMul a b))))).
+  Poly.monos (Frac.num (to_frac (log g (TExp g (TMul a b))))).
 Proof.
 move=> gD Nm_a Nm_b.
 have abA y : y ∈ ({[+ a; b +]} : MSet.mset term) → negb (is_mod y).
@@ -70,7 +68,7 @@ have -> : TMul a b = TFrac (Poly.mono {[+ a; b +]}).
   apply: to_frac_inj; rewrite to_frac_TMul (to_frac_mono abA) !to_frac_Nmod //.
   by rewrite !Frac.varE -Frac.of_poly_mul !Poly.varE Poly.mul_mono.
 rewrite (to_frac_log_TExp_mono _ gD abA) bool_decide_eq_true_2 //.
-exact: mono_car.
+exact: mono_monos.
 Qed.
 
 #[local] Lemma TNonce_neq_TExp g (a : nonce) :
@@ -335,14 +333,14 @@ Qed.
    Since multiplicities count, [a] may equal [b]: a share has a single atom, so
    its monomial never contains [a] twice. *)
 Lemma public_dh_secret_gen2 a b t k ν :
-  ν ∈ Poly.car (Frac.num (to_frac (log k t))) → {[+ a; b +]} ⊆ ν →
+  ν ∈ Poly.monos (Frac.num (to_frac (log k t))) → {[+ a; b +]} ⊆ ν →
   □ (∀ u, exp_pred a u ↔ ▷ □ dh_key_share u) -∗
   □ (∀ u, exp_pred b u ↔ ▷ □ dh_key_share u) -∗
   public t -∗
   public a ∨ public b.
 Proof.
 iIntros "%νr %ab_ν #pred_a #pred_b #p".
-have nr := Frac.num_car_neq0 _ _ νr.
+have nr := Frac.num_monos_neq0 _ _ νr.
 have kD := log_neq0_Ndh nr.
 have νA y : y ∈ ν → negb (is_mod y).
   by apply: (all_vars_to_frac (log k t) ν y); left.
@@ -370,7 +368,7 @@ by case: (share_pair kD μA abμ contra).
 Qed.
 
 Lemma public_dh_secret_gen a b t k ν (Q : iProp) :
-  ν ∈ Poly.car (Frac.num (to_frac (log k t))) → {[+ a; b +]} ⊆ ν →
+  ν ∈ Poly.monos (Frac.num (to_frac (log k t))) → {[+ a; b +]} ⊆ ν →
   □ (public a ↔ Q) -∗
   □ (∀ u, exp_pred a u ↔ ▷ □ dh_key_share u) -∗
   □ (public b ↔ Q) -∗

@@ -3,7 +3,7 @@ From elpi.apps Require Import locker.
 From mathcomp Require Import ssreflect.
 From Stdlib Require Import ZArith.ZArith Lia Ring Field.
 From stdpp Require Import sorting gmap.
-From cryptis.lib Require Import list_sort mathcomp_compat fmap mset sms.
+From cryptis.lib Require Import list_sort mathcomp_compat ffun mset sms.
 From cryptis.lib Require Import poly poly_gcd frac vec.
 From iris.heap_lang Require locations.
 From iris.heap_lang Require Import notation.
@@ -418,7 +418,8 @@ have : Frac.all_vars (λ z, z ≠ h) Y.
   rewrite eY; apply: Frac.all_vars_div; apply: Frac.all_vars_sub;
     exact: not_elem_of_atoms_frac.
 move=> /(_ {[+ h +]} h) H; apply: H => //.
-- by left; rewrite /Y Frac.car_num_var; apply/SMS.elem_of_singleton.
+- by left; rewrite /Y Poly.elem_of_monos Frac.car_num_var;
+    apply/SMS.elem_of_singleton.
 - exact/MSet.elem_of_singleton.
 Qed.
 
@@ -441,8 +442,8 @@ Qed.
   Frac.all_vars (λ x, negb (is_mod x)) (Poly.mono ν).
 Proof.
 move=> h m x; rewrite Frac.num_of_poly Frac.den_of_poly Poly.oneE.
-rewrite !Poly.car_mono.
-case=> /SMS.elem_of_singleton -> xm; first exact: h.
+rewrite !Poly.elem_of_monos_mono.
+case=> -> xm; first exact: h.
 by case: (MSet.not_elem_of_empty _ xm).
 Qed.
 

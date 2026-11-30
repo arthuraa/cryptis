@@ -7,7 +7,7 @@
    [leq_term] are its equality and order tests.  The operations normalize by
    evaluation, as [PreTerm.normalize] does: they read their arguments as
    fractions ([hl_to_frac]) or Diffie-Hellman maps ([hl_to_vec]), compute with
-   the operations of [primitives/frac.v] and [primitives/fmap.v], and encode
+   the operations of [primitives/frac.v] and [primitives/ffun.v], and encode
    the result as a tree ([hl_of_frac], [hl_of_vec]). *)
 
 From mathcomp Require Import ssreflect.
@@ -15,10 +15,10 @@ From mathcomp Require Import order.
 From mathcomp Require eqtype ssrbool.
 From stdpp Require Import list sorting.
 From iris.heap_lang Require Import notation proofmode.
-From cryptis.lib Require Import repr list list_sort fmap mset sms.
+From cryptis.lib Require Import repr list list_sort ffun mset sms.
 From cryptis.lib Require Import poly poly_gcd frac fold vec.
 From cryptis.core Require Import pre_term.
-From cryptis.primitives Require Import mset sms fmap poly frac.
+From cryptis.primitives Require Import mset sms ffun poly frac.
 
 Unset Printing Implicit Defensive.
 
@@ -244,17 +244,17 @@ Definition hl_to_frac : val := rec: "go" "pt" :=
     else frac_var "pt".
 
 Definition hl_dh_add : val := λ: "m1" "m2",
-  fmap_merge eq_term leq_term eq_frac add_frac frac_zero frac_zero "m1" "m2".
+  ffun_merge eq_term leq_term eq_frac add_frac frac_zero frac_zero "m1" "m2".
 
-Definition hl_dh_opp : val := λ: "m", fmap_map eq_frac frac_opp frac_zero "m".
+Definition hl_dh_opp : val := λ: "m", ffun_map eq_frac frac_opp frac_zero "m".
 
 Definition hl_dh_scale : val := λ: "r" "m",
-  fmap_map eq_frac (λ: "f", mul_frac "f" "r") frac_zero "m".
+  ffun_map eq_frac (λ: "f", mul_frac "f" "r") frac_zero "m".
 
 Definition hl_to_vec : val := rec: "go" "pt" :=
   let: "a" := Snd "pt" in
   if: if: Fst "pt" = #TOp0_tag then Fst "a" = #TGOne_tag else #false then
-    fmap_empty
+    ffun_empty
   else if: if: Fst "pt" = #TOp1_tag then Fst (Fst "a") = #TGInv_tag
            else #false then
     hl_dh_opp ("go" (Snd "a"))
@@ -264,7 +264,7 @@ Definition hl_to_vec : val := rec: "go" "pt" :=
   else if: if: Fst "pt" = #TOp2_tag then Fst (Fst "a") = #TExp_tag
            else #false then
     hl_dh_scale (hl_to_frac (Snd "a")) ("go" (Snd (Fst "a")))
-  else fmap_singleton eq_frac frac_zero "pt" frac_one.
+  else ffun_singleton eq_frac frac_zero "pt" frac_one.
 
 Definition hl_fold_tree_ne : val := rec: "go" "op" "t" "l" :=
   match: "l" with
@@ -536,10 +536,10 @@ Lemma twp_hl_dh_add (m1 m2 : PreTerm.dhmap) E Ψ :
   Ψ (repr (Vec.add m1 m2)) ⊢
   WP hl_dh_add (repr m1) (repr m2) @ E [{ Ψ }].
 Proof.
-rewrite Vec.addE repr_fmapE FMap.to_list_cast -repr_fmapE.
+rewrite Vec.addE repr_ffunE FFun.to_list_cast -repr_ffunE.
 iIntros "HΨ"; wp_lam; wp_pures;
   rewrite -(repr_frac_zero (T := PreTerm.pre_term)).
-wp_apply (twp_fmap_merge eq_term leq_term twp_eq_pre_term twp_leq_pre_term
+wp_apply (twp_ffun_merge eq_term leq_term twp_eq_pre_term twp_leq_pre_term
             Frac.zero Frac.zero eq_frac twp_eq_frac Frac.add); last done.
 move=> a b E' Φ; iIntros "HΦ"; by wp_apply twp_add_frac.
 Qed.
@@ -547,9 +547,9 @@ Qed.
 Lemma twp_hl_dh_opp (m : PreTerm.dhmap) E Ψ :
   Ψ (repr (Vec.opp m)) ⊢ WP hl_dh_opp (repr m) @ E [{ Ψ }].
 Proof.
-rewrite Vec.oppE repr_fmapE FMap.to_list_cast -repr_fmapE.
+rewrite Vec.oppE repr_ffunE FFun.to_list_cast -repr_ffunE.
 iIntros "HΨ"; wp_lam; rewrite -(repr_frac_zero (T := PreTerm.pre_term)).
-wp_apply (twp_fmap_map Frac.zero eq_frac twp_eq_frac Frac.opp); last done.
+wp_apply (twp_ffun_map Frac.zero eq_frac twp_eq_frac Frac.opp); last done.
 move=> a E' Φ; iIntros "HΦ"; by wp_apply twp_frac_opp.
 Qed.
 
@@ -558,21 +558,21 @@ Lemma twp_hl_dh_scale (r : Frac.frac PreTerm.pre_term) (m : PreTerm.dhmap)
   Ψ (repr (Vec.scale r m)) ⊢
   WP hl_dh_scale (repr r) (repr m) @ E [{ Ψ }].
 Proof.
-rewrite Vec.scaleE repr_fmapE FMap.to_list_cast -repr_fmapE.
+rewrite Vec.scaleE repr_ffunE FFun.to_list_cast -repr_ffunE.
 iIntros "HΨ"; wp_lam; wp_pures;
   rewrite -(repr_frac_zero (T := PreTerm.pre_term)).
-wp_apply (twp_fmap_map Frac.zero eq_frac twp_eq_frac
+wp_apply (twp_ffun_map Frac.zero eq_frac twp_eq_frac
             (λ f, Frac.mul f r)); last done.
 move=> a E' Φ; iIntros "HΦ"; wp_pures; by wp_apply twp_mul_frac.
 Qed.
 
 Lemma twp_hl_dh_atom pt E Ψ :
   Ψ (repr ({[pt := Frac.one]} : PreTerm.dhmap)) ⊢
-  WP fmap_singleton eq_frac frac_zero (repr pt) frac_one @ E [{ Ψ }].
+  WP ffun_singleton eq_frac frac_zero (repr pt) frac_one @ E [{ Ψ }].
 Proof.
 rewrite -(repr_frac_zero (T := PreTerm.pre_term))
   -(repr_frac_one (T := PreTerm.pre_term)).
-exact: (twp_fmap_singleton Frac.zero eq_frac twp_eq_frac).
+exact: (twp_ffun_singleton Frac.zero eq_frac twp_eq_frac).
 Qed.
 
 Lemma twp_hl_to_vec pt E Ψ :
@@ -584,7 +584,7 @@ elim: pt E Ψ => [o|o t IH|o t1 IH1 t2 IH2] E Ψ; iIntros "HΨ"; wp_rec.
   + by wp_apply (twp_hl_dh_atom (PreTerm.PT0 (O0Nonce a))).
   + by wp_apply (twp_hl_dh_atom (PreTerm.PT0 O0Zero)).
   + by wp_apply (twp_hl_dh_atom (PreTerm.PT0 O0One)).
-  + by rewrite -(repr_fmap_empty (T := PreTerm.pre_term) Frac.zero);
+  + by rewrite -(repr_ffun_empty (T := PreTerm.pre_term) Frac.zero);
       iApply "HΨ".
 - case: o => [kt| | | |]; wp_pures.
   + by wp_apply (twp_hl_dh_atom (PreTerm.PT1 (O1Key kt) t)).
@@ -720,8 +720,8 @@ Qed.
 Lemma twp_hl_of_vec (m : PreTerm.dhmap) E Ψ :
   Ψ (repr (PreTerm.of_vec m)) ⊢ WP hl_of_vec (repr m) @ E [{ Ψ }].
 Proof.
-rewrite repr_fmapE PreTerm.of_vecE; iIntros "HΨ"; wp_lam; wp_pures.
-wp_apply (twp_map_list (λ e, PreTerm.mk_exp e.1 e.2) _ (FMap.to_list m)
+rewrite repr_ffunE PreTerm.of_vecE; iIntros "HΨ"; wp_lam; wp_pures.
+wp_apply (twp_map_list (λ e, PreTerm.mk_exp e.1 e.2) _ (FFun.to_list m)
             with "[//]").
   apply/Forall_forall => - [b r] _; iIntros (Φ) "_ HΦ"; wp_pures.
   by wp_apply twp_hl_mk_exp; iApply "HΦ".

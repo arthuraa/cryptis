@@ -1,10 +1,10 @@
 (** Finite functions from a type [T] ordered by a [Lexico] instance to a type
     [S] with a default value [d].
 
-    [fmap T S d] maps all but finitely many keys to [d].  It is an
+    [ffun T S d] maps all but finitely many keys to [d].  It is an
     association list sorted by keys whose values differ from [d], so each
     finite function has one representation: equality is extensional
-    ([lookup_inj], [fmap_eq]) and decidable.
+    ([lookup_inj], [ffun_eq]) and decidable.
 
     [m !!! k] is the value of [k] in [m].  [∅] maps every key to [d],
     [{[k := v]}] maps [k] to [v] and every other key to [d], [<[k:=v]> m]
@@ -13,7 +13,7 @@
     applies [f] to every value and has default [f d].  [cast e m] moves [m]
     to an equal default [e : d1 = d2].  [to_list m] lists the keys whose
     value is not [d] with their values, sorted by keys, [supp m] is the set
-    of these keys when [T] is countable, and [fmap_ind] builds a map by
+    of these keys when [T] is countable, and [ffun_ind] builds a map by
     inserting one key at a time.  [eval op u g m] combines [g k v] over the
     bindings of [m] with [op].  When [S] is ordered by a [Lexico] instance,
     so are finite maps, by their lists of bindings, so they can be keys of
@@ -27,7 +27,7 @@ From stdpp Require Import gmap sorting list proof_irrel lexico.
 From Stdlib Require Import Setoid Morphisms.
 From cryptis.lib Require Import fold.
 
-Module FMap.
+Module FFun.
 
 (** ** Association lists *)
 
@@ -274,7 +274,7 @@ End List.
 
 (** ** Finite functions *)
 
-Section FMap.
+Section FFun.
 
 Context {T : Type} `{EqDecision T, Lexico T}
   `{!StrictOrder (@lexico T _), !TrichotomyT (@lexico T _)}.
@@ -282,13 +282,13 @@ Context {S : Type} `{EqDecision S} {d : S}.
 
 Implicit Types (k : T) (v : S) (l : list (T * S)).
 
-Record fmap := mk { car : list (T * S); wf_car : wf d car }.
+Record ffun := mk { car : list (T * S); wf_car : wf d car }.
 
-Implicit Types (m : fmap).
+Implicit Types (m : ffun).
 
 lock Definition lookup k m : S := lookup_list d k (car m).
 
-#[global] Instance lookup_total_instance : LookupTotal T S fmap := lookup.
+#[global] Instance lookup_total_instance : LookupTotal T S ffun := lookup.
 
 Lemma car_inj m1 m2 : car m1 = car m2 → m1 = m2.
 Proof.
@@ -307,10 +307,10 @@ move=> e; apply: car_inj; apply: (lookup_list_inj d).
 - by move=> k; rewrite -!lookupE.
 Qed.
 
-Lemma fmap_eq m1 m2 : m1 = m2 ↔ ∀ k, m1 !!! k = m2 !!! k.
+Lemma ffun_eq m1 m2 : m1 = m2 ↔ ∀ k, m1 !!! k = m2 !!! k.
 Proof. by split=> [->|]; last exact: lookup_inj. Qed.
 
-#[global] Instance eq_dec : EqDecision fmap := λ m1 m2,
+#[global] Instance eq_dec : EqDecision ffun := λ m1 m2,
   match decide (car m1 = car m2) with
   | left e => left (car_inj m1 m2 e)
   | right n => right (λ e, n (f_equal car e))
@@ -323,22 +323,22 @@ apply bool_decide_pack; split.
 - by apply: cons_nd_values; constructor.
 Qed.
 
-#[global] Instance empty_instance : Empty fmap :=
+#[global] Instance empty_instance : Empty ffun :=
   mk [] (bool_decide_pack _ (conj (SSorted_nil _) (Forall_nil _))).
 
-lock Definition singleton k v : fmap :=
+lock Definition singleton k v : ffun :=
   mk (cons_nd d k v []) (wf_singleton k v).
 
-#[global] Instance singleton_instance : SingletonM T S fmap := singleton.
+#[global] Instance singleton_instance : SingletonM T S ffun := singleton.
 
-Lemma lookup_empty k : (∅ : fmap) !!! k = d.
+Lemma lookup_empty k : (∅ : ffun) !!! k = d.
 Proof. by rewrite lookupE. Qed.
 
 Lemma car_singleton k v : car {[k := v]} = cons_nd d k v [].
 Proof. by rewrite /singletonM /singleton_instance [singleton]unlock. Qed.
 
 Lemma lookup_singleton k k' v :
-  ({[k' := v]} : fmap) !!! k = if bool_decide (k = k') then v else d.
+  ({[k' := v]} : ffun) !!! k = if bool_decide (k = k') then v else d.
 Proof. by rewrite lookupE car_singleton lookup_cons_nd. Qed.
 
 lock Definition to_list m : list (T * S) := car m.
@@ -363,9 +363,9 @@ move=> nv; rewrite to_listE car_singleton /cons_nd.
 by rewrite bool_decide_false.
 Qed.
 
-End FMap.
+End FFun.
 
-Arguments fmap T {_ _ _} S {_} d.
+Arguments ffun T {_ _ _} S {_} d.
 
 Section Merge.
 
@@ -374,8 +374,8 @@ Context {T : Type} `{EqDecision T, Lexico T}
 Context {S1 S2 S3 : Type} `{EqDecision S1, EqDecision S2, EqDecision S3}.
 Context {d1 : S1} {d2 : S2}.
 
-lock Definition merge (f : S1 → S2 → S3) (m1 : fmap T S1 d1)
-    (m2 : fmap T S2 d2) : fmap T S3 (f d1 d2) :=
+lock Definition merge (f : S1 → S2 → S3) (m1 : ffun T S1 d1)
+    (m2 : ffun T S2 d2) : ffun T S3 (f d1 d2) :=
   mk (merge_list d1 d2 f (car m1) (car m2))
     (wf_merge_list d1 d2 f _ _ (wf_car m1) (wf_car m2)).
 
@@ -395,13 +395,13 @@ Context {T : Type} `{EqDecision T, Lexico T}
   `{!StrictOrder (@lexico T _), !TrichotomyT (@lexico T _)}.
 Context {S : Type} `{EqDecision S} {d : S}.
 
-Implicit Types (k : T) (v : S) (m : fmap T S d).
+Implicit Types (k : T) (v : S) (m : ffun T S d).
 
 (* Every update is a merge, so only [merge_list] needs list-level proofs. *)
-#[global] Instance insert_instance : Insert T S (fmap T S d) :=
-  λ k v m, merge (λ a o, default a o) m ({[k := Some v]} : fmap T _ None).
+#[global] Instance insert_instance : Insert T S (ffun T S d) :=
+  λ k v m, merge (λ a o, default a o) m ({[k := Some v]} : ffun T _ None).
 
-#[global] Instance delete_instance : Delete T (fmap T S d) :=
+#[global] Instance delete_instance : Delete T (ffun T S d) :=
   λ k m, <[k:=d]> m.
 
 Lemma lookup_insert m k k' v :
@@ -415,7 +415,7 @@ Lemma lookup_delete m k k' :
   delete k' m !!! k = if bool_decide (k = k') then d else m !!! k.
 Proof. exact: lookup_insert. Qed.
 
-Lemma fmap_ind (P : fmap T S d → Prop) :
+Lemma ffun_ind (P : ffun T S d → Prop) :
   P ∅ → (∀ k v m, m !!! k = d → v ≠ d → P m → P (<[k:=v]> m)) → ∀ m, P m.
 Proof.
 move=> P0 PS [l w]; elim: l w => [|[k v] l IH] w.
@@ -436,8 +436,8 @@ Context {T : Type} `{EqDecision T, Lexico T}
   `{!StrictOrder (@lexico T _), !TrichotomyT (@lexico T _)}.
 Context {S1 S2 : Type} `{EqDecision S1, EqDecision S2} {d1 : S1}.
 
-lock Definition map (f : S1 → S2) (m : fmap T S1 d1) : fmap T S2 (f d1) :=
-  merge (λ a (_ : unit), f a) m (∅ : fmap T unit tt).
+lock Definition map (f : S1 → S2) (m : ffun T S1 d1) : ffun T S2 (f d1) :=
+  merge (λ a (_ : unit), f a) m (∅ : ffun T unit tt).
 
 Lemma lookup_map f m k : map f m !!! k = f (m !!! k).
 Proof. rewrite [map]unlock; exact: lookup_merge. Qed.
@@ -450,16 +450,16 @@ Context {T : Type} `{EqDecision T, Lexico T}
   `{!StrictOrder (@lexico T _), !TrichotomyT (@lexico T _)}.
 Context {S : Type} `{EqDecision S}.
 
-lock Definition cast {d1 d2 : S} (e : d1 = d2) (m : fmap T S d1) :
-    fmap T S d2 :=
+lock Definition cast {d1 d2 : S} (e : d1 = d2) (m : ffun T S d1) :
+    ffun T S d2 :=
   mk (car m)
     (match e in _ = d return wf d (car m) with eq_refl => wf_car m end).
 
-Lemma to_list_cast d1 d2 (e : d1 = d2) (m : fmap T S d1) :
+Lemma to_list_cast d1 d2 (e : d1 = d2) (m : ffun T S d1) :
   to_list (cast e m) = to_list m.
 Proof. by rewrite !to_listE [@cast]unlock. Qed.
 
-Lemma lookup_cast d1 d2 (e : d1 = d2) (m : fmap T S d1) k :
+Lemma lookup_cast d1 d2 (e : d1 = d2) (m : ffun T S d1) k :
   cast e m !!! k = m !!! k.
 Proof. by rewrite !lookupE [@cast]unlock; case: d2 / e. Qed.
 
@@ -481,7 +481,7 @@ Context {T : Type} `{EqDecision T, Lexico T}
   `{!StrictOrder (@lexico T _), !TrichotomyT (@lexico T _)}.
 Context {S : Type} `{EqDecision S} {d : S} {U : Type}.
 
-Implicit Types (k : T) (v : S) (m : fmap T S d).
+Implicit Types (k : T) (v : S) (m : ffun T S d).
 
 lock Definition eval (op : U → U → U) (u : U) (g : T → S → U) m : U :=
   fold_tree op u ((λ e, g e.1 e.2) <$> to_list m).
@@ -490,14 +490,14 @@ Lemma evalE op u g m :
   eval op u g m = fold_tree op u ((λ e, g e.1 e.2) <$> to_list m).
 Proof. by rewrite [eval]unlock. Qed.
 
-Lemma to_list_empty : to_list (∅ : fmap T S d) = [].
+Lemma to_list_empty : to_list (∅ : ffun T S d) = [].
 Proof. by rewrite to_listE. Qed.
 
-Lemma eval_empty op u g : eval op u g (∅ : fmap T S d) = u.
+Lemma eval_empty op u g : eval op u g (∅ : ffun T S d) = u.
 Proof. by rewrite evalE to_list_empty. Qed.
 
 Lemma eval_singleton op u g k v :
-  v ≠ d → eval op u g ({[k := v]} : fmap T S d) = g k v.
+  v ≠ d → eval op u g ({[k := v]} : ffun T S d) = g k v.
 Proof. by move=> nv; rewrite evalE to_list_singleton. Qed.
 
 Lemma eval_ind (P : U → Prop) op u g m :
@@ -596,7 +596,7 @@ Lemma eval_hom {T : Type} `{EqDecision T, Lexico T}
     `{!StrictOrder (@lexico T _), !TrichotomyT (@lexico T _)}
     {S : Type} `{EqDecision S} {d : S} {U U' : Type} (h : U → U')
     (op : U → U → U) (op' : U' → U' → U') (u : U) (g : T → S → U)
-    (g' : T → S → U') (m : fmap T S d) :
+    (g' : T → S → U') (m : ffun T S d) :
   (∀ a b, h (op a b) = op' (h a) (h b)) →
   (∀ k v, (k, v) ∈ to_list m → h (g k v) = g' k v) →
   h (eval op u g m) = eval op' (h u) g' m.
@@ -611,7 +611,7 @@ Lemma eval_hom_equiv {T : Type} `{EqDecision T, Lexico T}
     {S : Type} `{EqDecision S} {d : S} {U U' : Type} (R' : relation U')
     `{!Equivalence R'} (h : U → U') (op : U → U → U) (op' : U' → U' → U')
     `{!Proper (R' ==> R' ==> R') op'} (u : U) (u' : U') (g : T → S → U)
-    (m : fmap T S d) :
+    (m : ffun T S d) :
   (∀ a b, R' (h (op a b)) (op' (h a) (h b))) → R' (h u) u' →
   R' (h (eval op u g m)) (eval op' u' (λ k v, h (g k v)) m).
 Proof.
@@ -635,7 +635,7 @@ Context `{!Assoc R op, !Comm R op, !LeftId R u op}.
 Local Infix "≈" := R (at level 70).
 
 Lemma eval_merge (f : S1 → S2 → S3) (g1 : T → S1 → U) (g2 : T → S2 → U)
-    (g : T → S3 → U) (m1 : fmap T S1 d1) (m2 : fmap T S2 d2) :
+    (g : T → S3 → U) (m1 : ffun T S1 d1) (m2 : ffun T S2 d2) :
   (∀ k, g1 k d1 ≈ u) → (∀ k, g2 k d2 ≈ u) → (∀ k, g k (f d1 d2) ≈ u) →
   (∀ k, g k (f (m1 !!! k) (m2 !!! k)) ≈
         op (g1 k (m1 !!! k)) (g2 k (m2 !!! k))) →
@@ -662,7 +662,7 @@ rewrite (eval_keys g2 m2 K nK K2 (λ k _, h2 k)) -fold_tree_op.
 apply: fold_tree_ext => k _; rewrite lookup_merge; exact: hg.
 Qed.
 
-Lemma eval_map (h : S1 → S2) (g : T → S2 → U) (m : fmap T S1 d1) :
+Lemma eval_map (h : S1 → S2) (g : T → S2 → U) (m : ffun T S1 d1) :
   (∀ k, g k (h d1) ≈ u) →
   eval op u g (map h m) ≈ eval op u (λ k v, g k (h v)) m.
 Proof.
@@ -681,7 +681,7 @@ End EvalMerge.
 Lemma eval_cast {T : Type} `{EqDecision T, Lexico T}
     `{!StrictOrder (@lexico T _), !TrichotomyT (@lexico T _)}
     {S : Type} `{EqDecision S} {U : Type} (op : U → U → U) (u : U)
-    (g : T → S → U) {d1 d2 : S} (e : d1 = d2) (m : fmap T S d1) :
+    (g : T → S → U) {d1 d2 : S} (e : d1 = d2) (m : ffun T S d1) :
   eval op u g (cast e m) = eval op u g m.
 Proof. by rewrite !evalE to_list_cast. Qed.
 
@@ -691,7 +691,7 @@ Context {T : Type} `{EqDecision T, Countable T, Lexico T}
   `{!StrictOrder (@lexico T _), !TrichotomyT (@lexico T _)}.
 Context {S : Type} `{EqDecision S} {d : S}.
 
-Implicit Types (k : T) (m : fmap T S d).
+Implicit Types (k : T) (m : ffun T S d).
 
 Lemma NoDup_to_list m : NoDup (to_list m).*1.
 Proof.
@@ -721,16 +721,16 @@ Context {T : Type} `{EqDecision T, Lexico T}
 Context {S : Type} `{EqDecision S, Lexico S}
   `{!StrictOrder (@lexico S _), !TrichotomyT (@lexico S _)} {d : S}.
 
-#[global] Instance lexico_instance : Lexico (fmap T S d) :=
+#[global] Instance lexico_instance : Lexico (ffun T S d) :=
   λ m1 m2, lexico (to_list m1) (to_list m2).
 
-#[global] Instance lexico_strict : StrictOrder (@lexico (fmap T S d) _).
+#[global] Instance lexico_strict : StrictOrder (@lexico (ffun T S d) _).
 Proof.
 split; first by move=> m; exact: (irreflexivity lexico (to_list m)).
 move=> m1 m2 m3; exact: (@transitivity _ (@lexico (list (T * S)) _) _).
 Qed.
 
-#[global] Instance lexico_trichotomyT : TrichotomyT (@lexico (fmap T S d) _).
+#[global] Instance lexico_trichotomyT : TrichotomyT (@lexico (ffun T S d) _).
 Proof.
 refine (λ m1 m2,
   match trichotomyT lexico (to_list m1) (to_list m2) with
@@ -743,4 +743,4 @@ Defined.
 
 End Lexico.
 
-End FMap.
+End FFun.

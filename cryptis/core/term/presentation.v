@@ -31,7 +31,7 @@ From cryptis Require Import lib.
 From mathcomp Require Import ssreflect.
 From Stdlib Require Import ZArith Lia Ring Field Setoid Morphisms.
 From stdpp Require Import gmap sorting.
-From cryptis.lib Require Import fold fmap mset sms poly poly_gcd frac vec.
+From cryptis.lib Require Import fold ffun mset sms poly poly_gcd frac vec.
 From cryptis.core Require Import term.
 
 Import PreTerm.
@@ -199,28 +199,28 @@ elim=> {x y}.
     by move=> e; apply: nx; rewrite (fval_sound _ PZero) // e fval_zero.
   by field.
 - by apply: fval_sound; rewrite fval_inv fval_zero Frac.inv_zero.
-- move=> u v; apply: gval_sound; apply/FMap.fmap_eq => k.
+- move=> u v; apply: gval_sound; apply/FFun.ffun_eq => k.
   rewrite !gval_gmul !Vec.lookup_add.
   by move: (gval u !!! k) (gval v !!! k) => a b; ring.
-- move=> u v w; apply: gval_sound; apply/FMap.fmap_eq => k.
+- move=> u v w; apply: gval_sound; apply/FFun.ffun_eq => k.
   rewrite !gval_gmul !Vec.lookup_add.
   by move: (gval u !!! k) (gval v !!! k) (gval w !!! k) => a b c; ring.
-- move=> u; apply: gval_sound; apply/FMap.fmap_eq => k.
-  rewrite gval_gmul gval_gone Vec.lookup_add FMap.lookup_empty.
+- move=> u; apply: gval_sound; apply/FFun.ffun_eq => k.
+  rewrite gval_gmul gval_gone Vec.lookup_add FFun.lookup_empty.
   by move: (gval u !!! k) => a; ring.
-- move=> u; apply: gval_sound; apply/FMap.fmap_eq => k.
+- move=> u; apply: gval_sound; apply/FFun.ffun_eq => k.
   rewrite gval_gmul gval_ginv gval_gone Vec.lookup_add Vec.lookup_opp.
-  by rewrite FMap.lookup_empty; move: (gval u !!! k) => a; ring.
-- move=> g a b; apply: gval_sound; apply/FMap.fmap_eq => k.
+  by rewrite FFun.lookup_empty; move: (gval u !!! k) => a; ring.
+- move=> g a b; apply: gval_sound; apply/FFun.ffun_eq => k.
   rewrite !gval_exp fval_mul !Vec.lookup_scale.
   by move: (gval g !!! k) (fval a) (fval b) => x y z; ring.
-- move=> g a b; apply: gval_sound; apply/FMap.fmap_eq => k.
+- move=> g a b; apply: gval_sound; apply/FFun.ffun_eq => k.
   rewrite gval_gmul !gval_exp fval_add Vec.lookup_add !Vec.lookup_scale.
   by move: (gval g !!! k) (fval a) (fval b) => x y z; ring.
-- move=> g; apply: gval_sound; apply/FMap.fmap_eq => k.
+- move=> g; apply: gval_sound; apply/FFun.ffun_eq => k.
   rewrite gval_exp fval_one Vec.lookup_scale.
   by move: (gval g !!! k) => x; ring.
-- move=> u v x; apply: gval_sound; apply/FMap.fmap_eq => k.
+- move=> u v x; apply: gval_sound; apply/FFun.ffun_eq => k.
   rewrite gval_exp !gval_gmul !gval_exp Vec.lookup_scale !Vec.lookup_add.
   rewrite !Vec.lookup_scale.
   by move: (gval u !!! k) (gval v !!! k) (fval x) => a b c; ring.
@@ -298,7 +298,7 @@ Proof. by move=> nz e; apply: nz; rewrite /fval e -/(fval PZero) fval_zero. Qed.
 
 (** Nonzero polynomials over normal atoms evaluate to units. *)
 Lemma poly_unit p :
-  p ≠ Poly.zero → (∀ m x, m ∈ Poly.car p → x ∈ m → wf_atom x) →
+  p ≠ Poly.zero → (∀ m x, m ∈ Poly.monos p → x ∈ m → wf_atom x) →
   PMul (encode_poly p) (PInv (encode_poly p)) ∼ POne.
 Proof.
 move=> np h; apply: E_mul_inv; apply: fval_neq0.

@@ -5,7 +5,8 @@
     monomial and [{[+ x; x; y +]}] is [x²y].  A polynomial [poly T] wraps a
     signed multiset of monomials ([SMS.sms (MSet.mset T)]): the signed
     multiplicity of a monomial is its coefficient ([coeff]), and equality is
-    Leibniz ([coeff_inj]) and decidable.
+    Leibniz ([coeff_inj]) and decidable.  [monos p] lists the monomials with a
+    nonzero coefficient and [vars p] the variables occurring in them.
 
     [add] and [opp] are the group operations of the signed multiset, and [mul]
     multiplies every monomial of one polynomial by every monomial of the other
@@ -348,6 +349,9 @@ lock Definition lcx x p : poly := coeffx x (deg x p) p.
 
 lock Definition vars p : list T := remove_dups (elements (car p) ≫= elements).
 
+(** The monomials of [p], those with a nonzero coefficient. *)
+lock Definition monos p : list (MSet.mset T) := remove_dups (elements (car p)).
+
 Lemma vpowE x k : vpow x k = MSet.of_list (replicate k x).
 Proof. by rewrite [vpow]unlock. Qed.
 
@@ -363,10 +367,24 @@ Proof. by rewrite [coeffx]unlock. Qed.
 Lemma varsE p : vars p = remove_dups (elements (car p) ≫= elements).
 Proof. by rewrite [vars]unlock. Qed.
 
-Lemma elem_of_vars x p : x ∈ vars p ↔ ∃ m, m ∈ car p ∧ x ∈ m.
+Lemma elem_of_monos m p : m ∈ monos p ↔ m ∈ car p.
+Proof. by rewrite [monos]unlock elem_of_remove_dups SMS.elem_of_elements. Qed.
+
+Lemma elem_of_monos_mono m n : m ∈ monos (mono n) ↔ m = n.
+Proof. by rewrite elem_of_monos car_mono SMS.elem_of_singleton. Qed.
+
+Lemma elem_of_monos_opp m p : m ∈ monos (opp p) ↔ m ∈ monos p.
 Proof.
-rewrite varsE elem_of_remove_dups list_elem_of_bind.
-split=> -[m [xm mp]]; exists m; split=> //; exact/SMS.elem_of_elements.
+by rewrite !elem_of_monos car_opp !SMS.elem_of_count SMS.count_inv; lia.
+Qed.
+
+Lemma elem_of_vars x p : x ∈ vars p ↔ ∃ m, m ∈ monos p ∧ x ∈ m.
+Proof.
+rewrite varsE elem_of_remove_dups list_elem_of_bind; split.
+- case=> m [xm mp]; exists m; split=> //.
+  exact/elem_of_monos/SMS.elem_of_elements.
+- case=> m [/elem_of_monos mp xm]; exists m; split=> //.
+  exact/SMS.elem_of_elements.
 Qed.
 
 Lemma lcxE x p : lcx x p = coeffx x (deg x p) p.
@@ -496,7 +514,7 @@ case: (first_neg q'); last by exists g.
 by exists (opp g); rewrite /= !mul_opp_l !mul_opp_r !opp_opp.
 Qed.
 
-Lemma elem_of_monos p m :
+#[local] Lemma elem_of_pos_neg_elements p m :
   m ∈ elements (SMS.pos (car p) ⊎ SMS.neg (car p)) ↔ m ∈ car p.
 Proof.
 by rewrite MSet.elem_of_elements MSet.elem_of_disj_union SMS.elem_of_pos_neg.
@@ -510,11 +528,11 @@ Proof.
 move=> np; rewrite [first_neg]unlock.
 case E: (MSet.grlex_min _) => [m|].
 - have [ml hm] := MSet.grlex_min_spec _ _ E.
-  exists m; split; first exact/elem_of_monos.
-  by split=> // n /elem_of_monos; exact: hm.
+  exists m; split; first exact/elem_of_pos_neg_elements.
+  by split=> // n /elem_of_pos_neg_elements; exact: hm.
 - exfalso; apply: np; apply: car_inj; rewrite car_zero.
   apply: SMS.count_inj => m; rewrite SMS.count_empty.
-  apply: SMS.not_elem_of_count => /elem_of_monos.
+  apply: SMS.not_elem_of_count => /elem_of_pos_neg_elements.
   by rewrite (MSet.grlex_min_None _ E) => /elem_of_nil.
 Qed.
 
@@ -660,8 +678,8 @@ Qed.
 
 Lemma vars_one x : x ∉ vars one.
 Proof.
-move=> /elem_of_vars [m []]; rewrite oneE car_mono.
-by move=> /SMS.elem_of_singleton -> xm; case: (MSet.not_elem_of_empty _ xm).
+move=> /elem_of_vars [m []]; rewrite oneE elem_of_monos_mono => -> xm.
+by case: (MSet.not_elem_of_empty _ xm).
 Qed.
 
 Lemma coeff_mono_mul_in m n q : coeff (m ⊎ n) (mul (mono m) q) = coeff n q.
@@ -765,12 +783,15 @@ Lemma elem_of_vars_map f p y :
   (∀ a b, f a = f b → a = b) →
   y ∈ vars (map f p) ↔ ∃ x, y = f x ∧ x ∈ vars p.
 Proof.
-move=> finj; rewrite elem_of_vars car_map; split.
-- case=> _ [/SMS.elem_of_map [m [-> mp]] /MSet.elem_of_map [x [-> xm]]].
-  by exists x; split=> //; apply/elem_of_vars; exists m.
-- case=> x [-> /elem_of_vars [m [mp xm]]]; exists (MSet.map f m).
-  split; last by apply/MSet.elem_of_map; exists x.
-  apply/SMS.elem_of_count; rewrite SMS.count_map_inj; last first.
+move=> finj.
+have E m : m ∈ monos (map f p) ↔ m ∈ SMS.map (MSet.map f) (car p).
+  by rewrite elem_of_monos car_map.
+rewrite elem_of_vars; split.
+- case=> _ [/E /SMS.elem_of_map [m [-> mp]] /MSet.elem_of_map [x [-> xm]]].
+  by exists x; split=> //; apply/elem_of_vars; exists m; rewrite elem_of_monos.
+- case=> x [-> /elem_of_vars [m [/elem_of_monos mp xm]]].
+  exists (MSet.map f m); split; last by apply/MSet.elem_of_map; exists x.
+  apply/E/SMS.elem_of_count; rewrite SMS.count_map_inj; last first.
     exact/SMS.elem_of_count.
   move=> X Y e; apply: MSet.count_inj => z.
   by rewrite -(MSet.count_map_inj f z X finj) e MSet.count_map_inj.
@@ -824,10 +845,10 @@ Lemma map_id_ext {T : Type}
     `{EqDecision T, Lexico T, !StrictOrder (@lexico T _),
       !TrichotomyT (@lexico T _)}
     (f : T → T) (p : poly T) :
-  (∀ m x, m ∈ car p → x ∈ m → f x = x) → map f p = p.
+  (∀ m x, m ∈ monos p → x ∈ m → f x = x) → map f p = p.
 Proof.
 move=> fp; apply: car_inj; rewrite car_map.
-apply: SMS.map_id_ext => m m_s.
+apply: SMS.map_id_ext => m /elem_of_monos m_s.
 rewrite -[RHS]MSet.of_list_elements [MSet.map]unlock; congr MSet.of_list.
 rewrite -[RHS]list_fmap_id; apply: list_fmap_ext => i x hx.
 apply: (fp m x m_s); rewrite -MSet.elem_of_elements.
@@ -916,13 +937,13 @@ Lemma eval_one radd rO ropp rmul rI f :
 Proof. by rewrite oneE eval_mono MSet.eval_empty. Qed.
 
 Lemma eval_ind (P : U → Prop) radd rO ropp rmul rI f p :
-  P rO → P rI → (∀ m x, m ∈ car p → x ∈ m → P (f x)) →
+  P rO → P rI → (∀ m x, m ∈ monos p → x ∈ m → P (f x)) →
   (∀ a b, P a → P b → P (radd a b)) → (∀ a, P a → P (ropp a)) →
   (∀ a b, P a → P b → P (rmul a b)) →
   P (eval radd rO ropp rmul rI f p).
 Proof.
 move=> P0 P1 Pf Padd Popp Pmul; rewrite evalE.
-apply: SMS.eval_ind => // m mp.
+apply: SMS.eval_ind => // m /elem_of_monos mp.
 by apply: MSet.eval_ind => // x xm; exact: Pf mp xm.
 Qed.
 
@@ -998,9 +1019,9 @@ by apply: SMS.eval_ext => m _; exact: (comm rmul).
 Qed.
 
 Lemma eval_ext f g p :
-  (∀ m x, m ∈ car p → x ∈ m → f x ≈ g x) → ev f p ≈ ev g p.
+  (∀ m x, m ∈ monos p → x ∈ m → f x ≈ g x) → ev f p ≈ ev g p.
 Proof.
-move=> h; rewrite !evalE; apply: SMS.eval_ext => m mp.
+move=> h; rewrite !evalE; apply: SMS.eval_ext => m /elem_of_monos mp.
 by apply: MSet.eval_ext => x xm; exact: h mp xm.
 Qed.
 
@@ -1015,12 +1036,12 @@ Lemma eval_hom {T : Type} `{EqDecision T, Lexico T}
     (rmul' : U' → U' → U') (f : T → U) (g : T → U') (p : poly T) :
   (∀ a b, h (radd a b) = radd' (h a) (h b)) → (∀ a, h (ropp a) = ropp' (h a)) →
   (∀ a b, h (rmul a b) = rmul' (h a) (h b)) →
-  (∀ m x, m ∈ car p → x ∈ m → h (f x) = g x) →
+  (∀ m x, m ∈ monos p → x ∈ m → h (f x) = g x) →
   h (eval radd rO ropp rmul rI f p) =
   eval radd' (h rO) ropp' rmul' (h rI) g p.
 Proof.
 move=> hadd hopp hmul hf; rewrite !evalE.
-apply: SMS.eval_hom => // m mp.
+apply: SMS.eval_hom => // m /elem_of_monos mp.
 by apply: MSet.eval_hom => // x xm; exact: hf mp xm.
 Qed.
 

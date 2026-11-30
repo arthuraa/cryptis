@@ -4,7 +4,7 @@ From mathcomp Require Import ssreflect.
 From Stdlib Require Import ZArith.ZArith Lia.
 From stdpp Require Import sorting gmap.
 From cryptis.lib Require Import list_sort mathcomp_compat mset sms.
-From cryptis.lib Require Import fmap poly poly_gcd frac vec.
+From cryptis.lib Require Import ffun poly poly_gcd frac vec.
 From iris.heap_lang Require locations.
 From iris.heap_lang Require Import notation.
 From iris.heap_lang Require Import primitive_laws.
@@ -397,7 +397,7 @@ Qed.
 (** The atoms of an exponent are the variables of its fraction. *)
 Definition atoms t : list term := Frac.vars (to_frac t).
 
-Lemma elem_of_pre_frac_vars y t :
+#[local] Lemma elem_of_pre_frac_vars y t :
   y ∈ Frac.vars (pre_frac t) ↔ ∃ x, y = unfold_term x ∧ x ∈ atoms t.
 Proof.
 rewrite /atoms /Frac.vars num_pre_frac den_pre_frac elem_of_app.
@@ -408,7 +408,8 @@ split.
 - by case=> x [-> /elem_of_app [xv|xv]]; [left|right]; exists x.
 Qed.
 
-Lemma elem_of_atoms x t : x ∈ atoms t ↔ unfold_term x ∈ Frac.vars (pre_frac t).
+#[local] Lemma elem_of_atoms x t :
+  x ∈ atoms t ↔ unfold_term x ∈ Frac.vars (pre_frac t).
 Proof.
 rewrite elem_of_pre_frac_vars; split; first by move=> xt; exists x.
 by case=> y [/unfold_term_inj ->].
@@ -424,11 +425,12 @@ Qed.
 Lemma atoms_atom t x : negb (is_mod t) → x ∈ atoms t ↔ x = t.
 Proof.
 move=> nt; rewrite /atoms (to_frac_Nmod _ nt) Frac.varE /Frac.vars elem_of_app.
-rewrite !Poly.elem_of_vars Frac.car_num_var Frac.car_den_of_poly; split.
-- case=> -[m [/SMS.elem_of_singleton -> xm]].
+rewrite !Poly.elem_of_vars Frac.num_of_poly Frac.den_of_poly Poly.varE.
+rewrite Poly.oneE; split.
+- case=> -[m [/Poly.elem_of_monos_mono -> xm]].
     exact/MSet.elem_of_singleton.
   by case: (MSet.not_elem_of_empty _ xm).
-- move=> ->; left; exists {[+ t +]}; split; first exact/SMS.elem_of_singleton.
+- move=> ->; left; exists {[+ t +]}; split; first exact/Poly.elem_of_monos_mono.
   exact/MSet.elem_of_singleton.
 Qed.
 
@@ -612,35 +614,24 @@ by rewrite unfold_TExp PreTerm.to_vec_exp // Vec.lookup_scale
   unfold_to_frac.
 Qed.
 
-#[local] Lemma wf_of_frac_pre_vec t (k : PreTerm.pre_term) :
-  PreTerm.wf (PreTerm.of_frac (pre_vec t !!! k)).
-Proof.
-case: (decide (pre_vec t !!! k = Frac.zero)) => [->|nz].
-  by apply: PreTerm.wf_of_frac; exact: Frac.all_vars_zero.
-have [_ [_ ar]] := PreTerm.wf_to_vec _ (wf_unfold_term t) k nz.
-exact: PreTerm.wf_of_frac.
-Qed.
-
 (** The exponent of the base [k] in [t]. *)
 Definition log k t : term :=
-  fold_term (PreTerm.of_frac (pre_vec t !!! unfold_term k)).
+  fold_term (PreTerm.log (unfold_term k) (unfold_term t)).
+
+Lemma unfold_log k t :
+  unfold_term (log k t) = PreTerm.log (unfold_term k) (unfold_term t).
+Proof. by rewrite /log fold_termK //; exact: PreTerm.wf_log. Qed.
 
 #[local] Lemma pre_frac_log k t :
   pre_frac (log k t) = pre_vec t !!! unfold_term k.
-Proof.
-rewrite /log fold_termK; last exact: wf_of_frac_pre_vec.
-case: (decide (pre_vec t !!! unfold_term k = Frac.zero)) => [->|nz].
-  by apply: PreTerm.to_frac_of_frac; exact: Frac.all_vars_zero.
-have [_ [_ ar]] := PreTerm.wf_to_vec _ (wf_unfold_term t) _ nz.
-exact: PreTerm.to_frac_of_frac.
-Qed.
+Proof. by rewrite unfold_log PreTerm.to_frac_log. Qed.
 
-Lemma to_vec_log k t :
+#[local] Lemma to_vec_log k t :
   pre_vec t !!! unfold_term k = Frac.map unfold_term (to_frac (log k t)).
 Proof. by rewrite unfold_to_frac pre_frac_log. Qed.
 
 (** The bases at which [t] has a nonzero logarithm. *)
-Definition bases t : gset term := set_map fold_term (FMap.supp (pre_vec t)).
+Definition bases t : gset term := set_map fold_term (FFun.supp (pre_vec t)).
 
 Lemma elem_of_bases k t : k ∈ bases t ↔ to_frac (log k t) ≠ Frac.zero.
 Proof.
@@ -650,11 +641,11 @@ have E : to_frac (log k t) ≠ Frac.zero ↔
     by apply: (Frac.map_inj _ unfold_term_inj); rewrite e Frac.map_zero.
   by rewrite e Frac.map_zero.
 rewrite /bases E elem_of_map; split.
-- move=> [pk [-> /FMap.elem_of_supp nz]].
+- move=> [pk [-> /FFun.elem_of_supp nz]].
   have [wk _] := PreTerm.wf_to_vec _ (wf_unfold_term t) _ nz.
   by rewrite fold_termK.
 - move=> nz; exists (unfold_term k); split; first by rewrite unfold_termK.
-  exact/FMap.elem_of_supp.
+  exact/FFun.elem_of_supp.
 Qed.
 
 (** *** Fundamental laws of logarithms
@@ -663,7 +654,7 @@ Qed.
 
 Lemma log_inj t1 t2 : (∀ k, log k t1 = log k t2) → t1 = t2.
 Proof.
-move=> e; apply: pre_vec_inj; apply/FMap.fmap_eq => k.
+move=> e; apply: pre_vec_inj; apply/FFun.ffun_eq => k.
 case: (decide (PreTerm.wf k)) => [wk|nk].
   by rewrite -(fold_termK _ wk) -!pre_frac_log e.
 have z t : pre_vec t !!! k = Frac.zero.
@@ -675,7 +666,7 @@ Qed.
 Lemma to_frac_log_TGOne k : to_frac (log k TGOne) = Frac.zero.
 Proof.
 apply: (Frac.map_inj unfold_term unfold_term_inj).
-rewrite unfold_to_frac pre_frac_log pre_vec_TGOne FMap.lookup_empty.
+rewrite unfold_to_frac pre_frac_log pre_vec_TGOne FFun.lookup_empty.
 by rewrite Frac.map_zero.
 Qed.
 
@@ -711,7 +702,7 @@ Proof.
 rewrite is_dh_unfold => G.
 apply: (Frac.map_inj unfold_term unfold_term_inj).
 rewrite unfold_to_frac pre_frac_log (PreTerm.to_vec_Ndh _ G).
-rewrite FMap.lookup_singleton.
+rewrite FFun.lookup_singleton.
 case: (bool_decide_reflect (u = k)) => [->|ne].
   by rewrite bool_decide_eq_true_2 // Frac.map_one.
 have ne' : unfold_term k ≠ unfold_term u.

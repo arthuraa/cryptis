@@ -780,22 +780,22 @@ Add Ring kf_pring : (Poly.poly_ring_theory (T := term)).
 
 #[local] Lemma lin_parts (r A : tfrac) (Q S : Poly.poly term) y :
   Frac.all_vars (λ z, z ≠ y) A →
-  (∀ m, m ∈ Poly.car Q → y ∉ m) → (∀ m, m ∈ Poly.car S → y ∉ m) →
+  (∀ m, m ∈ Poly.monos Q → y ∉ m) → (∀ m, m ∈ Poly.monos S → y ∉ m) →
   r = Frac.mul (Frac.add A (Frac.mul Q (Poly.var y))) S →
-  (∀ m, m ∈ Poly.car (Frac.den r) → y ∉ m) ∧
-  (∀ ρ, ρ ∈ Poly.car (Q * (S * Frac.den r))%P →
-        ({[+ y +]} ⊎ ρ) ∈ Poly.car (Frac.num r)) ∧
+  (∀ m, m ∈ Poly.monos (Frac.den r) → y ∉ m) ∧
+  (∀ ρ, ρ ∈ Poly.monos (Q * (S * Frac.den r))%P →
+        ({[+ y +]} ⊎ ρ) ∈ Poly.monos (Frac.num r)) ∧
   ∃ P0, Frac.of_poly P0 = Frac.mul A (S * Frac.den r)%P ∧
-        ∀ ρ, ρ ∈ Poly.car P0 → ρ ∈ Poly.car (Frac.num r).
+        ∀ ρ, ρ ∈ Poly.monos P0 → ρ ∈ Poly.monos (Frac.num r).
 Proof.
 move=> hA hQ hS er.
 set D := Frac.den r; set Nn := Frac.num r.
 have nD : D ≠ Poly.zero := Frac.den_neq0 r.
 have no1 p : y ∉ Poly.vars (Frac.den (Frac.of_poly p)).
   rewrite Frac.den_of_poly Poly.oneE => /Poly.elem_of_vars [n [+ yn]].
-  rewrite Poly.car_mono => /SMS.elem_of_singleton en; rewrite en in yn.
+  rewrite Poly.elem_of_monos_mono => en; rewrite en in yn.
   by case: (MSet.not_elem_of_empty _ yn).
-have Dfree : ∀ m, m ∈ Poly.car D → y ∉ m.
+have Dfree : ∀ m, m ∈ Poly.monos D → y ∉ m.
   move=> m mD ym.
   have yD : y ∈ Poly.vars (Frac.den r) by apply/Poly.elem_of_vars; exists m.
   rewrite er in yD.
@@ -804,12 +804,12 @@ have Dfree : ∀ m, m ∈ Poly.car D → y ∉ m.
   - have := proj1 (Frac.all_vars_iff _ _) hA y.
     by apply; rewrite // /Frac.vars; apply/elem_of_app; right.
   - by move: yQ; rewrite -Frac.of_poly_mul; apply: no1.
-have poly_free p : (∀ m, m ∈ Poly.car p → y ∉ m) →
+have poly_free p : (∀ m, m ∈ Poly.monos p → y ∉ m) →
     Frac.all_vars (λ z, z ≠ y) (Frac.of_poly p).
   move=> hp m x [mp|mp] xm ex; subst x.
   - by move: mp; rewrite Frac.num_of_poly => /hp.
-  - move: mp; rewrite Frac.den_of_poly Poly.oneE Poly.car_mono.
-    move=> /SMS.elem_of_singleton em; rewrite em in xm.
+  - move: mp; rewrite Frac.den_of_poly Poly.oneE Poly.elem_of_monos_mono.
+    move=> em; rewrite em in xm.
     by case: (MSet.not_elem_of_empty _ xm).
 have nD' : Frac.of_poly D ≠ Frac.zero.
   move=> e; apply: nD; move/(f_equal Frac.num): e.
@@ -823,31 +823,35 @@ have eNP : Nn = (P0 + Poly.mono {[+ y +]} * P1)%P by rewrite /P0; ring.
 have eP0 : Frac.of_poly P0 = Frac.mul A (Frac.of_poly (S * D)%P).
   rewrite /P0 /P1 Frac.of_poly_add Frac.of_poly_opp !Frac.of_poly_mul eN er.
   by rewrite -Poly.varE; ring.
-have P0free : ∀ ρ, ρ ∈ Poly.car P0 → y ∉ ρ.
+have P0free : ∀ ρ, ρ ∈ Poly.monos P0 → y ∉ ρ.
   have : Frac.all_vars (λ z, z ≠ y) (Frac.of_poly P0).
     rewrite eP0; apply: Frac.all_vars_mul hA _.
     rewrite Frac.of_poly_mul; apply: Frac.all_vars_mul; exact: poly_free.
   move=> h ρ ρP yρ; apply: (h ρ y) => //; left; by rewrite Frac.num_of_poly.
 split=> //; split.
-  move=> ρ ρP1; apply/Poly.coeff_neq0_elem.
+  move=> ρ /Poly.elem_of_monos ρP1.
+  apply/Poly.elem_of_monos/Poly.coeff_neq0_elem.
   rewrite eNP Poly.coeff_add Poly.coeff_mono_mul_in.
   have -> : Poly.coeff ({[+ y +]} ⊎ ρ) P0 = 0%Z.
     case: (decide (Poly.coeff ({[+ y +]} ⊎ ρ) P0 = 0%Z)) => //.
-    move=> /Poly.coeff_neq0_elem /P0free []; apply/MSet.elem_of_disj_union.
+    move=> /Poly.coeff_neq0_elem /Poly.elem_of_monos /P0free [].
+    apply/MSet.elem_of_disj_union.
     by left; apply/MSet.elem_of_singleton.
   by rewrite Z.add_0_l; apply/Poly.coeff_neq0_elem.
-exists P0; split=> // ρ ρP; apply/Poly.coeff_neq0_elem.
+exists P0; split=> // ρ /Poly.elem_of_monos ρP.
+apply/Poly.elem_of_monos/Poly.coeff_neq0_elem.
 rewrite eNP Poly.coeff_add (Poly.coeff_mono_mul_out {[+ y +]} ρ _ y) ?Z.add_0_r.
 - exact/Poly.coeff_neq0_elem.
 - exact/MSet.elem_of_singleton.
-- exact: P0free.
+- by apply: P0free; apply/Poly.elem_of_monos.
 Qed.
 
-#[local] Lemma car_scalar (x m p : term) n :
-  n ∈ Poly.car (Poly.var x + Poly.var m * Poly.var p)%P →
+#[local] Lemma monos_scalar (x m p : term) n :
+  n ∈ Poly.monos (Poly.var x + Poly.var m * Poly.var p)%P →
   n = {[+ x +]} ∨ n = {[+ m +]} ⊎ {[+ p +]}.
 Proof.
-rewrite Poly.car_add !Poly.varE Poly.mul_mono !Poly.car_mono.
+rewrite Poly.elem_of_monos Poly.car_add !Poly.varE Poly.mul_mono.
+rewrite !Poly.car_mono.
 by case/SMS.elem_of_disj_union => /SMS.elem_of_singleton; tauto.
 Qed.
 
@@ -884,7 +888,7 @@ Qed.
 
 #[local] Lemma hmqv_K_log_peer t_a t_b (p_a x_a p_b a : nonce) P_a X_a X_b :
   negb (is_dh g) → t_a ≠ t_b → a = x_a ∨ a = p_a →
-  ∃ ν, ν ∈ Poly.car (Frac.num (to_frac (log g
+  ∃ ν, ν ∈ Poly.monos (Frac.num (to_frac (log g
             (hmqv_K t_a t_b p_a x_a P_a X_a (TExp g p_b) X_b)))) ∧
        {[+ TNonce a; TNonce p_b +]} ⊆ ν.
 Proof.
@@ -916,11 +920,11 @@ have er : r = Frac.mul (Frac.add (to_frac (log g X_b))
 have hA : Frac.all_vars (λ z, z ≠ y) (to_frac (log g X_b)).
   by apply: not_elem_of_atoms_frac; apply: log_small;
     exact: tsize_hmqv_m_lt.
-have hQ : ∀ m, m ∈ Poly.car (Poly.var ub) → y ∉ m.
-  move=> m; rewrite Poly.varE Poly.car_mono => /SMS.elem_of_singleton ->.
+have hQ : ∀ m, m ∈ Poly.monos (Poly.var ub) → y ∉ m.
+  move=> m; rewrite Poly.varE Poly.elem_of_monos_mono => ->.
   by move=> /MSet.elem_of_singleton; apply: hash_nonce.
-have hS : ∀ m, m ∈ Poly.car sp → y ∉ m.
-  move=> m /car_scalar [->|->].
+have hS : ∀ m, m ∈ Poly.monos sp → y ∉ m.
+  move=> m /monos_scalar [->|->].
   - by move=> /MSet.elem_of_singleton; apply: hash_nonce.
   - case/MSet.elem_of_disj_union => /MSet.elem_of_singleton e.
     + exact: yum e.
@@ -949,8 +953,9 @@ have dsp : 1 ≤ Poly.deg ua sp.
     rewrite /ua ea MSet.count_disj_union !MSet.count_singleton.
     by rewrite bool_decide_eq_false_2 ?bool_decide_eq_true_2.
 set ν := {[+ y +]} ⊎ ({[+ ub +]} ⊎ ρ').
-have νN : ν ∈ Poly.car (Frac.num r).
-  apply: Lin; rewrite Poly.varE Poly.car_mul_mono; apply/SMS.elem_of_count.
+have νN : ν ∈ Poly.monos (Frac.num r).
+  apply: Lin; rewrite Poly.elem_of_monos Poly.varE Poly.car_mul_mono.
+  apply/SMS.elem_of_count.
   rewrite (SMS.count_map_inj (λ n, {[+ ub +]} ⊎ n)).
   - exact/SMS.elem_of_count.
   - move=> m1 m2 e; apply: MSet.count_inj => z.
@@ -974,14 +979,14 @@ Qed.
 
 Lemma hmqv_K_log_mixed t_a t_b (p_a x_a p_b : nonce) P_a X_a X_b :
   negb (is_dh g) → t_a ≠ t_b →
-  ∃ ν, ν ∈ Poly.car (Frac.num (to_frac (log g
+  ∃ ν, ν ∈ Poly.monos (Frac.num (to_frac (log g
             (hmqv_K t_a t_b p_a x_a P_a X_a (TExp g p_b) X_b)))) ∧
        {[+ TNonce x_a; TNonce p_b +]} ⊆ ν.
 Proof. by move=> gD tab; apply: hmqv_K_log_peer => //; left. Qed.
 
 Lemma hmqv_K_log_static t_a t_b (p_a x_a p_b : nonce) P_a X_a X_b :
   negb (is_dh g) → t_a ≠ t_b →
-  ∃ ν, ν ∈ Poly.car (Frac.num (to_frac (log g
+  ∃ ν, ν ∈ Poly.monos (Frac.num (to_frac (log g
             (hmqv_K t_a t_b p_a x_a P_a X_a (TExp g p_b) X_b)))) ∧
        {[+ TNonce p_a; TNonce p_b +]} ⊆ ν.
 Proof. by move=> gD tab; apply: hmqv_K_log_peer => //; right. Qed.
@@ -990,7 +995,7 @@ Proof. by move=> gD tab; apply: hmqv_K_log_peer => //; right. Qed.
     its monomial [x_b⋅x_a] survives. *)
 Lemma hmqv_K_log_eph t_a t_b (p_a x_a p_b x_b : nonce) P_a X_a :
   negb (is_dh g) →
-  ∃ ν, ν ∈ Poly.car (Frac.num (to_frac (log g
+  ∃ ν, ν ∈ Poly.monos (Frac.num (to_frac (log g
             (hmqv_K t_a t_b p_a x_a P_a X_a (TExp g p_b) (TExp g x_b))))) ∧
        {[+ TNonce x_a; TNonce x_b +]} ⊆ ν.
 Proof.
@@ -1019,8 +1024,8 @@ have er : r = Frac.of_poly
 pose (ν := ({[+ uxb +]} ⊎ {[+ ux +]} : MSet.mset term)).
 have uxm : ux ≠ um.
   by move=> e; exact: (hash_nonce x_a t_a X_a (TExp g p_b) (eq_sym e)).
-assert (νN : ν ∈ Poly.car (Frac.num r)).
-  rewrite er Frac.num_of_poly; apply/Poly.coeff_neq0_elem.
+assert (νN : ν ∈ Poly.monos (Frac.num r)).
+  rewrite er Frac.num_of_poly; apply/Poly.elem_of_monos/Poly.coeff_neq0_elem.
   have -> : ((Poly.var uxb + Poly.var ub * Poly.var y) * sp)%P =
             (Poly.mul (Poly.mono {[+ uxb +]}) sp +
              Poly.mul (Poly.mono ({[+ ub +]} ⊎ {[+ y +]})) sp)%P.
