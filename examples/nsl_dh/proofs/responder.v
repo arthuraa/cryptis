@@ -192,13 +192,14 @@ iAssert (|={⊤}=> session ρ Resp si ∗ (compromised Resp si ∨ φ si Resp))%
   with "[c1 comp_token ready_token]" as "> [#sess res]".
 { iDestruct "inv_m3" as "[#p_gb|[#inv_m3 _]]".
   - iAssert (|={⊤}=> public skI ∨ public skR)%I with "[c1]" as "> #comp".
-    { iPoseProof (public_exp_inv_same (t1 := b) with "p_gb") as "[#p_b|H]";
-        first by rewrite (exps_TExp1 Nm_b) SMS.pos_singleton
-                         MSet.elem_of_singleton.
+    { iPoseProof (public_inv_same
+                    (@dh.log_TExp_single (TInt 0) (TNonce b) I Nm_b)
+                    (proj2 (MSet.elem_of_singleton _ _) eq_refl) with "p_gb")
+      as "[#p_b|H]".
       - iDestruct ("s_b" with "p_b") as "#f".
         by iMod (lc_fupd_elim_later_pers with "c1 f") as "#[]".
-      - iDestruct "H" as "(%t3 & _ & _ & #p)".
-        iPoseProof ("pred_b" $! t3 with "p") as "#ks".
+      - iDestruct "H" as "(%μ & _ & _ & #p)".
+        iPoseProof ("pred_b" $! _ with "p") as "#ks".
         iMod (lc_fupd_elim_later_pers with "c1 ks") as "#[comp _]".
         by iModIntro. }
     iMod (term_meta_set (nsl_dhN.@"compromised") true with "comp_token")

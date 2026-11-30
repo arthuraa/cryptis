@@ -575,6 +575,16 @@ have nr : r ≠ zero.
 by rewrite e deg_mul //; lia.
 Qed.
 
+Lemma over_elem vs p m x : over vs p → m ∈ Poly.monos p → x ∈ m → x ∈ vs.
+Proof.
+move=> o /Poly.elem_of_monos mp xm.
+case: (decide (x ∈ vs)) => // nx; exfalso.
+have cx : 0 < MSet.count x m by apply/MSet.elem_of_count.
+move: mp => /(proj2 (Poly.coeff_neq0_elem _ _)) mp.
+have := count_le_deg x m p mp.
+by rewrite (o x nx); lia.
+Qed.
+
 Lemma dvd_over vs p q : over vs q → q ≠ zero → dvd p q → over vs p.
 Proof.
 move=> oq nq d y yn; have := dvd_deg y p q nq d; rewrite oq //; lia.
@@ -1548,37 +1558,51 @@ apply: IH => n /elem_of_cons [->|hn]; apply: h; first by left.
 by right; right.
 Qed.
 
-Lemma content_sub p n : n ∈ car p → content p ⊆ n.
+Lemma content_sub p n : n ∈ Poly.monos p → content p ⊆ n.
 Proof.
-move=> hn; apply/MSet.subseteq_count => x; move: hn.
+move=> /Poly.elem_of_monos hn; apply/MSet.subseteq_count => x; move: hn.
 rewrite contentE -SMS.elem_of_elements; case: (elements (car p)) => [|m ms].
   by move=> /elem_of_nil.
 exact: foldr_meet_le.
 Qed.
 
-Lemma sub_content p m : p ≠ zero → (∀ n, n ∈ car p → m ⊆ n) → m ⊆ content p.
+Lemma sub_content p m :
+  p ≠ zero → (∀ n, n ∈ Poly.monos p → m ⊆ n) → m ⊆ content p.
 Proof.
 move=> np h; apply/MSet.subseteq_count => x; rewrite contentE.
 case E: (elements (car p)) => [|m0 ms].
   by case: np; apply: car_inj; rewrite car_zero; exact: SMS.elements_empty_inv.
 apply: foldr_meet_ge => n hn.
-have /MSet.subseteq_count := h n ltac:(by rewrite -SMS.elem_of_elements E).
+have /MSet.subseteq_count := h n
+  ltac:(by rewrite Poly.elem_of_monos -SMS.elem_of_elements E).
 by apply.
 Qed.
 
-Lemma unmonoK m p : (∀ n, n ∈ car p → m ⊆ n) → (mono m * div_mono m p)%P = p.
+Lemma count_content_ge x p k :
+  p ≠ zero → (∀ n, n ∈ Poly.monos p → k ≤ MSet.count x n) →
+  k ≤ MSet.count x (content p).
+Proof.
+move=> np h; rewrite contentE; case E: (elements (car p)) => [|m0 ms].
+  by case: np; apply: car_inj; rewrite car_zero; exact: SMS.elements_empty_inv.
+by apply: foldr_meet_ge => n hn; apply: h;
+  rewrite Poly.elem_of_monos -SMS.elem_of_elements E.
+Qed.
+
+Lemma unmonoK m p :
+  (∀ n, n ∈ Poly.monos p → m ⊆ n) → (mono m * div_mono m p)%P = p.
 Proof.
 move=> h; apply: car_inj.
 rewrite car_mul_mono car_div_mono SMS.map_map.
-apply: SMS.map_id_ext => n hn; apply: MSet.count_inj => x.
+apply: SMS.map_id_ext => n /Poly.elem_of_monos hn.
+apply: MSet.count_inj => x.
 rewrite MSet.count_disj_union MSet.count_difference.
 by have /MSet.subseteq_count := h n hn; move=> /(_ x); lia.
 Qed.
 
-Lemma dvd_mono_iff m p : dvd (mono m) p ↔ ∀ n, n ∈ car p → m ⊆ n.
+Lemma dvd_mono_iff m p : dvd (mono m) p ↔ ∀ n, n ∈ Poly.monos p → m ⊆ n.
 Proof.
 split; last by move=> h; exists (div_mono m p); rewrite unmonoK.
-move=> [r ->] n; rewrite car_mul_mono.
+move=> [r ->] n /Poly.elem_of_monos; rewrite car_mul_mono.
 move=> /SMS.elem_of_map [n' [-> _]].
 apply/MSet.subseteq_count => x; rewrite MSet.count_disj_union; lia.
 Qed.
@@ -1662,15 +1686,6 @@ move/(var_dvd_content _ _ nuq): (euclid _ _ _ cop h2).
 rewrite content_unit_part; exact: MSet.not_elem_of_empty.
 Qed.
 
-Lemma unit_part_mul p q : p ≠ zero → q ≠ zero →
-  unit_part (p * q)%P = (unit_part p * unit_part q)%P.
-Proof.
-move=> np nq.
-apply: (mul_cancel_l (mono (content (p * q)%P))); first exact: mono_neq0.
-rewrite content_unitK content_mul // -mul_mono.
-rewrite -{1}(content_unitK p) -{1}(content_unitK q); ring.
-Qed.
-
 Lemma content_opp p : content (- p)%P = content p.
 Proof.
 case: (decide (p = zero)) => [->|np].
@@ -1717,11 +1732,11 @@ Qed.
 Lemma vars_mul_sub p q y :
   y ∈ Poly.vars (p * q)%P → y ∈ Poly.vars p ∨ y ∈ Poly.vars q.
 Proof.
-move=> /Poly.elem_of_vars [m]; rewrite car_mul.
-case=> /SMS.elem_of_bind [m1 [m1p /SMS.elem_of_map [m2 [-> m2q]]]].
+move=> /Poly.elem_of_vars [m []] /Poly.elem_of_monos; rewrite car_mul.
+move=> /SMS.elem_of_bind [m1 [m1p /SMS.elem_of_map [m2 [-> m2q]]]].
 case/MSet.elem_of_disj_union=> ym; [left|right]; apply/Poly.elem_of_vars.
-- by exists m1.
-- by exists m2.
+- by exists m1; rewrite Poly.elem_of_monos.
+- by exists m2; rewrite Poly.elem_of_monos.
 Qed.
 
 Lemma vars_divisor g s y :
@@ -1731,45 +1746,33 @@ move=> ng ys.
 have o := over_quot _ g s (over_vars (g * s)%P) ng.
 case: (decide (y ∈ Poly.vars (g * s)%P)) => // yp.
 have d0 := o y yp.
-move/Poly.elem_of_vars: ys => [m [ms ym]].
+move/Poly.elem_of_vars: ys => [m [/Poly.elem_of_monos ms ym]].
 have := count_le_deg y m s (proj2 (coeff_neq0_elem m s) ms).
 have := proj1 (MSet.elem_of_count _ _) ym; lia.
 Qed.
 
 Lemma elem_of_content x (p : poly) :
-  x ∈ content p → ∃ m, m ∈ Poly.car p ∧ x ∈ m.
+  x ∈ content p → ∃ m, m ∈ Poly.monos p ∧ x ∈ m.
 Proof.
 case: (decide (p = Poly.zero)) => [->|np].
   by rewrite content_zero => h; case: (MSet.not_elem_of_empty _ h).
 move=> xc; destruct (elements (Poly.car p)) as [|m ms] eqn:E.
   by case: np; apply: Poly.car_inj; rewrite Poly.car_zero;
     exact: SMS.elements_empty_inv.
-have mp : m ∈ Poly.car p by rewrite -SMS.elem_of_elements E; left.
+have mp : m ∈ Poly.monos p.
+  by rewrite Poly.elem_of_monos -SMS.elem_of_elements E; left.
 by exists m; split=> //; apply: MSet.elem_of_subseteq xc;
   exact: content_sub.
 Qed.
 
 Lemma elem_of_unit_part x (p : poly) m :
-  m ∈ Poly.car (unit_part p) → x ∈ m →
-  ∃ m', m' ∈ Poly.car p ∧ x ∈ m'.
+  m ∈ Poly.monos (unit_part p) → x ∈ m →
+  ∃ m', m' ∈ Poly.monos p ∧ x ∈ m'.
 Proof.
-rewrite unit_partE car_div_mono.
+rewrite Poly.elem_of_monos unit_partE car_div_mono.
 move=> /SMS.elem_of_map [m' [-> mp]] /MSet.elem_of_difference h.
-by exists m'; split=> //; apply/MSet.elem_of_count; lia.
-Qed.
-
-Lemma content_vars (D : poly) y :
-  y ∈ content D → y ∈ Poly.vars D.
-Proof.
-move=> /elem_of_content [m [mD ym]].
-by apply/Poly.elem_of_vars; exists m.
-Qed.
-
-Lemma unit_part_vars (D : poly) y :
-  y ∈ Poly.vars (unit_part D) → y ∈ Poly.vars D.
-Proof.
-move=> yU; rewrite -(content_unitK D).
-apply: vars_divisor yU; exact: mono_neq0.
+exists m'; split; first exact/Poly.elem_of_monos.
+by apply/MSet.elem_of_count; lia.
 Qed.
 
 Lemma content_le_deg z (D : poly) :
@@ -1777,32 +1780,105 @@ Lemma content_le_deg z (D : poly) :
 Proof.
 move=> nD; have [δ [cδ _]] := deg_witness z D nD.
 have := count_le_deg z δ D cδ.
-have := proj1 (MSet.subseteq_count _ _)
-  (content_sub D δ (proj1 (Poly.coeff_neq0_elem _ _) cδ)) z.
+have δD : δ ∈ Poly.monos D by apply/Poly.elem_of_monos/Poly.coeff_neq0_elem.
+have := proj1 (MSet.subseteq_count _ _) (content_sub D δ δD) z.
 lia.
 Qed.
 
 Lemma over_intro vs p :
-  (∀ m x, m ∈ Poly.car p → x ∈ m → x ∈ vs) → over vs p.
+  (∀ m x, m ∈ Poly.monos p → x ∈ m → x ∈ vs) → over vs p.
 Proof.
 move=> h y yn; case: (decide (Poly.deg y p = 0)) => // nd; exfalso.
 have np : p ≠ Poly.zero by move=> e; apply: nd; rewrite e deg_zero.
 have [m [cm em]] := deg_witness y p np.
-apply: yn; apply: (h m); first exact/Poly.coeff_neq0_elem.
+apply: yn; apply: (h m); first exact/Poly.elem_of_monos/Poly.coeff_neq0_elem.
 apply/MSet.elem_of_count; lia.
 Qed.
 
-Lemma vars_split D y :
-  y ∈ Poly.vars D →
-  y ∈ content D ∨ y ∈ Poly.vars (unit_part D).
+End Gcd.
+
+(** The content and the unit part commute with renaming along an
+    injection. *)
+
+Section ContentMap.
+
+Context {T U : Type}.
+Context `{EqDecision T, Lexico T}
+  `{!StrictOrder (@lexico T _), !TrichotomyT (@lexico T _)}.
+Context `{EqDecision U, Lexico U}
+  `{!StrictOrder (@lexico U _), !TrichotomyT (@lexico U _)}.
+Context (f : T → U).
+Hypothesis finj : ∀ a b, f a = f b → a = b.
+
+#[local] Lemma map_difference m n :
+  MSet.map f (m ∖ n) = MSet.map f m ∖ MSet.map f n.
 Proof.
-move=> /Poly.elem_of_vars [m [mD ym]].
-move: mD; rewrite -{1}(content_unitK D) Poly.car_mul_mono.
-move=> /SMS.elem_of_map [n [em nZ]]; rewrite em in ym.
-case/MSet.elem_of_disj_union: ym => [yC|yn]; first by left.
-by right; apply/Poly.elem_of_vars; exists n.
+apply: MSet.count_inj => y; rewrite MSet.count_difference.
+case: (decide (y ∈ f <$> elements (m ⊎ n))).
+  by move=> /list_elem_of_fmap [x [-> _]]; rewrite !MSet.count_map_inj //
+    MSet.count_difference.
+move=> ny.
+have Z X : X ⊆ m ⊎ n → MSet.count y (MSet.map f X) = 0.
+  move=> sub; apply/MSet.not_elem_of_count => /MSet.elem_of_map [x [ex xX]].
+  apply: ny; apply/list_elem_of_fmap; exists x; split=> //.
+  apply/MSet.elem_of_elements; exact: MSet.elem_of_subseteq sub xX.
+have sm : m ⊆ m ⊎ n.
+  by apply/MSet.subseteq_count => z; rewrite MSet.count_disj_union; lia.
+have sn : n ⊆ m ⊎ n.
+  by apply/MSet.subseteq_count => z; rewrite MSet.count_disj_union; lia.
+have smn : m ∖ n ⊆ m ⊎ n.
+  apply/MSet.subseteq_count => z.
+  by rewrite MSet.count_difference MSet.count_disj_union; lia.
+by rewrite (Z _ sm) (Z _ sn) (Z _ smn).
 Qed.
 
-End Gcd.
+Lemma content_map p : content (Poly.map f p) = MSet.map f (content p).
+Proof.
+have ginj X Y : MSet.map f X = MSet.map f Y → X = Y.
+  exact: MSet.map_inj.
+case: (decide (p = zero)) => [->|np].
+  by rewrite Poly.map_zero !content_zero MSet.map_empty.
+have np' : Poly.map f p ≠ zero.
+  move=> e; apply: np; apply: (Poly.map_inj f _ _ finj).
+  by rewrite e Poly.map_zero.
+have mem n : n ∈ Poly.monos p → MSet.map f n ∈ Poly.monos (Poly.map f p).
+  rewrite !Poly.elem_of_monos Poly.car_map !SMS.elem_of_count.
+  by rewrite (SMS.count_map_inj _ _ _ ginj).
+assert (∃ n0, n0 ∈ Poly.monos p) as [n0 n0p].
+  destruct (elements (car p)) as [|n0 ns] eqn:E.
+    by case: np; apply: car_inj; rewrite car_zero;
+      exact: SMS.elements_empty_inv.
+  by exists n0; rewrite Poly.elem_of_monos -SMS.elem_of_elements E; left.
+apply: MSet.count_inj => y; apply: Nat.le_antisymm.
+- case: (decide (y ∈ f <$> elements n0)) => [|ny].
+    move=> /list_elem_of_fmap [x [-> _]].
+    rewrite MSet.count_map_inj //; apply: (count_content_ge _ _ _ np) => n nr.
+    rewrite -(MSet.count_map_inj f x n finj).
+    by have /MSet.subseteq_count := content_sub _ _ (mem n nr); apply.
+  have z : MSet.count y (MSet.map f n0) = 0.
+    apply/MSet.not_elem_of_count => /MSet.elem_of_map [x [ex xn]].
+    by apply: ny; apply/list_elem_of_fmap; exists x.
+  by have /MSet.subseteq_count /(_ y) := content_sub _ _ (mem n0 n0p); lia.
+- apply: (count_content_ge _ _ _ np') => n' /Poly.elem_of_monos.
+  rewrite Poly.car_map => /SMS.elem_of_map [n [-> /Poly.elem_of_monos nr]].
+  have sub := content_sub _ _ nr.
+  have -> : n = content p ⊎ (n ∖ content p).
+    apply: MSet.count_inj => z.
+    rewrite MSet.count_disj_union MSet.count_difference.
+    by have /MSet.subseteq_count /(_ z) := sub; lia.
+  rewrite MSet.map_disj_union MSet.count_disj_union; lia.
+Qed.
+
+Lemma div_mono_map m p :
+  Poly.map f (div_mono m p) = div_mono (MSet.map f m) (Poly.map f p).
+Proof.
+apply: Poly.car_inj; rewrite Poly.car_map !car_div_mono Poly.car_map.
+rewrite !SMS.map_map; apply: SMS.map_ext => n _; exact: map_difference.
+Qed.
+
+Lemma unit_part_map p : unit_part (Poly.map f p) = Poly.map f (unit_part p).
+Proof. by rewrite !unit_partE content_map div_mono_map. Qed.
+
+End ContentMap.
 
 End PolyGcd.

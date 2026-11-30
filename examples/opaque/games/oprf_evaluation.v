@@ -117,10 +117,9 @@ wp_eq_term Hy.
     iApply (term_meta_token with "tok_p used"). solve_ndisj. }
   iEval (rewrite public_of_list /=) in "p".
   iDestruct "p" as "(_ & p & _)".
-  have Nx : negb (is_exp (hash_result "H" p)) by [].
-  have Nm : negb (is_gmul (hash_result "H" p)) by [].
+  have Nd : negb (is_dh (hash_result "H" p)) by [].
   (* [k_s] only consents to the bases the server logged. *)
-  iPoseProof (public_oprf pw _ Nx Nm with "s_k e_k p") as "q".
+  iPoseProof (public_oprf pw _ Nd with "s_k e_k p") as "q".
   wp_pures.
   iDestruct "q" as "[st | q]".
   + by iDestruct (file_secret_stolen with "s_file st") as "[]".

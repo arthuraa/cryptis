@@ -36,7 +36,7 @@ Definition secret_part m : MSet.mset T :=
 Definition public_part m : MSet.mset T :=
   MSet.bind (λ x, if pub x then {[+ x +]} else ∅) m.
 
-Definition over_pub p := ∀ m x, m ∈ car p → x ∈ m → pub x.
+Definition over_pub p := ∀ m x, m ∈ monos p → x ∈ m → pub x.
 
 lock Definition restrict σ p : poly :=
   mk (SMS.bind (λ m, if bool_decide (secret_part m = σ) then {[+ m +]} else ∅)
@@ -114,20 +114,20 @@ case: bool_decide_reflect => _; rewrite ?SMS.count_singleton ?SMS.count_empty.
 Qed.
 
 Lemma restrict_neq0 σ p :
-  restrict σ p ≠ zero ↔ ∃ m, m ∈ car p ∧ secret_part m = σ.
+  restrict σ p ≠ zero ↔ ∃ m, m ∈ monos p ∧ secret_part m = σ.
 Proof.
 split.
 - move=> nz.
   case: (decide (Exists (λ m, secret_part m = σ) (elements (car p)))).
     case/Exists_exists=> m [mp e]; exists m; split=> //.
-    by apply/SMS.elem_of_elements; apply/list_elem_of_In.
+    by apply/elem_of_monos/SMS.elem_of_elements; apply/list_elem_of_In.
   move=> no; case: nz; apply: coeff_inj => m.
   rewrite coeff_restrict coeff_zero.
   case: bool_decide_reflect => // e.
   case: (decide (coeff m p = 0%Z)) => // /coeff_neq0_elem mp.
   case: no; apply/Exists_exists; exists m; split=> //.
   by apply/list_elem_of_In; apply/SMS.elem_of_elements.
-- case=> m [mp e] /(f_equal (coeff m)).
+- case=> m [/elem_of_monos mp e] /(f_equal (coeff m)).
   rewrite coeff_restrict coeff_zero bool_decide_eq_true_2 //.
   by move/coeff_neq0_elem: mp.
 Qed.
@@ -143,7 +143,7 @@ Lemma restrict_mul_pub σ d p :
 Proof.
 move=> hd; apply: car_inj.
 rewrite !car_restrict !car_mul !car_restrict SMS.bind_bind.
-apply: SMS.bind_ext => m md /=.
+apply: SMS.bind_ext => m /elem_of_monos md /=.
 rewrite SMS.bind_map SMS.map_bind; apply: SMS.bind_ext => n _ /=.
 have -> : secret_part (m ⊎ n) = secret_part n.
   by rewrite secret_part_disj_union (secret_part_pub m (λ x, hd m x md))
@@ -162,18 +162,21 @@ move: E; rewrite nr (right_absorb zero mul) => /PolyGcd.domain [] //.
 Qed.
 
 Lemma restrict_mul_mono σ m p :
-  restrict σ (mono m * p)%P ≠ zero → ∃ n, n ∈ car p ∧
+  restrict σ (mono m * p)%P ≠ zero → ∃ n, n ∈ monos p ∧
     secret_part m ⊎ secret_part n = σ.
 Proof.
-move=> /restrict_neq0 [ν [νp e]]; move: νp; rewrite car_mul_mono.
-move=> /SMS.elem_of_map [n [Eν np]].
-by exists n; split=> //; rewrite -secret_part_disj_union -Eν.
+move=> /restrict_neq0 [ν [/elem_of_monos νp e]]; move: νp.
+rewrite car_mul_mono => /SMS.elem_of_map [n [Eν np]].
+exists n; split; first exact/elem_of_monos.
+by rewrite -secret_part_disj_union -Eν.
 Qed.
 
 Lemma over_pub_mul d d' : over_pub d → over_pub d' → over_pub (d * d')%P.
 Proof.
-move=> hd hd' m x; rewrite car_mul => /SMS.elem_of_bind [m1 [m1d]].
-move=> /SMS.elem_of_map [m2 [-> m2d]] /MSet.elem_of_disj_union [].
+move=> hd hd' m x /elem_of_monos.
+rewrite car_mul => /SMS.elem_of_bind [m1 [/elem_of_monos m1d]].
+move=> /SMS.elem_of_map [m2 [-> /elem_of_monos m2d]].
+move=> /MSet.elem_of_disj_union [].
 - exact: hd m1d.
 - exact: hd' m2d.
 Qed.

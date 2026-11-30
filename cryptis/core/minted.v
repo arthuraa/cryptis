@@ -6,7 +6,7 @@ From iris.algebra Require Import functions.
 From iris.base_logic.lib Require Import saved_prop invariants.
 From iris.heap_lang Require Import notation proofmode.
 From cryptis Require Import lib.
-From cryptis.lib Require Import sms frac.
+From cryptis.lib Require Import sms poly frac.
 From cryptis.core Require Import term.
 
 Set Implicit Arguments.
@@ -42,7 +42,8 @@ Proof. by rewrite unlock nonces_of_termE big_sepS_empty. Qed.
 Lemma minted_TPair t1 t2 : minted (TPair t1 t2) ⊣⊢ minted t1 ∧ minted t2.
 Proof. by rewrite unlock nonces_of_termE !big_sepS_union_pers. Qed.
 
-Lemma minted_TNonce a : minted (TNonce a) ⊣⊢ meta (nonce_loc a) (nroot.@"minted") ().
+Lemma minted_TNonce a :
+  minted (TNonce a) ⊣⊢ meta (nonce_loc a) (nroot.@"minted") ().
 Proof. by rewrite unlock nonces_of_termE big_sepS_singleton. Qed.
 
 Lemma minted_TKey kt t : minted (TKey kt t) ⊣⊢ minted t.
@@ -60,107 +61,34 @@ Proof. by rewrite unlock nonces_of_termE. Qed.
 Lemma minted_TGInv t : minted (TGInv t) ⊣⊢ minted t.
 Proof. by rewrite unlock nonces_of_termE. Qed.
 
-Lemma minted_TMul s :
-  (∀ u, u ∈ s → negb (is_mod u)) ->
-  minted (TMul s) ⊣⊢ [∗ list] t ∈ elements s, minted t.
+Lemma minted_TOpp t : minted (TOpp t) ⊣⊢ minted t.
+Proof. by rewrite unlock nonces_of_termE. Qed.
+
+Lemma all_minted_TMul t1 t2 : minted t1 ∧ minted t2 ⊢ minted (TMul t1 t2).
 Proof.
-move => ic.
-rewrite unlock (nonces_of_term_TMul ic).
-by rewrite big_sepS_union_list_pers big_sepL_fmap.
+rewrite unlock !big_sepS_forall; iIntros "[H1 H2]" (l) "%l_in".
+move: l_in => /nonces_of_term_TMul_subseteq /elem_of_union [?|?].
+- by iApply "H1".
+- by iApply "H2".
 Qed.
 
-Lemma minted_base_exps t :
-  minted t ⊣⊢
-  minted (base t) ∧ [∗ list] t' ∈ elements (exps t), minted t'.
+Lemma all_minted_TSum t1 t2 : minted t1 ∧ minted t2 ⊢ minted (TSum t1 t2).
 Proof.
-rewrite unlock (nonces_of_term_base_exps t) big_sepS_union_pers.
-by rewrite big_sepS_union_list_pers big_sepL_fmap.
+rewrite unlock !big_sepS_forall; iIntros "[H1 H2]" (l) "%l_in".
+move: l_in => /nonces_of_term_TSum_subseteq /elem_of_union [?|?].
+- by iApply "H1".
+- by iApply "H2".
 Qed.
 
-Lemma all_minted_TMul s :
-  ([∗ list] t ∈ elements s, minted t) ⊢ minted (TMul s).
-Proof.
-rewrite unlock !big_sepS_forall.
-iIntros "Hts" (l) "%l_in".
-have /elem_of_subseteq in_nonces := @nonces_of_term_TMul_subseteq s.
-move: l_in => /(in_nonces l); rewrite elem_of_union_list.
-case => _ [] /list_elem_of_fmap [] t' [] -> ??.
-rewrite big_sepL_elem_of // big_sepS_forall.
-by iApply "Hts".
-Qed.
+Lemma minted_TGOne : ⊢ minted TGOne.
+Proof. by rewrite unlock nonces_of_term_TGOne big_sepS_empty. Qed.
 
-Lemma all_minted_TSum s :
-  ([∗ list] t ∈ elements s, minted t) ⊢ minted (TSum s).
+Lemma all_minted_TGMul t1 t2 : minted t1 ∧ minted t2 ⊢ minted (TGMul t1 t2).
 Proof.
-rewrite unlock !big_sepS_forall.
-iIntros "Hts" (l) "%l_in".
-have /elem_of_subseteq in_nonces := @nonces_of_term_TSum_subseteq s.
-move: l_in => /(in_nonces l); rewrite elem_of_union_list.
-case => _ [] /list_elem_of_fmap [] t' [] -> ??.
-rewrite big_sepL_elem_of // big_sepS_forall.
-by iApply "Hts".
-Qed.
-
-Lemma all_minted_TGMul s :
-  ([∗ list] t ∈ elements s, minted t) ⊢ minted (TGMul s).
-Proof.
-rewrite unlock !big_sepS_forall.
-iIntros "Hts" (l) "%l_in".
-have /elem_of_subseteq in_nonces := @nonces_of_term_TGMul_subseteq s.
-move: l_in => /(in_nonces l); rewrite elem_of_union_list.
-case => _ [] /list_elem_of_fmap [] t' [] -> ??.
-rewrite big_sepL_elem_of // big_sepS_forall.
-by iApply "Hts".
-Qed.
-
-Lemma all_minted_TMul2 t1 t2 :
-  minted t1 ∧ minted t2 ⊢ minted (TMul {[+ t1; t2 +]}).
-Proof.
-iIntros "#[m1 m2]"; iApply all_minted_TMul.
-iApply big_sepL_intro; iIntros "!>" (k u Hk).
-move: (list_elem_of_lookup_2 _ _ _ Hk) => /SMS.elem_of_elements.
-by case/SMS.elem_of_disj_union => /SMS.elem_of_singleton ->.
-Qed.
-
-Lemma all_minted_TSum2 t1 t2 :
-  minted t1 ∧ minted t2 ⊢ minted (TSum {[+ t1; t2 +]}).
-Proof.
-iIntros "#[m1 m2]"; iApply all_minted_TSum.
-iApply big_sepL_intro; iIntros "!>" (k u Hk).
-move: (list_elem_of_lookup_2 _ _ _ Hk) => /SMS.elem_of_elements.
-by case/SMS.elem_of_disj_union => /SMS.elem_of_singleton ->.
-Qed.
-
-Lemma all_minted_TGMul2 t1 t2 :
-  minted t1 ∧ minted t2 ⊢ minted (TGMul {[+ t1; t2 +]}).
-Proof.
-iIntros "#[m1 m2]"; iApply all_minted_TGMul.
-iApply big_sepL_intro; iIntros "!>" (k u Hk).
-move: (list_elem_of_lookup_2 _ _ _ Hk) => /SMS.elem_of_elements.
-by case/SMS.elem_of_disj_union => /SMS.elem_of_singleton ->.
-Qed.
-
-Lemma minted_factors t :
-  minted t ⊣⊢ [∗ list] t' ∈ elements (factors t), minted t'.
-Proof.
-rewrite unlock (nonces_of_term_factors t).
-by rewrite big_sepS_union_list_pers big_sepL_fmap.
-Qed.
-
-Lemma minted_gfactors t :
-  minted t ⊣⊢ [∗ list] t' ∈ elements (gfactors t), minted t'.
-Proof.
-rewrite unlock (nonces_of_term_gfactors t).
-by rewrite big_sepS_union_list_pers big_sepL_fmap.
-Qed.
-
-Lemma minted_TGMul s :
-  (∀ u, u ∈ s → negb (is_gmul u)) → (∀ u, u ∈ s → mono_den_logs u) →
-  minted (TGMul s) ⊣⊢ [∗ list] t ∈ elements s, minted t.
-Proof.
-move=> Ng L; rewrite minted_gfactors (gfactors_TGMul _ L).
-rewrite (SMS.bind_ext _ (λ u, {[+ u +]})) ?SMS.bind_unit //.
-by move=> u us; rewrite gfactors_Ngmul //; exact: Ng.
+rewrite unlock !big_sepS_forall; iIntros "[H1 H2]" (l) "%l_in".
+move: l_in => /nonces_of_term_TGMul_subseteq /elem_of_union [?|?].
+- by iApply "H1".
+- by iApply "H2".
 Qed.
 
 Lemma minted_atoms t :
@@ -171,11 +99,11 @@ by rewrite big_sepS_union_list_pers big_sepL_fmap.
 Qed.
 
 Lemma minted_TExp t1 t2 :
-  negb (is_exp t1) -> negb (is_gmul t1) -> frac_of t2 ≠ Frac.zero ->
+  negb (is_dh t1) → to_frac t2 ≠ Frac.zero →
   minted (TExp t1 t2) ⊣⊢ minted t1 ∧ minted t2.
 Proof.
-move => nx nm ne.
-by rewrite unlock (nonces_of_term_TExp nx nm ne) big_sepS_union_pers.
+move=> nd ne.
+by rewrite unlock (nonces_of_term_TExp nd ne) big_sepS_union_pers.
 Qed.
 
 Lemma all_minted_TExp t1 t2 :
@@ -186,6 +114,39 @@ iIntros "[H1 H2]" (l) "%l_in".
 move: l_in => /nonces_of_term_TExp_subseteq /elem_of_union [?|?].
 - by iApply "H1".
 - by iApply "H2".
+Qed.
+
+Lemma all_minted_TExp_mono k (ν : MSet.mset term) :
+  (∀ x, x ∈ ν → negb (is_mod x)) →
+  minted k -∗ □ (∀ x, ⌜x ∈ ν⌝ → minted x) -∗
+  minted (TExp k (TFrac (Poly.mono ν))).
+Proof.
+move=> νA; iIntros "#mk #mν"; iApply all_minted_TExp; iSplit => //.
+iEval (rewrite minted_atoms); iApply big_sepL_forall.
+iIntros (? x xa%list_elem_of_lookup_2); iApply "mν"; iPureIntro.
+move: xa; rewrite elem_of_atoms_frac (to_frac_mono νA).
+rewrite /Frac.vars Frac.num_of_poly Frac.den_of_poly elem_of_app.
+case=> /Poly.elem_of_vars [m [mr xm]]; last first.
+  move: mr xm; rewrite Poly.oneE Poly.elem_of_monos_mono => ->.
+  by move=> xm; case: (MSet.not_elem_of_empty _ xm).
+by move: mr xm; rewrite Poly.elem_of_monos_mono => ->.
+Qed.
+
+Lemma minted_dh t k :
+  to_frac (log k t) ≠ Frac.zero →
+  minted t ⊢ minted k ∧
+    □ ∀ y, ⌜y ∈ Frac.vars (to_frac (log k t))⌝ → minted y.
+Proof.
+move=> nk; iIntros "#m"; iSplit.
+  by iApply (subterm_minted with "m"); exact: subterm_log_base.
+iIntros "!> %y %yv"; iApply (subterm_minted with "m").
+by apply: subterm_log; apply/elem_of_atoms_frac.
+Qed.
+
+Lemma minted_bases t : minted t ⊢ [∗ set] k ∈ bases t, minted k.
+Proof.
+iIntros "#m"; iApply big_sepS_intro; iIntros "!> %k %kt".
+by iDestruct (minted_dh (proj1 (elem_of_bases k t) kt) with "m") as "[$ _]".
 Qed.
 
 Lemma minted_nonces_of_term t :

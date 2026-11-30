@@ -64,7 +64,12 @@ Building is slow (Iris typechecking dominates). Foundational files — the
 (especially `base.v` and `algebra.v`), `core/public.v`, `cryptis.v` — cascade a
 rebuild through much of the tree, so an edit there costs minutes.
 
+## Cosmetic changes
 
+After finishing your main edits, proceed directly to cosmetic edits (fixing line
+widths, implicit argument placement, etc.). Do not bother running a full
+build. Rationale: cosmetic edits are unlikely to break anything, so any
+preliminary checks would be wasting time.
 
 ## Interactive Proof Tooling (rocq-mcp)
 
@@ -103,4 +108,3 @@ restart after rebuilding, not just after editing. (Editor clients drive the same
 `coq-lsp` binary, so the same rebuild-then-everything-is-"not found" symptom
 appears there; restarting the LSP server clears it.)
 
-=

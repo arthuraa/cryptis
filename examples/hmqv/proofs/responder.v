@@ -153,7 +153,7 @@ iAssert (|={⊤}=>
     iLeft. iSplit; first done. iSplit; first done.
     iIntros "!> %p_a %e #key_a". rewrite /si /= in e. subst P_a.
     iDestruct (@public_hmqv_K_forged _ _ _ hmqvN g "resp" "init" p_b x_b p_a
-                 (TExp g p_b) (TExp g x_b) X_a gNX gNm tags'
+                 (TExp g p_b) (TExp g x_b) X_a gD tags'
                  with "key_b key_xb key_a p_σ") as "[#p|[_ #x]]".
     + by iModIntro.
     + by iDestruct ("s_xb" with "x") as ">[]".
@@ -161,7 +161,7 @@ iAssert (|={⊤}=>
                           #key_a & #eph_xa & #ready_a)".
     move: e' => /Spec.of_list_inj [] eσ /Tag_inj eN.
     subst N'.
-    have [ePa [eXa [ePb eXb]]] := hmqv_K_inj' gNX gNm tags' nPa nPb' nσ eσ.
+    have [ePa [eXa [ePb eXb]]] := hmqv_K_inj' gD tags' nPa nPb' nσ eσ.
     subst P_b' X_b' P_a X_a.
     have e_si : init_si p_a x_a (TExp g p_b) (TExp g x_b) = si.
       by rewrite /si init_resp_si.

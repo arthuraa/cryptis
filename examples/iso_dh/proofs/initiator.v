@@ -74,8 +74,7 @@ wp_apply (wp_mk_nonce_freshN ∅ (init_secrecy ρ skI skR) dh_key_share
 iIntros "%a %fresh #m_a #s_a #a_pred _ token_ga".
 have Nm_a : negb (is_mod (TNonce a)) by [].
 (* [dh.v] takes the generator as a parameter; ISO-DH always uses [TInt 0]. *)
-have NInt : negb (is_exp (TInt 0)) by [].
-have NIntM : negb (is_gmul (TInt 0)) by [].
+have NInt : negb (is_dh (TInt 0)) by [].
 iAssert (public (TInt 0)) as "#p_g"; first by rewrite public_TInt.
 set ga := TExp (TInt 0) a.
 rewrite !big_sepS_singleton.
@@ -92,7 +91,7 @@ iIntros "_". wp_pures. wp_list. wp_term_of_list.
 wp_pure _ credit:"H1".
 wp_pure _ credit:"H2".
 iAssert (public ga) as "p_ga";
-  first by iApply (public_dh_share NInt NIntM Nm_a).
+  first by iApply (public_dh_share NInt Nm_a).
 wp_apply wp_send => //.
 { rewrite public_of_list /=. do 2?[iSplit => //].
   by iApply public_verify_key. }
@@ -186,7 +185,7 @@ iAssert (|={⊤}=>
       iDestruct "p_k" as "(_ & _ & _ & _ & p_gab & _)".
       iEval (rewrite /gab TExpC TExpA) in "p_gab".
       iApply (@public_dh_secret' _ _ _ (TInt 0) (TNonce b) (TNonce a) _
-                NInt NIntM Nm_b Nm_a with "s_b' pred_b s_a' a_pred p_gab"). }
+                NInt Nm_b Nm_a with "s_b' pred_b s_a' a_pred p_gab"). }
     iMod ("ready" with "N_φ ready_token") as "res".
     iMod (lc_fupd_elim_later with "H2 res") as "res".
     iModIntro. iSplit.

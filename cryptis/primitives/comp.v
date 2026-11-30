@@ -83,21 +83,20 @@ Proof. by iIntros "post"; iApply twp_wp; iApply twp_texp. Qed.
 
 
 Lemma twp_tmul E t1 t2 Ψ :
-  Ψ (TMul {[+ t1; t2 +]}) ⊢
+  Ψ (TMul t1 t2) ⊢
   WP tmul t1 t2 @ E [{ Ψ }].
 Proof.
 iIntros "HΨ". rewrite /tmul; wp_lam; wp_pures.
 rewrite -[val_of_term t1]val_of_pre_term_unfold.
 rewrite -[val_of_term t2]val_of_pre_term_unfold.
 wp_apply twp_hl_mul.
-rewrite (_ : PreTerm.mul _ = unfold_term (TMul {[+ t1; t2 +]})); last first.
-  by rewrite unfold_TMul SMS.map_disj_union !SMS.map_singleton.
+rewrite -unfold_TMul.
 rewrite [repr _]val_of_pre_term_unfold.
 by iApply "HΨ".
 Qed.
 
 Lemma wp_tmul E t1 t2 Ψ :
-  Ψ (TMul {[+ t1; t2 +]}) ⊢
+  Ψ (TMul t1 t2) ⊢
   WP tmul t1 t2 @ E {{ Ψ }}.
 Proof. by iIntros "post"; iApply twp_wp; iApply twp_tmul. Qed.
 
@@ -108,8 +107,7 @@ Proof.
 iIntros "HΨ". rewrite /tinv; wp_lam; wp_pures.
 rewrite -[val_of_term t]val_of_pre_term_unfold.
 wp_apply twp_hl_inv.
-rewrite (_ : PreTerm.mul _ = unfold_term (TInv t)); last first.
-  by rewrite /TInv unfold_TMul SMS.map_inv SMS.map_singleton.
+rewrite -unfold_TInv.
 rewrite [repr _]val_of_pre_term_unfold.
 by iApply "HΨ".
 Qed.
@@ -120,87 +118,83 @@ Lemma wp_tinv E t Ψ :
 Proof. by iIntros "post"; iApply twp_wp; iApply twp_tinv. Qed.
 
 Lemma twp_tone E Ψ :
-  Ψ (TMul ∅) ⊢
+  Ψ TOne ⊢
   WP tone #() @ E [{ Ψ }].
 Proof.
-have e : hl_one = TMul ∅.
-  by rewrite -val_of_pre_term_unfold unfold_TMul_empty hl_oneE.
+have e : hl_one = TOne.
+  by rewrite -val_of_pre_term_unfold unfold_TOne hl_oneE.
 by iIntros "HΨ"; rewrite /tone; wp_pures; rewrite e.
 Qed.
 
 Lemma wp_tone E Ψ :
-  Ψ (TMul ∅) ⊢
+  Ψ TOne ⊢
   WP tone #() @ E {{ Ψ }}.
 Proof. by iIntros "post"; iApply twp_wp; iApply twp_tone. Qed.
 
 Lemma twp_tadd E t1 t2 Ψ :
-  Ψ (TSum {[+ t1; t2 +]}) ⊢
+  Ψ (TSum t1 t2) ⊢
   WP tadd t1 t2 @ E [{ Ψ }].
 Proof.
 iIntros "HΨ". rewrite /tadd; wp_lam; wp_pures.
 rewrite -[val_of_term t1]val_of_pre_term_unfold.
 rewrite -[val_of_term t2]val_of_pre_term_unfold.
 wp_apply twp_hl_sum.
-rewrite (_ : PreTerm.sum _ = unfold_term (TSum {[+ t1; t2 +]})); last first.
-  by rewrite unfold_TSum SMS.map_disj_union !SMS.map_singleton.
+rewrite -unfold_TSum.
 rewrite [repr _]val_of_pre_term_unfold.
 by iApply "HΨ".
 Qed.
 
 Lemma wp_tadd E t1 t2 Ψ :
-  Ψ (TSum {[+ t1; t2 +]}) ⊢
+  Ψ (TSum t1 t2) ⊢
   WP tadd t1 t2 @ E {{ Ψ }}.
 Proof. by iIntros "post"; iApply twp_wp; iApply twp_tadd. Qed.
 
 Lemma twp_topp E t Ψ :
-  Ψ (TSum (SMS.inv {[+ t +]})) ⊢
+  Ψ (TOpp t) ⊢
   WP topp t @ E [{ Ψ }].
 Proof.
 iIntros "HΨ". rewrite /topp; wp_lam; wp_pures.
 rewrite -[val_of_term t]val_of_pre_term_unfold.
 wp_apply twp_hl_opp.
-rewrite (_ : PreTerm.sum _ = unfold_term (TSum (SMS.inv {[+ t +]})));
-  last by rewrite unfold_TSum SMS.map_inv SMS.map_singleton.
+rewrite -unfold_TOpp.
 rewrite [repr _]val_of_pre_term_unfold.
 by iApply "HΨ".
 Qed.
 
 Lemma wp_topp E t Ψ :
-  Ψ (TSum (SMS.inv {[+ t +]})) ⊢
+  Ψ (TOpp t) ⊢
   WP topp t @ E {{ Ψ }}.
 Proof. by iIntros "post"; iApply twp_wp; iApply twp_topp. Qed.
 
 Lemma twp_tzero E Ψ :
-  Ψ (TSum ∅) ⊢
+  Ψ TZero ⊢
   WP tzero #() @ E [{ Ψ }].
 Proof.
-have e : hl_zero = TSum ∅.
-  by rewrite -val_of_pre_term_unfold unfold_TSum SMS.map_empty
-    PreTerm.sum_empty hl_zeroE.
+have e : hl_zero = TZero.
+  by rewrite -val_of_pre_term_unfold unfold_TZero hl_zeroE.
 by iIntros "HΨ"; rewrite /tzero; wp_pures; rewrite e.
 Qed.
 
 Lemma wp_tzero E Ψ :
-  Ψ (TSum ∅) ⊢
+  Ψ TZero ⊢
   WP tzero #() @ E {{ Ψ }}.
 Proof. by iIntros "post"; iApply twp_wp; iApply twp_tzero. Qed.
 
 Lemma twp_tgmul E t1 t2 Ψ :
-  Ψ (TGMul {[+ t1; t2 +]}) ⊢
+  Ψ (TGMul t1 t2) ⊢
   WP tgmul t1 t2 @ E [{ Ψ }].
 Proof.
 iIntros "HΨ". rewrite /tgmul; wp_lam; wp_pures.
 rewrite -[val_of_term t1]val_of_pre_term_unfold.
 rewrite -[val_of_term t2]val_of_pre_term_unfold.
 wp_apply twp_hl_gmul.
-rewrite (_ : PreTerm.gmul _ = unfold_term (TGMul {[+ t1; t2 +]})); last first.
-  by rewrite unfold_TGMul SMS.map_disj_union !SMS.map_singleton.
+rewrite -unfold_TGMul.
 rewrite [repr _]val_of_pre_term_unfold.
 by iApply "HΨ".
 Qed.
 
 Lemma wp_tgmul E t1 t2 Ψ :
-  Ψ (TGMul {[+ t1; t2 +]}) ⊢
+  Ψ (TGMul t1 t2) ⊢
   WP tgmul t1 t2 @ E {{ Ψ }}.
 Proof. by iIntros "post"; iApply twp_wp; iApply twp_tgmul. Qed.
 
@@ -211,8 +205,7 @@ Proof.
 iIntros "HΨ". rewrite /tginv; wp_lam; wp_pures.
 rewrite -[val_of_term t]val_of_pre_term_unfold.
 wp_apply twp_hl_ginv.
-rewrite (_ : PreTerm.gmul _ = unfold_term (TGInv t)); last first.
-  by rewrite /TGInv unfold_TGMul SMS.map_inv SMS.map_singleton.
+rewrite -unfold_TGInv.
 rewrite [repr _]val_of_pre_term_unfold.
 by iApply "HΨ".
 Qed.
@@ -223,17 +216,16 @@ Lemma wp_tginv E t Ψ :
 Proof. by iIntros "post"; iApply twp_wp; iApply twp_tginv. Qed.
 
 Lemma twp_tgone E Ψ :
-  Ψ (TGMul ∅) ⊢
+  Ψ TGOne ⊢
   WP tgone #() @ E [{ Ψ }].
 Proof.
-have e : hl_gone = TGMul ∅.
-  by rewrite -val_of_pre_term_unfold unfold_TGMul SMS.map_empty
-    PreTerm.gmul_empty hl_goneE.
+have e : hl_gone = TGOne.
+  by rewrite -val_of_pre_term_unfold unfold_TGOne hl_goneE.
 by iIntros "HΨ"; rewrite /tgone; wp_pures; rewrite e.
 Qed.
 
 Lemma wp_tgone E Ψ :
-  Ψ (TGMul ∅) ⊢
+  Ψ TGOne ⊢
   WP tgone #() @ E {{ Ψ }}.
 Proof. by iIntros "post"; iApply twp_wp; iApply twp_tgone. Qed.
 

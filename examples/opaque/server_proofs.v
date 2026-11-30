@@ -269,16 +269,8 @@ iDestruct "hook" as "[_ hook]".
 iMod ("hook" $! si with "tok_Xs") as "[gift ψ]".
 iMod (opaque_ready_alloc si Init with "N_φ gift") as "#ready".
 (* The OPRF key consents only to the bases the server logs. *)
-iAssert ([∗ set] b ∈ list_to_set (base <$> elements (gfactors α)), minted b)%I
-  as "#m_bases".
-{ iApply big_sepS_intro. iIntros "!> %b %b_α".
-  move: b_α; rewrite elem_of_list_to_set list_elem_of_fmap => - [u [-> u_α]].
-  iEval (rewrite public_gfactors) in "p_α".
-  iDestruct "p_α" as "[_ #fs]".
-  iPoseProof (big_sepL_elem_of with "fs") as "p_u"; first exact: u_α.
-  iPoseProof (public_minted with "p_u") as "m_u".
-  iEval (rewrite minted_base_exps) in "m_u".
-  by iDestruct "m_u" as "[$ _]". }
+iAssert ([∗ set] b ∈ bases α, minted b)%I as "#m_bases".
+{ by iApply minted_bases; iApply public_minted. }
 iDestruct (big_sepM_lookup_acc with "Hlogs") as "[(%B & log) close_logs]";
   first exact: db_uid.
 iMod (oprf_log_query with "m_bases log") as "[log #queried]".
@@ -288,21 +280,17 @@ wp_apply wp_send => //.
   rewrite public_of_list => //.
   do !iSplit => //.
   - iApply public_TExp_consent => //.
-    iIntros "!> %t %e_t #p_t". iApply "Hexpk_s". iIntros "!> !>".
-    iExists (base t). iSplit.
-    + iApply (big_sepS_elem_of with "queried").
-      by rewrite elem_of_list_to_set.
-    + move: e_t; rewrite list_elem_of_fmap => - [u [e_t u_in]].
-      have Nm_u := Ngmul_gfactors _ _ (proj1 (SMS.elem_of_elements _ _) u_in).
-      have Nm_t : negb (is_gmul t) by rewrite -is_gmul_base e_t is_gmul_base.
-      by rewrite (base_TExp Nm_t (mono_num_atom (TNonce k_s) I)).
+    iIntros "!> %k %μ %kα %μA #p_t". iApply "Hexpk_s". iIntros "!> !>".
+    iExists k; iSplit; first by iApply (big_sepS_elem_of with "queried").
+    have kD := log_neq0_Ndh (proj1 (elem_of_bases _ _) kα).
+    iPureIntro; rewrite bases_TExp ?bases_TExp_mono //.
+    exact: (atom_frac_neq0 (t := TNonce k_s) I).
   - iApply public_TExp_iff => //.
     do !iSplit => //.
     + by iApply minted_TInt.
     + iRight.
       iApply "Hexpx_s"; iPureIntro.
-      rewrite (exps_TExp_expN _ _ (mono_num_atom (TNonce x_s) I)) //.
-      by rewrite factors_Nmod // SMS.elements_singleton.
+      by exists g, (TNonce x_s).
     + by rewrite public_TInt; auto.
   - iApply public_THashIS => //.
       iEval (rewrite minted_of_list /=); do !iSplit => //.
@@ -374,7 +362,7 @@ iAssert (|={⊤}=> session (pw_of uid) ρ Resp si ∗
       iDestruct "p_t" as "(p_K' & _)".
       have tags : "e"%string ≠ "d"%string by [].
       iDestruct (@public_hmqv_K_forged _ _ _ opN g "e" "d" p_s x_s p_u
-                   P_s (TExp g x_s) X_u I I tags
+                   P_s (TExp g x_s) X_u I tags
                    with "Hkeyp_s key_xs Hkeyp_u p_K'")
         as "[p|[_ p]]".
       - by iApply "Hprivp_u".

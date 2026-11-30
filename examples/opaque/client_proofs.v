@@ -94,8 +94,7 @@ iAssert (public (TExp g x_u)) as "#pubX_u".
   - by iApply minted_TInt.
   - iRight.
     iApply "Hexpx_u"; iPureIntro.
-    rewrite (exps_TExp_expN _ _ (mono_num_atom (TNonce x_u) I)) //.
-    by rewrite factors_Nmod // SMS.elements_singleton.
+    by exists g, (TNonce x_u).
   - by rewrite public_TInt; auto. }
 iAssert (minted (TExp g x_u)) as "#mintedX_u"; first by iApply public_minted.
 wp_apply wp_H'; wp_apply wp_texp; wp_pures.
@@ -239,7 +238,7 @@ iAssert (|={⊤}=> ∃ si, ⌜si_key si = SK⌝ ∗ ⌜uid = si_uid si⌝ ∗ �
       iEval (rewrite public_of_list /=) in "p_t'".
       iDestruct "p_t'" as "(p_K' & _)".
       iDestruct (@public_hmqv_K_static _ _ _ opN g "d" "e" p_u x_u p_s
-                   (TExp g p_u) (TExp g x_u) X_s I I tags_c
+                   (TExp g p_u) (TExp g x_u) X_s I tags_c
                    with "key_p_u key_p_s p_K'") as "[p|p]".
       - iDestruct ("priv_p_u" with "p") as "#p'". iNext. by iLeft.
       - iDestruct ("priv_p_s" with "p") as "#p'". iNext. iRight.
@@ -300,12 +299,12 @@ iAssert (|={⊤}=> ∃ si, ⌜si_key si = SK⌝ ∗ ⌜uid = si_uid si⌝ ∗ �
          unless it is released. *)
       subst p_u' P_u' P_s'.
       iPoseProof "keys" as "(#key_p_u & #key_p_s & #priv_p_u & #priv_p_s)".
-      have nP (p : nonce) : TExp g p ≠ TGMul ∅.
-        exact: Ngmul_neq_unit
-          (Ngmul_TExp (b := g) I (mono_num_atom (TNonce p) I)).
+      have nP (p : nonce) : TExp g p ≠ TGOne.
+        exact: TExp_neq_unit (Ndh_neq_unit (t := g) I)
+          (atom_frac_neq0 (t := TNonce p) I).
       have [/TExp_g_inj epb [eXs [/TExp_g_inj epa eXu]]] :=
-        hmqv_K_inj' (g := g) I I tags_c (nP _) (nP _)
-          (hmqv_K_neq_unit (g := g) I I) eKK.
+        hmqv_K_inj' (g := g) I tags_c (nP _) (nP _)
+          (hmqv_K_neq_unit (g := g) I) eKK.
       subst p_u_s p_s_s uid_s α_s X_u_s.
       iEval (rewrite -eSK) in "mintedSK".
       iMod (freeze_secret with "s_xu") as "#s_xu".

@@ -1,10 +1,10 @@
 (** Finite functions from a type [T] ordered by a [Lexico] instance to a type
     [S] with a default value [d].
 
-    [fmap T S d] maps all but finitely many keys to [d].  It is an
+    [ffun T S d] maps all but finitely many keys to [d].  It is an
     association list sorted by keys whose values differ from [d], so each
     finite function has one representation: equality is extensional
-    ([lookup_inj], [fmap_eq]) and decidable.
+    ([lookup_inj], [ffun_eq]) and decidable.
 
     [m !!! k] is the value of [k] in [m].  [∅] maps every key to [d],
     [{[k := v]}] maps [k] to [v] and every other key to [d], [<[k:=v]> m]
@@ -13,18 +13,21 @@
     applies [f] to every value and has default [f d].  [cast e m] moves [m]
     to an equal default [e : d1 = d2].  [to_list m] lists the keys whose
     value is not [d] with their values, sorted by keys, [supp m] is the set
-    of these keys when [T] is countable, and [fmap_ind] builds a map by
-    inserting one key at a time.  When [S] is
-    ordered by a [Lexico] instance, so are finite maps, by their lists of
-    bindings, so they can be keys of finite maps and elements of multisets.
-    The operations are locked, since computing with them in proofs is slow;
-    [unlock] exposes their definitions. *)
+    of these keys when [T] is countable, and [ffun_ind] builds a map by
+    inserting one key at a time.  [eval op u g m] combines [g k v] over the
+    bindings of [m] with [op].  When [S] is ordered by a [Lexico] instance,
+    so are finite maps, by their lists of bindings, so they can be keys of
+    finite maps and elements of multisets.  The operations are locked,
+    since computing with them in proofs is slow; [unlock] exposes their
+    definitions. *)
 
 From elpi.apps Require Import locker.
 From mathcomp Require Import ssreflect.
 From stdpp Require Import gmap sorting list proof_irrel lexico.
+From Stdlib Require Import Setoid Morphisms.
+From cryptis.lib Require Import fold.
 
-Module FMap.
+Module FFun.
 
 (** ** Association lists *)
 
@@ -271,7 +274,7 @@ End List.
 
 (** ** Finite functions *)
 
-Section FMap.
+Section FFun.
 
 Context {T : Type} `{EqDecision T, Lexico T}
   `{!StrictOrder (@lexico T _), !TrichotomyT (@lexico T _)}.
@@ -279,13 +282,13 @@ Context {S : Type} `{EqDecision S} {d : S}.
 
 Implicit Types (k : T) (v : S) (l : list (T * S)).
 
-Record fmap := mk { car : list (T * S); wf_car : wf d car }.
+Record ffun := mk { car : list (T * S); wf_car : wf d car }.
 
-Implicit Types (m : fmap).
+Implicit Types (m : ffun).
 
 lock Definition lookup k m : S := lookup_list d k (car m).
 
-#[global] Instance lookup_total_instance : LookupTotal T S fmap := lookup.
+#[global] Instance lookup_total_instance : LookupTotal T S ffun := lookup.
 
 Lemma car_inj m1 m2 : car m1 = car m2 → m1 = m2.
 Proof.
@@ -304,10 +307,10 @@ move=> e; apply: car_inj; apply: (lookup_list_inj d).
 - by move=> k; rewrite -!lookupE.
 Qed.
 
-Lemma fmap_eq m1 m2 : m1 = m2 ↔ ∀ k, m1 !!! k = m2 !!! k.
+Lemma ffun_eq m1 m2 : m1 = m2 ↔ ∀ k, m1 !!! k = m2 !!! k.
 Proof. by split=> [->|]; last exact: lookup_inj. Qed.
 
-#[global] Instance eq_dec : EqDecision fmap := λ m1 m2,
+#[global] Instance eq_dec : EqDecision ffun := λ m1 m2,
   match decide (car m1 = car m2) with
   | left e => left (car_inj m1 m2 e)
   | right n => right (λ e, n (f_equal car e))
@@ -320,22 +323,22 @@ apply bool_decide_pack; split.
 - by apply: cons_nd_values; constructor.
 Qed.
 
-#[global] Instance empty_instance : Empty fmap :=
+#[global] Instance empty_instance : Empty ffun :=
   mk [] (bool_decide_pack _ (conj (SSorted_nil _) (Forall_nil _))).
 
-lock Definition singleton k v : fmap :=
+lock Definition singleton k v : ffun :=
   mk (cons_nd d k v []) (wf_singleton k v).
 
-#[global] Instance singleton_instance : SingletonM T S fmap := singleton.
+#[global] Instance singleton_instance : SingletonM T S ffun := singleton.
 
-Lemma lookup_empty k : (∅ : fmap) !!! k = d.
+Lemma lookup_empty k : (∅ : ffun) !!! k = d.
 Proof. by rewrite lookupE. Qed.
 
 Lemma car_singleton k v : car {[k := v]} = cons_nd d k v [].
 Proof. by rewrite /singletonM /singleton_instance [singleton]unlock. Qed.
 
 Lemma lookup_singleton k k' v :
-  ({[k' := v]} : fmap) !!! k = if bool_decide (k = k') then v else d.
+  ({[k' := v]} : ffun) !!! k = if bool_decide (k = k') then v else d.
 Proof. by rewrite lookupE car_singleton lookup_cons_nd. Qed.
 
 lock Definition to_list m : list (T * S) := car m.
@@ -360,9 +363,9 @@ move=> nv; rewrite to_listE car_singleton /cons_nd.
 by rewrite bool_decide_false.
 Qed.
 
-End FMap.
+End FFun.
 
-Arguments fmap T {_ _ _} S {_} d.
+Arguments ffun T {_ _ _} S {_} d.
 
 Section Merge.
 
@@ -371,8 +374,8 @@ Context {T : Type} `{EqDecision T, Lexico T}
 Context {S1 S2 S3 : Type} `{EqDecision S1, EqDecision S2, EqDecision S3}.
 Context {d1 : S1} {d2 : S2}.
 
-lock Definition merge (f : S1 → S2 → S3) (m1 : fmap T S1 d1)
-    (m2 : fmap T S2 d2) : fmap T S3 (f d1 d2) :=
+lock Definition merge (f : S1 → S2 → S3) (m1 : ffun T S1 d1)
+    (m2 : ffun T S2 d2) : ffun T S3 (f d1 d2) :=
   mk (merge_list d1 d2 f (car m1) (car m2))
     (wf_merge_list d1 d2 f _ _ (wf_car m1) (wf_car m2)).
 
@@ -392,13 +395,13 @@ Context {T : Type} `{EqDecision T, Lexico T}
   `{!StrictOrder (@lexico T _), !TrichotomyT (@lexico T _)}.
 Context {S : Type} `{EqDecision S} {d : S}.
 
-Implicit Types (k : T) (v : S) (m : fmap T S d).
+Implicit Types (k : T) (v : S) (m : ffun T S d).
 
 (* Every update is a merge, so only [merge_list] needs list-level proofs. *)
-#[global] Instance insert_instance : Insert T S (fmap T S d) :=
-  λ k v m, merge (λ a o, default a o) m ({[k := Some v]} : fmap T _ None).
+#[global] Instance insert_instance : Insert T S (ffun T S d) :=
+  λ k v m, merge (λ a o, default a o) m ({[k := Some v]} : ffun T _ None).
 
-#[global] Instance delete_instance : Delete T (fmap T S d) :=
+#[global] Instance delete_instance : Delete T (ffun T S d) :=
   λ k m, <[k:=d]> m.
 
 Lemma lookup_insert m k k' v :
@@ -412,7 +415,7 @@ Lemma lookup_delete m k k' :
   delete k' m !!! k = if bool_decide (k = k') then d else m !!! k.
 Proof. exact: lookup_insert. Qed.
 
-Lemma fmap_ind (P : fmap T S d → Prop) :
+Lemma ffun_ind (P : ffun T S d → Prop) :
   P ∅ → (∀ k v m, m !!! k = d → v ≠ d → P m → P (<[k:=v]> m)) → ∀ m, P m.
 Proof.
 move=> P0 PS [l w]; elim: l w => [|[k v] l IH] w.
@@ -433,8 +436,8 @@ Context {T : Type} `{EqDecision T, Lexico T}
   `{!StrictOrder (@lexico T _), !TrichotomyT (@lexico T _)}.
 Context {S1 S2 : Type} `{EqDecision S1, EqDecision S2} {d1 : S1}.
 
-lock Definition map (f : S1 → S2) (m : fmap T S1 d1) : fmap T S2 (f d1) :=
-  merge (λ a (_ : unit), f a) m (∅ : fmap T unit tt).
+lock Definition map (f : S1 → S2) (m : ffun T S1 d1) : ffun T S2 (f d1) :=
+  merge (λ a (_ : unit), f a) m (∅ : ffun T unit tt).
 
 Lemma lookup_map f m k : map f m !!! k = f (m !!! k).
 Proof. rewrite [map]unlock; exact: lookup_merge. Qed.
@@ -447,20 +450,240 @@ Context {T : Type} `{EqDecision T, Lexico T}
   `{!StrictOrder (@lexico T _), !TrichotomyT (@lexico T _)}.
 Context {S : Type} `{EqDecision S}.
 
-lock Definition cast {d1 d2 : S} (e : d1 = d2) (m : fmap T S d1) :
-    fmap T S d2 :=
+lock Definition cast {d1 d2 : S} (e : d1 = d2) (m : ffun T S d1) :
+    ffun T S d2 :=
   mk (car m)
     (match e in _ = d return wf d (car m) with eq_refl => wf_car m end).
 
-Lemma to_list_cast d1 d2 (e : d1 = d2) (m : fmap T S d1) :
+Lemma to_list_cast d1 d2 (e : d1 = d2) (m : ffun T S d1) :
   to_list (cast e m) = to_list m.
 Proof. by rewrite !to_listE [@cast]unlock. Qed.
 
-Lemma lookup_cast d1 d2 (e : d1 = d2) (m : fmap T S d1) k :
+Lemma lookup_cast d1 d2 (e : d1 = d2) (m : ffun T S d1) k :
   cast e m !!! k = m !!! k.
 Proof. by rewrite !lookupE [@cast]unlock; case: d2 / e. Qed.
 
 End Cast.
+
+(** ** Evaluation
+
+    [eval op u g m] combines [g k v] over the bindings [(k, v)] of [m] with
+    [op], so that [eval op u g ∅ = u] and [eval op u g {[k := v]} = g k v]
+    on the nose ([eval_empty], [eval_singleton]).  Up to an equivalence for
+    which [op] is a commutative monoid operation with unit [u], it can be
+    computed over any duplicate-free list of keys covering the support,
+    provided that [g] sends the default value to [u] ([eval_keys]); hence it
+    turns pointwise combinations into [op] ([eval_merge], [eval_map]). *)
+
+Section Eval.
+
+Context {T : Type} `{EqDecision T, Lexico T}
+  `{!StrictOrder (@lexico T _), !TrichotomyT (@lexico T _)}.
+Context {S : Type} `{EqDecision S} {d : S} {U : Type}.
+
+Implicit Types (k : T) (v : S) (m : ffun T S d).
+
+lock Definition eval (op : U → U → U) (u : U) (g : T → S → U) m : U :=
+  fold_tree op u ((λ e, g e.1 e.2) <$> to_list m).
+
+Lemma evalE op u g m :
+  eval op u g m = fold_tree op u ((λ e, g e.1 e.2) <$> to_list m).
+Proof. by rewrite [eval]unlock. Qed.
+
+Lemma to_list_empty : to_list (∅ : ffun T S d) = [].
+Proof. by rewrite to_listE. Qed.
+
+Lemma eval_empty op u g : eval op u g (∅ : ffun T S d) = u.
+Proof. by rewrite evalE to_list_empty. Qed.
+
+Lemma eval_singleton op u g k v :
+  v ≠ d → eval op u g ({[k := v]} : ffun T S d) = g k v.
+Proof. by move=> nv; rewrite evalE to_list_singleton. Qed.
+
+Lemma eval_ind (P : U → Prop) op u g m :
+  P u → (∀ k v, (k, v) ∈ to_list m → P (g k v)) →
+  (∀ a b, P a → P b → P (op a b)) →
+  P (eval op u g m).
+Proof.
+move=> Pu Pg Pop; rewrite evalE; apply: fold_tree_ind => // x.
+by move=> /list_elem_of_fmap [[k v] [-> kv]]; exact: Pg.
+Qed.
+
+Lemma NoDup_keys m : NoDup (to_list m).*1.
+Proof.
+elim: (to_list_sorted m) => [|k l _ IH kl]; first exact: NoDup_nil_2.
+apply: NoDup_cons_2 => // kl'.
+exact: (lexico_neq _ _ (proj1 (list.Forall_forall _ _) kl k kl') eq_refl).
+Qed.
+
+Lemma elem_of_keys m k : k ∈ (to_list m).*1 ↔ m !!! k ≠ d.
+Proof.
+rewrite list_elem_of_fmap; split.
+- by move=> [[k' v] [/= -> /elem_of_to_list [-> ?]]].
+- move=> nk; exists (k, m !!! k); split=> //; exact/elem_of_to_list.
+Qed.
+
+Section Monoid.
+
+Context {R : relation U} `{!Equivalence R} {op : U → U → U} {u : U}.
+Context `{!Proper (R ==> R ==> R) op}.
+Context `{!Assoc R op, !Comm R op, !LeftId R u op}.
+
+Local Infix "≈" := R (at level 70).
+
+Lemma eval_ext g g' m :
+  (∀ k v, (k, v) ∈ to_list m → g k v ≈ g' k v) →
+  eval op u g m ≈ eval op u g' m.
+Proof.
+move=> h; rewrite !evalE; apply: fold_tree_ext => -[k v] kv; exact: h.
+Qed.
+
+Lemma eval_keys g m (K : list T) :
+  NoDup K → (∀ k, m !!! k ≠ d → k ∈ K) → (∀ k, k ∈ K → g k d ≈ u) →
+  eval op u g m ≈ fold_tree op u ((λ k, g k (m !!! k)) <$> K).
+Proof.
+move=> nK sK gd; set Ks := (to_list m).*1.
+have sub : Ks ⊆+ K.
+  apply: NoDup_submseteq; first exact: NoDup_keys.
+  by move=> k /elem_of_keys; exact: sK.
+have [Rest eK] := submseteq_Permutation _ _ sub.
+have nKR : NoDup (Ks ++ Rest) by rewrite -eK.
+have Rd : ∀ k, k ∈ Rest → m !!! k = d.
+  move=> k kR; case: (decide (m !!! k = d)) => // nk; exfalso.
+  have /list.NoDup_app [_ [dis _]] := nKR.
+  by apply: (dis k) => //; apply/elem_of_keys.
+have RU : fold_tree op u ((λ k, g k (m !!! k)) <$> Rest) ≈ u.
+  apply: fold_tree_unit => x /list_elem_of_fmap [k [-> kR]]; rewrite Rd //.
+  by apply: gd; rewrite eK; apply/elem_of_app; right.
+have E : (λ k, g k (m !!! k)) <$> Ks = (λ e, g e.1 e.2) <$> to_list m.
+  rewrite /Ks -list_fmap_compose; apply: list_fmap_ext => i [k v] kv /=.
+  by have /elem_of_to_list [-> _] := list_elem_of_lookup_2 _ _ _ kv.
+rewrite (fold_tree_perm _ _ (fmap_Permutation _ _ _ eK)) fmap_app.
+rewrite fold_tree_app RU (comm op) (left_id u op) evalE E.
+reflexivity.
+Qed.
+
+Lemma eval_indicator (φ : S → U) m k :
+  φ d ≈ u →
+  eval op u (λ k' v, if bool_decide (k = k') then φ v else u) m ≈ φ (m !!! k).
+Proof.
+move=> φd; set K := remove_dups (k :: (to_list m).*1).
+have nK : NoDup K := NoDup_remove_dups _.
+have sK k' : m !!! k' ≠ d → k' ∈ K.
+  by move=> nk'; apply/elem_of_remove_dups; right; exact/elem_of_keys.
+have gd k' : k' ∈ K →
+    (if bool_decide (k = k') then φ d else u) ≈ u.
+  by move=> _; case: bool_decide.
+rewrite (eval_keys _ _ K nK sK gd).
+have [K' eK] : ∃ K', K ≡ₚ k :: K'.
+  by apply/elem_of_Permutation/elem_of_remove_dups; left.
+have /list.NoDup_cons [kK' _] : NoDup (k :: K').
+  by rewrite -eK; exact: NoDup_remove_dups.
+rewrite (fold_tree_perm _ _ (fmap_Permutation _ _ _ eK)) fmap_cons.
+have RU : fold_tree op u
+    ((λ k', if bool_decide (k = k') then φ (m !!! k') else u) <$> K') ≈ u.
+  apply: fold_tree_unit => x /list_elem_of_fmap [k' [-> k'K]].
+  by rewrite bool_decide_eq_false_2 // => e; apply: kK'; rewrite e.
+rewrite fold_tree_cons bool_decide_eq_true_2 // RU.
+by rewrite (comm op) (left_id u op).
+Qed.
+
+End Monoid.
+
+End Eval.
+
+Lemma eval_hom {T : Type} `{EqDecision T, Lexico T}
+    `{!StrictOrder (@lexico T _), !TrichotomyT (@lexico T _)}
+    {S : Type} `{EqDecision S} {d : S} {U U' : Type} (h : U → U')
+    (op : U → U → U) (op' : U' → U' → U') (u : U) (g : T → S → U)
+    (g' : T → S → U') (m : ffun T S d) :
+  (∀ a b, h (op a b) = op' (h a) (h b)) →
+  (∀ k v, (k, v) ∈ to_list m → h (g k v) = g' k v) →
+  h (eval op u g m) = eval op' (h u) g' m.
+Proof.
+move=> hop hg; rewrite !evalE (fold_tree_hom h op op') // -list_fmap_compose.
+congr fold_tree; apply: list_fmap_ext => i [k v] kv /=.
+by apply: hg; exact: list_elem_of_lookup_2 kv.
+Qed.
+
+Lemma eval_hom_equiv {T : Type} `{EqDecision T, Lexico T}
+    `{!StrictOrder (@lexico T _), !TrichotomyT (@lexico T _)}
+    {S : Type} `{EqDecision S} {d : S} {U U' : Type} (R' : relation U')
+    `{!Equivalence R'} (h : U → U') (op : U → U → U) (op' : U' → U' → U')
+    `{!Proper (R' ==> R' ==> R') op'} (u : U) (u' : U') (g : T → S → U)
+    (m : ffun T S d) :
+  (∀ a b, R' (h (op a b)) (op' (h a) (h b))) → R' (h u) u' →
+  R' (h (eval op u g m)) (eval op' u' (λ k v, h (g k v)) m).
+Proof.
+move=> hop hu; rewrite !evalE.
+have -> : (λ e : T * S, (λ k v, h (g k v)) e.1 e.2) <$> to_list m =
+          h <$> ((λ e, g e.1 e.2) <$> to_list m).
+  by rewrite -list_fmap_compose.
+exact: fold_tree_hom_equiv.
+Qed.
+
+Section EvalMerge.
+
+Context {T : Type} `{EqDecision T, Lexico T}
+  `{!StrictOrder (@lexico T _), !TrichotomyT (@lexico T _)}.
+Context {S1 S2 S3 : Type} `{EqDecision S1, EqDecision S2, EqDecision S3}.
+Context {d1 : S1} {d2 : S2} {U : Type}.
+Context {R : relation U} `{!Equivalence R} {op : U → U → U} {u : U}.
+Context `{!Proper (R ==> R ==> R) op}.
+Context `{!Assoc R op, !Comm R op, !LeftId R u op}.
+
+Local Infix "≈" := R (at level 70).
+
+Lemma eval_merge (f : S1 → S2 → S3) (g1 : T → S1 → U) (g2 : T → S2 → U)
+    (g : T → S3 → U) (m1 : ffun T S1 d1) (m2 : ffun T S2 d2) :
+  (∀ k, g1 k d1 ≈ u) → (∀ k, g2 k d2 ≈ u) → (∀ k, g k (f d1 d2) ≈ u) →
+  (∀ k, g k (f (m1 !!! k) (m2 !!! k)) ≈
+        op (g1 k (m1 !!! k)) (g2 k (m2 !!! k))) →
+  eval op u g (merge f m1 m2) ≈ op (eval op u g1 m1) (eval op u g2 m2).
+Proof.
+move=> h1 h2 h3 hg.
+set K := remove_dups ((to_list m1).*1 ++ (to_list m2).*1).
+have nK : NoDup K := NoDup_remove_dups _.
+have K1 k : m1 !!! k ≠ d1 → k ∈ K.
+  move=> nk; apply/elem_of_remove_dups/elem_of_app; left.
+  exact/elem_of_keys.
+have K2 k : m2 !!! k ≠ d2 → k ∈ K.
+  move=> nk; apply/elem_of_remove_dups/elem_of_app; right.
+  exact/elem_of_keys.
+have K3 k : merge f m1 m2 !!! k ≠ f d1 d2 → k ∈ K.
+  rewrite lookup_merge => nk.
+  case: (decide (m1 !!! k = d1)) => [e1|]; last exact: K1.
+  case: (decide (m2 !!! k = d2)) => [e2|]; last exact: K2.
+  by case: nk; rewrite e1 e2.
+have gd k : k ∈ K → g k (f d1 d2) ≈ u by move=> _; exact: h3.
+rewrite (eval_keys g (merge f m1 m2) K nK K3 gd).
+rewrite (eval_keys g1 m1 K nK K1 (λ k _, h1 k)).
+rewrite (eval_keys g2 m2 K nK K2 (λ k _, h2 k)) -fold_tree_op.
+apply: fold_tree_ext => k _; rewrite lookup_merge; exact: hg.
+Qed.
+
+Lemma eval_map (h : S1 → S2) (g : T → S2 → U) (m : ffun T S1 d1) :
+  (∀ k, g k (h d1) ≈ u) →
+  eval op u g (map h m) ≈ eval op u (λ k v, g k (h v)) m.
+Proof.
+move=> hd; set K := (to_list m).*1.
+have nK : NoDup K := NoDup_keys m.
+have sK k : m !!! k ≠ d1 → k ∈ K by move=> nk; apply/elem_of_keys.
+have sK' k : map h m !!! k ≠ h d1 → k ∈ K.
+  by rewrite lookup_map => nk; apply: sK => e; apply: nk; rewrite e.
+rewrite (eval_keys g (map h m) K nK sK' (λ k _, hd k)).
+rewrite (eval_keys (λ k v, g k (h v)) m K nK sK (λ k _, hd k)).
+by apply: fold_tree_ext => k _; rewrite lookup_map.
+Qed.
+
+End EvalMerge.
+
+Lemma eval_cast {T : Type} `{EqDecision T, Lexico T}
+    `{!StrictOrder (@lexico T _), !TrichotomyT (@lexico T _)}
+    {S : Type} `{EqDecision S} {U : Type} (op : U → U → U) (u : U)
+    (g : T → S → U) {d1 d2 : S} (e : d1 = d2) (m : ffun T S d1) :
+  eval op u g (cast e m) = eval op u g m.
+Proof. by rewrite !evalE to_list_cast. Qed.
 
 Section Support.
 
@@ -468,7 +691,7 @@ Context {T : Type} `{EqDecision T, Countable T, Lexico T}
   `{!StrictOrder (@lexico T _), !TrichotomyT (@lexico T _)}.
 Context {S : Type} `{EqDecision S} {d : S}.
 
-Implicit Types (k : T) (m : fmap T S d).
+Implicit Types (k : T) (m : ffun T S d).
 
 Lemma NoDup_to_list m : NoDup (to_list m).*1.
 Proof.
@@ -498,16 +721,16 @@ Context {T : Type} `{EqDecision T, Lexico T}
 Context {S : Type} `{EqDecision S, Lexico S}
   `{!StrictOrder (@lexico S _), !TrichotomyT (@lexico S _)} {d : S}.
 
-#[global] Instance lexico_instance : Lexico (fmap T S d) :=
+#[global] Instance lexico_instance : Lexico (ffun T S d) :=
   λ m1 m2, lexico (to_list m1) (to_list m2).
 
-#[global] Instance lexico_strict : StrictOrder (@lexico (fmap T S d) _).
+#[global] Instance lexico_strict : StrictOrder (@lexico (ffun T S d) _).
 Proof.
 split; first by move=> m; exact: (irreflexivity lexico (to_list m)).
 move=> m1 m2 m3; exact: (@transitivity _ (@lexico (list (T * S)) _) _).
 Qed.
 
-#[global] Instance lexico_trichotomyT : TrichotomyT (@lexico (fmap T S d) _).
+#[global] Instance lexico_trichotomyT : TrichotomyT (@lexico (ffun T S d) _).
 Proof.
 refine (λ m1 m2,
   match trichotomyT lexico (to_list m1) (to_list m2) with
@@ -520,4 +743,4 @@ Defined.
 
 End Lexico.
 
-End FMap.
+End FFun.

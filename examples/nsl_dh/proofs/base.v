@@ -7,6 +7,8 @@ From cryptis Require Import lib.
 From cryptis.lib Require Import gmeta nown saved_prop.
 From cryptis Require Import cryptis primitives tactics role.
 From cryptis.examples.nsl_dh Require Import impl.
+From cryptis.lib Require dh.
+From cryptis.lib Require Import poly frac.
 
 Set Implicit Arguments.
 Unset Strict Implicit.
@@ -120,25 +122,7 @@ iIntros "!> !>". by iRewrite -"φ_eq".
 Qed.
 
 Definition nsl_dh_key_share skI skR t : iProp :=
-  (public skI ∨ public skR) ∧ ⌜length (elements (exps t)) = 1⌝.
-
-Lemma exps_TExp1 a :
-  negb (is_mod a) -> exps (TExp (TInt 0) a) = {[+ a +]}.
-Proof.
-move=> Nm.
-by rewrite (@exps_TExp_expN (TInt 0) a I I (mono_num_atom _ Nm)) factors_Nmod.
-Qed.
-
-Lemma exps_TExp2 a b :
-  negb (is_mod a) -> negb (is_mod b) ->
-  exps (TExp (TInt 0) (TMul {[+ a; b +]})) = SMS.make {[+ a; b +]} ∅.
-Proof.
-move=> Nm_a Nm_b.
-have Nab u : u ∈ ({[+ a; b +]} : tsms) → negb (is_mod u).
-  by case/SMS.elem_of_disj_union => /SMS.elem_of_singleton ->.
-by rewrite exps_TExp_TMul // !SMS.singleton_make SMS.disj_union_make
-  (left_id ∅ (⊎)).
-Qed.
+  (public skI ∨ public skR) ∧ dh.dh_key_share t.
 
 Definition si_seed si : term :=
   Spec.of_list [Spec.pkey (si_init si); Spec.pkey (si_resp si);
@@ -298,8 +282,7 @@ iAssert (exp_pred a (TExp (TInt 0) a)) with "[corr]" as "#dp".
     with "[corr]" as "#ns".
   { iNext. iDestruct "corr" as "#corr".
     iModIntro. rewrite /nsl_dh_key_share. iSplit => //.
-    iPureIntro.
-    by rewrite (exps_TExp1 Nm) SMS.elements_singleton. }
+    by iPureIntro; exists (TInt 0), (TNonce a). }
   by iDestruct ("pred_a" $! (TExp (TInt 0) a) with "ns") as "$". }
 rewrite public_TExp_iff //.
 rewrite minted_TInt. do 3?[iSplit => //].
@@ -318,23 +301,24 @@ iIntros "#(_ & s_a & pred_a) #(_ & s_b & pred_b) #p".
 have Nm_a : negb (is_mod (TNonce a)) by [].
 have Nm_b : negb (is_mod (TNonce b)) by [].
 rewrite TExpA.
-have ab : {[+ TNonce a; TNonce b +]} ⊆
-    SMS.pos (exps (TExp (TInt 0) (TMul {[+ TNonce a; TNonce b +]}))).
-  by rewrite (exps_TExp2 Nm_a Nm_b) SMS.pos_make_empty_r; reflexivity.
-have a_ab : TNonce a ∈ ({[+ TNonce a; TNonce b +]} : MSet.mset term).
+have νr := @dh.log_TExp_pair (TInt 0) (TNonce a) (TNonce b) I Nm_a Nm_b.
+have ne : ({[+ TNonce a; TNonce b +]} : MSet.mset term) ≠ ∅.
+  move=> e; case: (MSet.not_elem_of_empty (TNonce a)); rewrite -e.
   by apply/MSet.elem_of_disj_union; left; apply/MSet.elem_of_singleton.
-iPoseProof (public_exp_inv_gen a_ab ab with "p") as "(%c & %c_ab & H)".
+iPoseProof (public_inv νr (reflexivity _) ne with "p") as (c) "[%c_ab H]".
 rewrite MSet.elem_of_disj_union !MSet.elem_of_singleton in c_ab.
-iDestruct "H" as "[H|(%t3 & _ & %exps_sub & H)]".
+iDestruct "H" as "[H|(%μ & %abμ & %μν & H)]".
 - case: c_ab => ->.
   + iDestruct ("s_a" with "H") as "#P". iNext. iModIntro. by iLeft.
   + iDestruct ("s_b" with "H") as "#P". iNext. iModIntro. by iRight.
-- iAssert (▷ □ nsl_dh_key_share skI skR t3)%I as "#ks".
+- iAssert (▷ □ nsl_dh_key_share skI skR
+              (TExp (TInt 0) (TFrac (Poly.mono μ))))%I as "#ks".
   { by case: c_ab => ->; [iApply "pred_a"|iApply "pred_b"]. }
-  iNext. iDestruct "ks" as "[_ %contra]". iExFalso. iPureIntro.
-  move: contra (MSet.subseteq_size _ _ exps_sub).
-  rewrite SMS.elements_pos_neg length_app -!MSet.size_elements.
-  by rewrite MSet.size_disj_union !MSet.size_singleton; lia.
+  have μA y : y ∈ μ → negb (is_mod y).
+    move=> /(MSet.elem_of_subseteq _ _ _ μν) /MSet.elem_of_disj_union.
+    by case=> /MSet.elem_of_singleton ->.
+  iNext. iDestruct "ks" as "[_ ks]". iExFalso.
+  by iApply (dh.dh_key_share_pair (k := TInt 0) I μA abμ with "ks").
 Qed.
 
 (* Message predicates for aenc *)

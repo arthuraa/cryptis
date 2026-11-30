@@ -6,19 +6,19 @@
    in the order derived in [core/pre_term/base.v] ([pt_cmpE]); [eq_term] and
    [leq_term] are its equality and order tests.  The operations normalize by
    evaluation, as [PreTerm.normalize] does: they read their arguments as
-   fractions ([hl_frac_of]) or Diffie-Hellman maps ([hl_dh_map]), compute with
-   the operations of [primitives/frac.v] and [primitives/fmap.v], and encode
-   the result as a tree ([hl_mod_of_frac], [hl_dh_of]). *)
+   fractions ([hl_to_frac]) or Diffie-Hellman maps ([hl_to_vec]), compute with
+   the operations of [primitives/frac.v] and [primitives/ffun.v], and encode
+   the result as a tree ([hl_of_frac], [hl_of_vec]). *)
 
 From mathcomp Require Import ssreflect.
 From mathcomp Require Import order.
 From mathcomp Require eqtype ssrbool.
 From stdpp Require Import list sorting.
 From iris.heap_lang Require Import notation proofmode.
-From cryptis.lib Require Import repr list list_sort fmap mset sms.
-From cryptis.lib Require Import poly poly_gcd frac.
+From cryptis.lib Require Import repr list list_sort ffun mset sms.
+From cryptis.lib Require Import poly poly_gcd frac fold vec.
 From cryptis.core Require Import pre_term.
-From cryptis.primitives Require Import mset sms fmap poly frac.
+From cryptis.primitives Require Import mset sms ffun poly frac.
 
 Unset Printing Implicit Defensive.
 
@@ -226,7 +226,7 @@ Definition hl_mk1 (o : term_op1) : val := λ: "t", (#TOp1_tag, (repr o, "t")).
 Definition hl_mk2 (o : term_op2) : val := λ: "t1" "t2",
   (#TOp2_tag, (repr o, "t1", "t2")).
 
-Definition hl_frac_of : val := rec: "go" "pt" :=
+Definition hl_to_frac : val := rec: "go" "pt" :=
   let: "a" := Snd "pt" in
   if: Fst "pt" = #TOp0_tag then
     if: Fst "a" = #TZero_tag then frac_zero
@@ -244,17 +244,17 @@ Definition hl_frac_of : val := rec: "go" "pt" :=
     else frac_var "pt".
 
 Definition hl_dh_add : val := λ: "m1" "m2",
-  fmap_merge eq_term leq_term eq_frac add_frac frac_zero frac_zero "m1" "m2".
+  ffun_merge eq_term leq_term eq_frac add_frac frac_zero frac_zero "m1" "m2".
 
-Definition hl_dh_opp : val := λ: "m", fmap_map eq_frac frac_opp frac_zero "m".
+Definition hl_dh_opp : val := λ: "m", ffun_map eq_frac frac_opp frac_zero "m".
 
 Definition hl_dh_scale : val := λ: "r" "m",
-  fmap_map eq_frac (λ: "f", mul_frac "f" "r") frac_zero "m".
+  ffun_map eq_frac (λ: "f", mul_frac "f" "r") frac_zero "m".
 
-Definition hl_dh_map : val := rec: "go" "pt" :=
+Definition hl_to_vec : val := rec: "go" "pt" :=
   let: "a" := Snd "pt" in
   if: if: Fst "pt" = #TOp0_tag then Fst "a" = #TGOne_tag else #false then
-    fmap_empty
+    ffun_empty
   else if: if: Fst "pt" = #TOp1_tag then Fst (Fst "a") = #TGInv_tag
            else #false then
     hl_dh_opp ("go" (Snd "a"))
@@ -263,8 +263,8 @@ Definition hl_dh_map : val := rec: "go" "pt" :=
     hl_dh_add ("go" (Snd (Fst "a"))) ("go" (Snd "a"))
   else if: if: Fst "pt" = #TOp2_tag then Fst (Fst "a") = #TExp_tag
            else #false then
-    hl_dh_scale (hl_frac_of (Snd "a")) ("go" (Snd (Fst "a")))
-  else fmap_singleton eq_frac frac_zero "pt" frac_one.
+    hl_dh_scale (hl_to_frac (Snd "a")) ("go" (Snd (Fst "a")))
+  else ffun_singleton eq_frac frac_zero "pt" frac_one.
 
 Definition hl_fold_tree_ne : val := rec: "go" "op" "t" "l" :=
   match: "l" with
@@ -299,35 +299,35 @@ Definition hl_encode_poly : val := λ: "p",
   else hl_mk2 O2Add (hl_encode_sum (Fst "p"))
          (hl_mk1 O1Opp (hl_encode_sum (Snd "p"))).
 
-Definition hl_mod_of_frac : val := λ: "r",
+Definition hl_of_frac : val := λ: "r",
   if: poly_eq eq_term (Snd "r") poly_one then hl_encode_poly (Fst "r")
   else hl_mk2 O2Mul (hl_encode_poly (Fst "r"))
          (hl_mk1 O1Inv (hl_encode_poly (Snd "r"))).
 
 Definition hl_mk_exp : val := λ: "b" "r",
-  if: is_one_frac "r" then "b" else hl_mk2 O2Exp "b" (hl_mod_of_frac "r").
+  if: is_one_frac "r" then "b" else hl_mk2 O2Exp "b" (hl_of_frac "r").
 
-Definition hl_dh_of : val := λ: "m",
+Definition hl_of_vec : val := λ: "m",
   hl_fold_tree (hl_mk2 O2GMul) hl_gone
     (map_list (λ: "e", hl_mk_exp (Fst "e") (Snd "e")) "m").
 
 Definition hl_mul : val := λ: "t1" "t2",
-  hl_mod_of_frac (mul_frac (hl_frac_of "t1") (hl_frac_of "t2")).
+  hl_of_frac (mul_frac (hl_to_frac "t1") (hl_to_frac "t2")).
 
-Definition hl_inv : val := λ: "t", hl_mod_of_frac (inv_frac (hl_frac_of "t")).
+Definition hl_inv : val := λ: "t", hl_of_frac (inv_frac (hl_to_frac "t")).
 
 Definition hl_sum : val := λ: "t1" "t2",
-  hl_mod_of_frac (add_frac (hl_frac_of "t1") (hl_frac_of "t2")).
+  hl_of_frac (add_frac (hl_to_frac "t1") (hl_to_frac "t2")).
 
-Definition hl_opp : val := λ: "t", hl_mod_of_frac (frac_opp (hl_frac_of "t")).
+Definition hl_opp : val := λ: "t", hl_of_frac (frac_opp (hl_to_frac "t")).
 
 Definition hl_gmul : val := λ: "t1" "t2",
-  hl_dh_of (hl_dh_add (hl_dh_map "t1") (hl_dh_map "t2")).
+  hl_of_vec (hl_dh_add (hl_to_vec "t1") (hl_to_vec "t2")).
 
-Definition hl_ginv : val := λ: "t", hl_dh_of (hl_dh_opp (hl_dh_map "t")).
+Definition hl_ginv : val := λ: "t", hl_of_vec (hl_dh_opp (hl_to_vec "t")).
 
 Definition hl_exp : val := λ: "b" "e",
-  hl_dh_of (hl_dh_scale (hl_frac_of "e") (hl_dh_map "b")).
+  hl_of_vec (hl_dh_scale (hl_to_frac "e") (hl_to_vec "b")).
 
 Definition texp : val := λ: "base" "exp", hl_exp "base" "exp".
 
@@ -507,8 +507,8 @@ Lemma twp_hl_frac_atom pt E Ψ :
   Ψ (repr (Frac.var pt)) ⊢ WP frac_var (repr pt) @ E [{ Ψ }].
 Proof. exact: twp_frac_var. Qed.
 
-Lemma twp_hl_frac_of pt E Ψ :
-  Ψ (repr (PreTerm.frac_of pt)) ⊢ WP hl_frac_of (repr pt) @ E [{ Ψ }].
+Lemma twp_hl_to_frac pt E Ψ :
+  Ψ (repr (PreTerm.to_frac pt)) ⊢ WP hl_to_frac (repr pt) @ E [{ Ψ }].
 Proof.
 elim: pt E Ψ => [o|o t IH|o t1 IH1 t2 IH2] E Ψ; iIntros "HΨ"; wp_rec.
 - case: o => [n|a| | |]; wp_pures.
@@ -533,50 +533,50 @@ elim: pt E Ψ => [o|o t IH|o t1 IH1 t2 IH2] E Ψ; iIntros "HΨ"; wp_rec.
 Qed.
 
 Lemma twp_hl_dh_add (m1 m2 : PreTerm.dhmap) E Ψ :
-  Ψ (repr (PreTerm.dh_add m1 m2)) ⊢
+  Ψ (repr (Vec.add m1 m2)) ⊢
   WP hl_dh_add (repr m1) (repr m2) @ E [{ Ψ }].
 Proof.
-rewrite /PreTerm.dh_add repr_fmapE FMap.to_list_cast -repr_fmapE.
+rewrite Vec.addE repr_ffunE FFun.to_list_cast -repr_ffunE.
 iIntros "HΨ"; wp_lam; wp_pures;
   rewrite -(repr_frac_zero (T := PreTerm.pre_term)).
-wp_apply (twp_fmap_merge eq_term leq_term twp_eq_pre_term twp_leq_pre_term
+wp_apply (twp_ffun_merge eq_term leq_term twp_eq_pre_term twp_leq_pre_term
             Frac.zero Frac.zero eq_frac twp_eq_frac Frac.add); last done.
 move=> a b E' Φ; iIntros "HΦ"; by wp_apply twp_add_frac.
 Qed.
 
 Lemma twp_hl_dh_opp (m : PreTerm.dhmap) E Ψ :
-  Ψ (repr (PreTerm.dh_opp m)) ⊢ WP hl_dh_opp (repr m) @ E [{ Ψ }].
+  Ψ (repr (Vec.opp m)) ⊢ WP hl_dh_opp (repr m) @ E [{ Ψ }].
 Proof.
-rewrite /PreTerm.dh_opp repr_fmapE FMap.to_list_cast -repr_fmapE.
+rewrite Vec.oppE repr_ffunE FFun.to_list_cast -repr_ffunE.
 iIntros "HΨ"; wp_lam; rewrite -(repr_frac_zero (T := PreTerm.pre_term)).
-wp_apply (twp_fmap_map Frac.zero eq_frac twp_eq_frac Frac.opp); last done.
+wp_apply (twp_ffun_map Frac.zero eq_frac twp_eq_frac Frac.opp); last done.
 move=> a E' Φ; iIntros "HΦ"; by wp_apply twp_frac_opp.
 Qed.
 
 Lemma twp_hl_dh_scale (r : Frac.frac PreTerm.pre_term) (m : PreTerm.dhmap)
     E Ψ :
-  Ψ (repr (PreTerm.dh_scale r m)) ⊢
+  Ψ (repr (Vec.scale r m)) ⊢
   WP hl_dh_scale (repr r) (repr m) @ E [{ Ψ }].
 Proof.
-rewrite /PreTerm.dh_scale repr_fmapE FMap.to_list_cast -repr_fmapE.
+rewrite Vec.scaleE repr_ffunE FFun.to_list_cast -repr_ffunE.
 iIntros "HΨ"; wp_lam; wp_pures;
   rewrite -(repr_frac_zero (T := PreTerm.pre_term)).
-wp_apply (twp_fmap_map Frac.zero eq_frac twp_eq_frac
+wp_apply (twp_ffun_map Frac.zero eq_frac twp_eq_frac
             (λ f, Frac.mul f r)); last done.
 move=> a E' Φ; iIntros "HΦ"; wp_pures; by wp_apply twp_mul_frac.
 Qed.
 
 Lemma twp_hl_dh_atom pt E Ψ :
   Ψ (repr ({[pt := Frac.one]} : PreTerm.dhmap)) ⊢
-  WP fmap_singleton eq_frac frac_zero (repr pt) frac_one @ E [{ Ψ }].
+  WP ffun_singleton eq_frac frac_zero (repr pt) frac_one @ E [{ Ψ }].
 Proof.
 rewrite -(repr_frac_zero (T := PreTerm.pre_term))
   -(repr_frac_one (T := PreTerm.pre_term)).
-exact: (twp_fmap_singleton Frac.zero eq_frac twp_eq_frac).
+exact: (twp_ffun_singleton Frac.zero eq_frac twp_eq_frac).
 Qed.
 
-Lemma twp_hl_dh_map pt E Ψ :
-  Ψ (repr (PreTerm.dh_map pt)) ⊢ WP hl_dh_map (repr pt) @ E [{ Ψ }].
+Lemma twp_hl_to_vec pt E Ψ :
+  Ψ (repr (PreTerm.to_vec pt)) ⊢ WP hl_to_vec (repr pt) @ E [{ Ψ }].
 Proof.
 elim: pt E Ψ => [o|o t IH|o t1 IH1 t2 IH2] E Ψ; iIntros "HΨ"; wp_rec.
 - case: o => [n|a| | |]; wp_pures.
@@ -584,7 +584,7 @@ elim: pt E Ψ => [o|o t IH|o t1 IH1 t2 IH2] E Ψ; iIntros "HΨ"; wp_rec.
   + by wp_apply (twp_hl_dh_atom (PreTerm.PT0 (O0Nonce a))).
   + by wp_apply (twp_hl_dh_atom (PreTerm.PT0 O0Zero)).
   + by wp_apply (twp_hl_dh_atom (PreTerm.PT0 O0One)).
-  + by rewrite -(repr_fmap_empty (T := PreTerm.pre_term) Frac.zero);
+  + by rewrite -(repr_ffun_empty (T := PreTerm.pre_term) Frac.zero);
       iApply "HΨ".
 - case: o => [kt| | | |]; wp_pures.
   + by wp_apply (twp_hl_dh_atom (PreTerm.PT1 (O1Key kt) t)).
@@ -598,7 +598,7 @@ elim: pt E Ψ => [o|o t IH|o t1 IH1 t2 IH2] E Ψ; iIntros "HΨ"; wp_rec.
   + by wp_apply (twp_hl_dh_atom (PreTerm.PT2 O2Add t1 t2)).
   + by wp_apply (twp_hl_dh_atom (PreTerm.PT2 O2Mul t1 t2)).
   + by wp_apply IH2; wp_pures; wp_apply IH1; wp_apply twp_hl_dh_add.
-  + wp_apply IH1; wp_pures; wp_apply twp_hl_frac_of.
+  + wp_apply IH1; wp_pures; wp_apply twp_hl_to_frac.
     by wp_apply twp_hl_dh_scale.
 Qed.
 
@@ -609,7 +609,7 @@ Lemma twp_hl_fold_tree_ne (op : PreTerm.pre_term → PreTerm.pre_term →
     (l : list PreTerm.pre_term) E Ψ :
   (∀ pt1 pt2 E Φ, Φ (repr (op pt1 pt2)) ⊢
      WP opv (repr pt1) (repr pt2) @ E [{ Φ }]) →
-  Ψ (repr (PreTerm.fold_tree_ne op pt l)) ⊢
+  Ψ (repr (fold_tree_ne op pt l)) ⊢
   WP hl_fold_tree_ne opv (repr pt) (repr l) @ E [{ Ψ }].
 Proof.
 move=> opP; elim: l pt E Ψ => [|u l IH] pt E Ψ; rewrite repr_listE;
@@ -622,7 +622,7 @@ Lemma twp_hl_fold_tree (op : PreTerm.pre_term → PreTerm.pre_term →
     (l : list PreTerm.pre_term) E Ψ :
   (∀ pt1 pt2 E Φ, Φ (repr (op pt1 pt2)) ⊢
      WP opv (repr pt1) (repr pt2) @ E [{ Φ }]) →
-  Ψ (repr (PreTerm.fold_tree op u l)) ⊢
+  Ψ (repr (fold_tree op u l)) ⊢
   WP hl_fold_tree opv (repr u) (repr l) @ E [{ Ψ }].
 Proof.
 move=> opP; case: l => [|t l]; rewrite repr_listE; iIntros "HΨ"; wp_lam;
@@ -639,20 +639,26 @@ Proof. by []. Qed.
 Lemma hl_goneE : hl_gone = repr (PreTerm.PT0 O0GOne).
 Proof. by []. Qed.
 
+(** The monomials and sums of monomials that [PreTerm.encode_poly] builds. *)
+Local Abbreviation encode_mono :=
+  (MSet.eval (PreTerm.PT2 O2Mul) (PreTerm.PT0 O0One) id).
+Local Abbreviation encode_sum Ms :=
+  (fold_tree (PreTerm.PT2 O2Add) (PreTerm.PT0 O0Zero) (encode_mono <$> Ms)).
+
 Lemma twp_hl_encode_mono (M : MSet.mset PreTerm.pre_term) E Ψ :
-  Ψ (repr (PreTerm.encode_mono M)) ⊢ WP hl_encode_mono (repr M) @ E [{ Ψ }].
+  Ψ (repr (encode_mono M)) ⊢ WP hl_encode_mono (repr M) @ E [{ Ψ }].
 Proof.
-rewrite repr_msetE; iIntros "HΨ"; wp_lam.
+rewrite repr_msetE MSet.evalE list_fmap_id; iIntros "HΨ"; wp_lam.
 wp_apply (twp_hl_fold_tree (PreTerm.PT2 O2Mul) _ PreTerm.one);
   last by iApply "HΨ".
 move=> *; exact: twp_hl_mk2.
 Qed.
 
 Lemma twp_hl_encode_sum (Ms : list (MSet.mset PreTerm.pre_term)) E Ψ :
-  Ψ (repr (PreTerm.encode_sum Ms)) ⊢ WP hl_encode_sum (repr Ms) @ E [{ Ψ }].
+  Ψ (repr (encode_sum Ms)) ⊢ WP hl_encode_sum (repr Ms) @ E [{ Ψ }].
 Proof.
 iIntros "HΨ"; wp_lam.
-wp_apply (twp_map_list PreTerm.encode_mono hl_encode_mono Ms with "[//]").
+wp_apply (twp_map_list encode_mono hl_encode_mono Ms with "[//]").
   apply/Forall_forall => M _; iIntros (Φ) "_ HΦ".
   by wp_apply twp_hl_encode_mono; iApply "HΦ".
 iIntros "_".
@@ -673,7 +679,7 @@ Lemma twp_hl_encode_poly (p : Poly.poly PreTerm.pre_term) E Ψ :
   Ψ (repr (PreTerm.encode_poly p)) ⊢ WP hl_encode_poly (repr p) @ E [{ Ψ }].
 Proof.
 rewrite repr_polyE repr_smsE repr_pair !repr_msetE /PreTerm.encode_poly.
-rewrite /PreTerm.encode_signed.
+rewrite Poly.evalE SMS.evalE !MSet.evalE.
 move: (elements (SMS.pos _)) (elements (SMS.neg _)) => P N.
 iIntros "HΨ"; wp_lam; wp_pures; wp_apply twp_hl_is_nil.
 case: N => [|n N].
@@ -685,13 +691,13 @@ case: P => [|m P].
 rewrite bool_decide_eq_false_2 //; wp_pures.
 wp_apply (twp_hl_encode_sum (n :: N)); wp_apply twp_hl_mk1; wp_pures.
 wp_apply (twp_hl_encode_sum (m :: P)).
-by wp_apply (twp_hl_mk2 _ _ (PreTerm.PT1 O1Opp (PreTerm.encode_sum (n :: N)))).
+by wp_apply (twp_hl_mk2 _ _ (PreTerm.PT1 O1Opp (encode_sum (n :: N)))).
 Qed.
 
-Lemma twp_hl_mod_of_frac (r : Frac.frac PreTerm.pre_term) E Ψ :
-  Ψ (repr (PreTerm.mod_of_frac r)) ⊢ WP hl_mod_of_frac (repr r) @ E [{ Ψ }].
+Lemma twp_hl_of_frac (r : Frac.frac PreTerm.pre_term) E Ψ :
+  Ψ (repr (PreTerm.of_frac r)) ⊢ WP hl_of_frac (repr r) @ E [{ Ψ }].
 Proof.
-rewrite repr_fracE repr_pair /PreTerm.mod_of_frac.
+rewrite repr_fracE repr_pair /PreTerm.of_frac Frac.evalE.
 iIntros "HΨ"; wp_lam; wp_pures.
 rewrite -(repr_poly_one (T := PreTerm.pre_term)).
 wp_apply (twp_poly_eq eq_term twp_eq_pre_term).
@@ -708,14 +714,14 @@ Proof.
 rewrite /PreTerm.mk_exp; iIntros "HΨ"; wp_lam; wp_pures.
 wp_apply twp_is_one_frac; case: bool_decide; wp_pures.
   by iApply "HΨ".
-by wp_apply (twp_hl_mod_of_frac r); wp_apply (twp_hl_mk2 _ b).
+by wp_apply (twp_hl_of_frac r); wp_apply (twp_hl_mk2 _ b).
 Qed.
 
-Lemma twp_hl_dh_of (m : PreTerm.dhmap) E Ψ :
-  Ψ (repr (PreTerm.dh_of m)) ⊢ WP hl_dh_of (repr m) @ E [{ Ψ }].
+Lemma twp_hl_of_vec (m : PreTerm.dhmap) E Ψ :
+  Ψ (repr (PreTerm.of_vec m)) ⊢ WP hl_of_vec (repr m) @ E [{ Ψ }].
 Proof.
-rewrite repr_fmapE; iIntros "HΨ"; wp_lam; wp_pures.
-wp_apply (twp_map_list (λ e, PreTerm.mk_exp e.1 e.2) _ (FMap.to_list m)
+rewrite repr_ffunE PreTerm.of_vecE; iIntros "HΨ"; wp_lam; wp_pures.
+wp_apply (twp_map_list (λ e, PreTerm.mk_exp e.1 e.2) _ (FFun.to_list m)
             with "[//]").
   apply/Forall_forall => - [b r] _; iIntros (Φ) "_ HΦ"; wp_pures.
   by wp_apply twp_hl_mk_exp; iApply "HΦ".
@@ -728,69 +734,58 @@ Qed.
 (** *** Operations *)
 
 Lemma twp_hl_mul pt1 pt2 E Ψ :
-  Ψ (repr (PreTerm.mul {[+ pt1; pt2 +]})) ⊢
-  WP hl_mul (repr pt1) (repr pt2) @ E [{ Ψ }].
+  Ψ (repr (PreTerm.mul pt1 pt2)) ⊢ WP hl_mul (repr pt1) (repr pt2) @ E [{ Ψ }].
 Proof.
-rewrite /PreTerm.mul Frac.sprod_pair.
-iIntros "HΨ"; wp_lam; wp_pures.
-wp_apply twp_hl_frac_of; wp_apply twp_hl_frac_of.
-by wp_apply twp_mul_frac; wp_apply twp_hl_mod_of_frac.
+rewrite /PreTerm.mul; iIntros "HΨ"; wp_lam; wp_pures.
+wp_apply twp_hl_to_frac; wp_apply twp_hl_to_frac.
+by wp_apply twp_mul_frac; wp_apply twp_hl_of_frac.
 Qed.
 
 Lemma twp_hl_inv pt E Ψ :
-  Ψ (repr (PreTerm.mul (SMS.inv {[+ pt +]}))) ⊢
-  WP hl_inv (repr pt) @ E [{ Ψ }].
+  Ψ (repr (PreTerm.inv pt)) ⊢ WP hl_inv (repr pt) @ E [{ Ψ }].
 Proof.
-rewrite /PreTerm.mul Frac.sprod_inv Frac.sprod_singleton.
-iIntros "HΨ"; wp_lam; wp_apply twp_hl_frac_of.
-by wp_apply twp_inv_frac; wp_apply twp_hl_mod_of_frac.
+rewrite /PreTerm.inv; iIntros "HΨ"; wp_lam; wp_apply twp_hl_to_frac.
+by wp_apply twp_inv_frac; wp_apply twp_hl_of_frac.
 Qed.
 
 Lemma twp_hl_sum pt1 pt2 E Ψ :
-  Ψ (repr (PreTerm.sum {[+ pt1; pt2 +]})) ⊢
-  WP hl_sum (repr pt1) (repr pt2) @ E [{ Ψ }].
+  Ψ (repr (PreTerm.add pt1 pt2)) ⊢ WP hl_sum (repr pt1) (repr pt2) @ E [{ Ψ }].
 Proof.
-rewrite /PreTerm.sum Frac.ssum_disj_union !Frac.ssum_singleton.
-iIntros "HΨ"; wp_lam; wp_pures.
-wp_apply twp_hl_frac_of; wp_apply twp_hl_frac_of.
-by wp_apply twp_add_frac; wp_apply twp_hl_mod_of_frac.
+rewrite /PreTerm.add; iIntros "HΨ"; wp_lam; wp_pures.
+wp_apply twp_hl_to_frac; wp_apply twp_hl_to_frac.
+by wp_apply twp_add_frac; wp_apply twp_hl_of_frac.
 Qed.
 
 Lemma twp_hl_opp pt E Ψ :
-  Ψ (repr (PreTerm.sum (SMS.inv {[+ pt +]}))) ⊢
-  WP hl_opp (repr pt) @ E [{ Ψ }].
+  Ψ (repr (PreTerm.opp pt)) ⊢ WP hl_opp (repr pt) @ E [{ Ψ }].
 Proof.
-rewrite /PreTerm.sum Frac.ssum_inv Frac.ssum_singleton.
-iIntros "HΨ"; wp_lam; wp_apply twp_hl_frac_of.
-by wp_apply twp_frac_opp; wp_apply twp_hl_mod_of_frac.
+rewrite /PreTerm.opp; iIntros "HΨ"; wp_lam; wp_apply twp_hl_to_frac.
+by wp_apply twp_frac_opp; wp_apply twp_hl_of_frac.
 Qed.
 
 Lemma twp_hl_gmul pt1 pt2 E Ψ :
-  Ψ (repr (PreTerm.gmul {[+ pt1; pt2 +]})) ⊢
+  Ψ (repr (PreTerm.gmul pt1 pt2)) ⊢
   WP hl_gmul (repr pt1) (repr pt2) @ E [{ Ψ }].
 Proof.
-rewrite /PreTerm.gmul PreTerm.dh_sum_pair.
-iIntros "HΨ"; wp_lam; wp_pures.
-wp_apply twp_hl_dh_map; wp_apply twp_hl_dh_map.
-by wp_apply twp_hl_dh_add; wp_apply twp_hl_dh_of.
+rewrite /PreTerm.gmul; iIntros "HΨ"; wp_lam; wp_pures.
+wp_apply twp_hl_to_vec; wp_apply twp_hl_to_vec.
+by wp_apply twp_hl_dh_add; wp_apply twp_hl_of_vec.
 Qed.
 
 Lemma twp_hl_ginv pt E Ψ :
-  Ψ (repr (PreTerm.gmul (SMS.inv {[+ pt +]}))) ⊢
-  WP hl_ginv (repr pt) @ E [{ Ψ }].
+  Ψ (repr (PreTerm.ginv pt)) ⊢ WP hl_ginv (repr pt) @ E [{ Ψ }].
 Proof.
-rewrite /PreTerm.gmul PreTerm.dh_sum_inv_singleton.
-iIntros "HΨ"; wp_lam; wp_apply twp_hl_dh_map.
-by wp_apply twp_hl_dh_opp; wp_apply twp_hl_dh_of.
+rewrite /PreTerm.ginv; iIntros "HΨ"; wp_lam; wp_apply twp_hl_to_vec.
+by wp_apply twp_hl_dh_opp; wp_apply twp_hl_of_vec.
 Qed.
 
 Lemma twp_hl_exp b e E Ψ :
   Ψ (repr (PreTerm.exp b e)) ⊢ WP hl_exp (repr b) (repr e) @ E [{ Ψ }].
 Proof.
-rewrite /PreTerm.exp /PreTerm.exp_frac.
+rewrite /PreTerm.exp.
 iIntros "HΨ"; wp_lam; wp_pures.
-wp_apply twp_hl_dh_map; wp_apply twp_hl_frac_of.
-by wp_apply twp_hl_dh_scale; wp_apply twp_hl_dh_of.
+wp_apply twp_hl_to_vec; wp_apply twp_hl_to_frac.
+by wp_apply twp_hl_dh_scale; wp_apply twp_hl_of_vec.
 Qed.
 
 End Proofs.
