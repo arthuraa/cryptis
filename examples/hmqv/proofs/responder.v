@@ -181,7 +181,8 @@ iAssert (|={⊤}=>
       as "[#rel #ok]".
     iModIntro. iSplit; last by iRight.
     iSplit; first done. iSplit; first done.
-    iRight. iSplit; last done.
+    iRight. iSplit; last first.
+    { iSplit; first done. iPureIntro. by exists p_a, x_a, p_b, x_b. }
     iIntros "!> #c".
     by iDestruct (term_meta_agree with "c ncomp") as %?. }
 wp_pures. wp_apply wp_session_key. wp_pures.

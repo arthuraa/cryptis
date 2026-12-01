@@ -22,14 +22,9 @@ Unset Printing Implicit Defensive.
       an established session.  Parties are identified by their long-term
       public keys.
 
-    - [session_of rl si]: the session [si] was computed by a party with role
-      [rl], either [Init] or [Resp], and neither its peer's long-term key nor
-      its HMQV element is the identity.
-
-    - [session_of_key_share]: a session created by a party determines, by its
-      key, that party's ephemeral share, so the party's token on the share
-      makes the session unique.  [resp_si_inj_vetted]: with a vetted peer
-      long-term key, the key determines the whole session.
+    - [vetted_si si]: all the keys of the session [si] are vetted.
+      [resp_session_key_inj]: a responder's session with a vetted peer
+      long-term key shares its key with no other session with vetted keys.
 
     - [hmqv_pred N φ ρ]: the usage [N] of the protocol.  [φ si rl] is what the
       party with role [rl] receives from its peer in [si], and [ρ si] releases
@@ -45,8 +40,9 @@ Unset Printing Implicit Defensive.
       of view of [rl].  Releasing the session publishes its key.  If [si] is
       compromised, its key is public and the peer's long-term private key
       leaked, if the peer's long-term key is honest.  Otherwise [si] is never
-      compromised, and its key is public only if released.  Ephemeral private
-      keys are deleted right away, so they never leak.
+      compromised, its keys are all vetted ([session_vetted]), and its key is
+      public only if released.  Ephemeral private keys are deleted right away,
+      so they never leak.
 
 *)
 
@@ -60,11 +56,6 @@ Lemma tags' : "resp"%string ≠ "init"%string. Proof. by []. Qed.
 
 Lemma TExp_g_inj (p p' : nonce) : TExp g p = TExp g p' → p = p'.
 Proof. by move/(TExp_injr (Ndh_neq_unit gD)) => - [] ->. Qed.
-
-#[local] Lemma TExp_g_neq_one (p : nonce) : TExp g p ≠ TGOne.
-Proof.
-exact: TExp_neq_unit (Ndh_neq_unit gD) (atom_frac_neq0 (t := TNonce p) I).
-Qed.
 
 Record sess_info := SessInfo {
   si_init : term;          (* the initiator's long-term public key *)
@@ -97,36 +88,12 @@ Lemma init_resp_si (p_a x_a p_b x_b : nonce) :
   = resp_si (TExp g p_a) (TExp g x_a) p_b x_b.
 Proof. by rewrite /init_si /resp_si hmqv_K_sym. Qed.
 
-(* The sessions whose key binds them: neither the peer's long-term key nor the
-   HMQV element is the identity, as with a vetted peer. *)
-Definition init_session si : Prop :=
-  ∃ p_a x_a P_b X_b, si = init_si p_a x_a P_b X_b ∧
-    P_b ≠ TGOne ∧ si_secret si ≠ TGOne.
-
 Definition resp_session si : Prop :=
-  ∃ P_a X_a p_b x_b, si = resp_si P_a X_a p_b x_b ∧
-    P_a ≠ TGOne ∧ si_secret si ≠ TGOne.
+  ∃ (p_a : nonce) X_a (p_b x_b : nonce),
+    si = resp_si (TExp g p_a) X_a p_b x_b.
 
-Definition session_of rl si : Prop :=
-  if rl is Init then init_session si else resp_session si.
-
-Lemma init_session_vetted (p_a x_a p_b : nonce) X_b :
-  init_session (init_si p_a x_a (TExp g p_b) X_b).
-Proof.
-exists p_a, x_a, (TExp g p_b), X_b.
-split; first done.
-split; first exact: TExp_g_neq_one.
-exact: hmqv_K_neq_unit gD.
-Qed.
-
-Lemma resp_session_vetted (p_a : nonce) X_a (p_b x_b : nonce) :
-  resp_session (resp_si (TExp g p_a) X_a p_b x_b).
-Proof.
-exists (TExp g p_a), X_a, p_b, x_b.
-split; first done.
-split; first exact: TExp_g_neq_one.
-exact: hmqv_K_neq_unit gD.
-Qed.
+Definition vetted_si si : Prop :=
+  ∃ p_a x_a p_b x_b : nonce, si = resp_si (TExp g p_a) (TExp g x_a) p_b x_b.
 
 Definition si_key si : senc_key :=
   SEncKey (hash_result "key" (Spec.of_list [si_secret si])).
@@ -139,35 +106,12 @@ rewrite /si_key => - [] /Spec.tag_inj [] _ /Spec.of_list_inj [].
 by [].
 Qed.
 
-(** The key of a session determines the share of the party that built it.
-    It need not determine the peer's share: a rogue peer long-term key can
-    give two peer shares the same key for one ephemeral private key. *)
-Lemma session_of_key_share rl si1 si2 :
-  session_of rl si1 → session_of rl si2 →
-  si_key si1 = si_key si2 → si_share_of rl si1 = si_share_of rl si2.
+Lemma resp_session_key_inj si1 si2 :
+  resp_session si1 → vetted_si si2 → si_key si1 = si_key si2 → si1 = si2.
 Proof.
-case: rl => /=.
-- move=> [? [? [? [? [-> [nP nK]]]]]] [? [? [? [? [-> [nP' _]]]]]].
-  move=> /si_key_inj; rewrite /init_si /= => eK.
-  by have [_ [-> _]] := hmqv_K_inj gD tags nP nP' nK eK.
-- move=> [? [? [? [? [-> [nP nK]]]]]] [? [? [? [? [-> [nP' _]]]]]].
-  move=> /si_key_inj; rewrite /resp_si /= => eK.
-  by have [_ [-> _]] := hmqv_K_inj gD tags' nP nP' nK eK.
-Qed.
-
-(** With a vetted initiator long-term key, the key of a responder's session
-    determines the session. *)
-Lemma resp_si_inj_vetted (p_a : nonce) X_a (p_b x_b : nonce) si :
-  resp_session si →
-  si_key (resp_si (TExp g p_a) X_a p_b x_b) = si_key si →
-  resp_si (TExp g p_a) X_a p_b x_b = si.
-Proof.
-move=> [P_a' [X_a' [p_b' [x_b' [-> [nP' _]]]]]] /si_key_inj.
+move=> [? [? [? [? ->]]]] [? [? [? [? ->]]]] /si_key_inj.
 rewrite /resp_si /= => eK.
-have [? [? eP]] := hmqv_K_inj gD tags' (@TExp_g_neq_one p_a) nP'
-                     (hmqv_K_neq_unit gD) eK.
-subst p_b' x_b' P_a'.
-by have [_ [_ [_ ->]]] := hmqv_K_inj_vetted gD tags' eK.
+by have [-> [-> [-> ->]]] := hmqv_K_inj gD tags' eK.
 Qed.
 
 Class hmqvGpreS Σ := HmqvGPreS {
@@ -411,7 +355,8 @@ Definition session ρ rl si : iProp :=
   □ (▷ □ ρ si → public (si_key si)) ∗
   (compromised rl si ∗ public (si_key si) ∗
      □ leaked (si_static (swap_role rl) si) ∨
-   □ (¬ compromised rl si) ∗ □ (public (si_key si) → ▷ ▷ □ ρ si)).
+   □ (¬ compromised rl si) ∗ □ (public (si_key si) → ▷ ▷ □ ρ si) ∗
+     ⌜vetted_si si⌝).
 
 #[global] Instance session_persistent ρ rl si : Persistent (session ρ rl si).
 Proof. apply _. Qed.
@@ -428,7 +373,7 @@ Lemma session_ok ρ rl si :
   ¬ compromised rl si -∗
   □ (public (si_key si) → ▷ ▷ □ ρ si).
 Proof.
-iIntros "(_ & _ & [(#c & _)|(_ & #ok)]) nc"; last done.
+iIntros "(_ & _ & [(#c & _)|(_ & #ok & _)]) nc"; last done.
 by iDestruct ("nc" with "c") as "[]".
 Qed.
 
@@ -439,6 +384,13 @@ Lemma session_compromised ρ rl si :
 Proof.
 iIntros "(_ & _ & [(_ & #p & #l)|(#nc & _)]) #c"; first by iSplit.
 by iDestruct ("nc" with "c") as "[]".
+Qed.
+
+Lemma session_vetted ρ rl si :
+  session ρ rl si -∗ compromised rl si ∨ ⌜vetted_si si⌝.
+Proof.
+iIntros "(_ & _ & [(#c & _)|(_ & _ & %v)])"; first by iLeft.
+by iRight; iPureIntro.
 Qed.
 
 (** A secret peer key rules out compromise, whatever happens to the role's own
@@ -553,7 +505,8 @@ Lemma honest_session N φ ρ p_a p_b x_a x_b :
 Proof.
 move=> si.
 iIntros "#Hpred #N_φ #key_pa #key_pb #[key_xa s_xa] #[key_xb s_xb] #use #m_k".
-have ss : resp_session si := resp_session_vetted p_a (TExp g x_a) p_b x_b.
+have ss : resp_session si by exists p_a, (TExp g x_a), p_b, x_b.
+have vs : vetted_si si by exists p_a, x_a, p_b, x_b.
 iSplit; iModIntro.
 - iIntros "#rel". rewrite /si_key public_senc_key.
   iApply (public_THashIS with "Hpred [] []").
@@ -574,8 +527,8 @@ iSplit; iModIntro.
                           & #r)|%u]"; last first.
     { case: u => rl [si' [/Spec.of_list_inj [e] u]].
       exfalso; exact: (unvetted_honest u) (eq_sym e). }
-    have ek : si_key si = si_key si' by rewrite /si_key e.
-    have esi := resp_si_inj_vetted ss' ek.
+    have ek : si_key si' = si_key si by rewrite /si_key e.
+    have esi := resp_session_key_inj ss' vs ek.
     subst si'.
     iPoseProof (term_meta_agree with "use use'") as "<-".
     iDestruct (hmqv_pred_agree with "N_φ N_φ'") as "[_ #ρ_eq]".

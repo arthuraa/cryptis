@@ -191,7 +191,7 @@ Lemma secret_session_ok pw ρ rl si :
      □ (public (si_key si) ↔ ▷ □ ρ si)).
 Proof.
 iIntros "s_pw s_file #sess".
-iPoseProof "sess" as "(_ & _ & [(_ & _ & [#p_pw|[-> #st]])|(_ & #ok)])".
+iPoseProof "sess" as "(_ & _ & [(_ & _ & [#p_pw|[-> #st]])|(_ & #ok & _)])".
 - by iDestruct (secret_not_public with "s_pw p_pw") as ">[]".
 - by iDestruct (file_secret_impersonable with "s_file st") as "[]".
 - iModIntro. iFrame. iModIntro. iSplit; first done.

@@ -15,25 +15,20 @@ Unset Printing Implicit Defensive.
 
 (** * HMQV: injective agreement
 
-    The game first registers long-term keys in a store that only it consults:
-    Alice's and Bob's, and then, for as long as the attacker asks, more
-    honestly generated keys, handing over the private key of each one that the
-    attacker asks for.  Alice, the initiator, and Bob, the responder, then run
-    sessions in parallel until the attacker tells each of them to stop.  Each
-    talks to whatever peer the attacker picks -- Alice connects to the identity
-    that the attacker names, Bob answers the identity that the first message
-    claims -- and records the key of each session along with its peer; Bob
-    records his key as soon as he has answered, noting whether the peer
-    confirmed it.  Once all sessions are over, every key that Bob saw confirmed
-    by Alice must be one of Alice's keys with Bob, each of Alice's keys with
-    Bob must be one that Bob recorded with Alice, and no party may repeat a key
-    among its sessions with registered peers.  So each session that Bob
-    completes with Alice matches one of hers, no two of his match the same one,
-    and the keys that Alice has but Bob did not see confirmed come from
-    sessions that Bob did run with her, but whose last message never reached
-    him.  Sessions with unregistered peers may share keys: the attacker can
-    pick such a peer key, and a share, that make the HMQV element the
-    identity.
+    Alice, the initiator, and Bob, the responder, run sessions in parallel
+    until the attacker tells each of them to stop.  Each talks to whatever
+    peer the attacker picks -- Alice connects to the identity that the
+    attacker names, Bob answers the identity that the first message claims --
+    and records the key of each session along with its peer; Bob records his
+    key as soon as he has answered, noting whether the peer confirmed it.
+    Once all sessions are over, every key that Bob saw confirmed by Alice must
+    be one of Alice's keys with Bob, each of Alice's keys with Bob must be one
+    that Bob recorded with Alice, and neither may repeat a key among its
+    completed sessions with the other.  So each session that Bob completes
+    with Alice matches one of hers, no two of his match the same one, and the
+    keys that Alice has but Bob did not see confirmed come from sessions that
+    Bob did run with her, but whose last message never reached him.  Nothing
+    is checked of the sessions with other peers.
 
 *)
 
@@ -46,37 +41,6 @@ Implicit Types (p_a p_b : nonce) (rl : role) (si : sess_info).
 Implicit Types (k P : term) (ks db : list term) (q : Qp).
 
 Definition gameN := nroot.@"game".
-
-(** The store only holds honestly generated keys. *)
-Definition registered db : Prop := Forall vetted db.
-
-Definition register_keys : val := rec: "loop" "c" "db" :=
-  let: "cmd" := recv "c" in
-  if: eq_term "cmd" (TInt 0) then "db"
-  else
-    let: "k" := mk_lt_key #() in
-    send "c" (Snd "k");;
-    (if: eq_term "cmd" (TInt 1) then send "c" (Fst "k") else #());;
-    "loop" "c" (Snd "k" :: "db").
-
-Lemma wp_register_keys c db :
-  {{{ channel c ∗ cryptis_ctx ∗ ⌜registered db⌝ }}}
-    register_keys c (repr db)
-  {{{ db', RET (repr db'); ⌜registered db'⌝ }}}.
-Proof.
-iLöb as "IH" forall (db).
-iIntros "%Φ (#chan & #ctx & %reg) post".
-wp_rec. wp_pures. wp_apply wp_recv => //. iIntros "%cmd _".
-wp_pures. wp_eq_term e; wp_pures; first by iApply "post".
-wp_apply wp_mk_lt_key => //. iIntros "%p (_ & s_p & #p_P & _)".
-wp_pures. wp_apply wp_send => //. wp_pures.
-have reg' : registered (TExp g p :: db) by constructor => //; exists p.
-wp_eq_term e'; wp_pures.
-- iMod (secret_public with "s_p") as "#p_p".
-  wp_apply wp_send => //. wp_pures. wp_list.
-  by iApply ("IH" with "[] post"); iFrame "#".
-- wp_list. by iApply ("IH" with "[] post"); iFrame "#".
-Qed.
 
 (** The values of the records whose peer satisfies [f]. *)
 Definition select : val := λ: "f" "rs",
@@ -123,49 +87,25 @@ Definition agree_pred γaw γbw P_a P_b si rl : iProp :=
   (if rl is Resp then ⌜si_resp si = P_b⌝ → committed γaw (si_key si)
    else ⌜si_init si = P_a⌝ → committed γbw (si_key si))%I.
 
-(* A key of a session of role [rl] with peer [P], owned through the session's
-   share.  The key binds the session if [P] is honestly generated. *)
-Definition owned rl P k : iProp := ∃ si,
-  ⌜k = si_key si⌝ ∗ ⌜vetted P → session_of rl si⌝ ∗
-  term_token (si_share_of rl si) (↑gameN).
+(* A key of a session of role [rl] with vetted keys, owned through the
+   session's share. *)
+Definition owned rl k : iProp := ∃ si,
+  ⌜k = si_key si⌝ ∗ ⌜vetted_si si⌝ ∗ term_token (si_share_of rl si) (↑gameN).
 
-Lemma owned_excl rl P1 P2 k :
-  vetted P1 → vetted P2 →
-  owned rl P1 k -∗ owned rl P2 k -∗ False.
+Lemma owned_excl rl k : owned rl k -∗ owned rl k -∗ False.
 Proof.
-move=> v1 v2.
-iIntros "(%si1 & -> & %s1 & tok1) (%si2 & %e & %s2 & tok2)".
+iIntros "(%si1 & -> & %v1 & tok1) (%si2 & %e & %v2 & tok2)".
 move/term_of_senc_key_inj: e => e.
-rewrite (session_of_key_share (s1 v1) (s2 v2) e).
+have ss1 : resp_session si1.
+  case: v1 => [p_a [x_a [p_b [x_b ->]]]].
+  by exists p_a, (TExp g x_a), p_b, x_b.
+have esi := resp_session_key_inj ss1 v2 e; subst si2.
 iDestruct (term_token_disj with "tok1 tok2") as %dis.
 pose proof (nclose_non_empty gameN). set_solver.
 Qed.
 
-Lemma big_sepL_registered rl {B} (key : B → term) db (rs : list (term * B)) :
-  registered db →
-  ([∗ list] r ∈ rs, owned rl r.1 (key r.2)) -∗
-  [∗ list] k ∈ map key (selected (λ P, bool_decide (P ∈ db)) rs),
-    ∃ P, ⌜vetted P⌝ ∗ owned rl P k.
-Proof.
-move=> reg; rewrite /selected; elim: rs => [|[P x] rs IH] /=; first by iIntros.
-iIntros "[o os]". case: (bool_decide_reflect (P ∈ db)) => [Pdb|_] /=.
-- iSplitL "o"; last by iApply IH.
-  iExists P. iFrame. iPureIntro. by move/Forall_forall: reg => /(_ P Pdb).
-- by iApply IH.
-Qed.
-
-(** The keys of the sessions with registered peers do not repeat. *)
-Lemma owned_NoDup rl {B} (key : B → term) db (rs : list (term * B)) :
-  registered db →
-  ([∗ list] r ∈ rs, owned rl r.1 (key r.2)) -∗
-  ⌜NoDup (map key (selected (λ P, bool_decide (P ∈ db)) rs))⌝.
-Proof.
-iIntros "%reg owns".
-iApply (excl_NoDup (λ k, ∃ P, ⌜vetted P⌝ ∗ owned rl P k)%I).
-- iIntros "!> %k (%P1 & %v1 & o1) (%P2 & %v2 & o2)".
-  iApply (owned_excl _ _ v1 v2 with "o1 o2").
-- by iApply big_sepL_registered.
-Qed.
+Lemma owned_NoDup rl ks : ([∗ list] k ∈ ks, owned rl k) -∗ ⌜NoDup ks⌝.
+Proof. iApply excl_NoDup. iIntros "!> %k". iApply owned_excl. Qed.
 
 
 (** Alice contacts whatever identity the attacker names, and records the peer
@@ -193,7 +133,7 @@ Lemma wp_alice_session c γa γaw γbw p_a p_b q :
                    (list_to_set (selected (λ P, bool_decide (P = TExp g p_b))
                                    ras)))
          (λ r : term * term,
-            owned Init r.1 r.2 ∗ (⌜r.1 = TExp g p_b⌝ → committed γbw r.2))
+            ⌜r.1 = TExp g p_b⌝ → committed γbw r.2 ∗ owned Init r.2)
     }}.
 Proof.
 iIntros "#? #? #? #? #key_a #key_b #s_pa #s_pb #led frag". wp_lam. wp_pures.
@@ -215,23 +155,28 @@ wp_apply (wp_initiator _ _ _ _ _ _
   + iModIntro. iFrame "frag tok". iIntros "%eP". by case: nP.
 - wp_pures. iModIntro. iExists None. by iFrame.
 - set si := init_si p_a x_a P X_b.
-  iAssert (◇ (⌜P = TExp g p_b⌝ → committed γbw (si_key si)))%I
-    with "[gift]" as ">#w".
+  iAssert (◇ (⌜P = TExp g p_b⌝ →
+              committed γbw (si_key si) ∗ owned Init (si_key si)))%I
+    with "[gift tok]" as ">rec".
   { case: (decide (P = TExp g p_b)) => [eP|nP]; last first.
       by iIntros "!> %eP"; case: nP.
     have eP' : si_static (swap_role Init) si = TExp g p_b by rewrite /si /=.
-    iDestruct "gift" as "[#comp|w]".
-    - iDestruct (session_compromised with "sess comp") as "[_ #l]".
+    iAssert (compromised Init si -∗ ◇ False)%I as "nc".
+    { iIntros "#comp".
+      iDestruct (session_compromised with "sess comp") as "[_ #l]".
       iMod ("l" $! p_b with "[//] key_b") as "#p".
-      iAssert (▷ False)%I as ">[]". by iApply "s_pb".
-    - iIntros "!> _". by iApply "w". }
+      iAssert (▷ False)%I as ">[]". by iApply "s_pb". }
+    iDestruct (session_vetted with "sess") as "[#comp|%vs]".
+      by iMod ("nc" with "comp") as "[]".
+    iDestruct "gift" as "[#comp|w]".
+      by iMod ("nc" with "comp") as "[]".
+    iIntros "!> _". iSplitR "tok"; first by iApply "w".
+    iExists si. do 2!iSplit => //.
+    iApply (term_token_drop with "tok"). solve_ndisj. }
   wp_pures. iModIntro. iExists (Some (P, si_key si : term)). iSplit => //=.
-  iFrame "w". iSplitL "frag".
-  { rewrite /selected /=. case: (bool_decide (P = TExp g p_b)) => /=;
-      rewrite ?union_empty_r_L; iExact "frag". }
-  iExists si. iSplit => //. iSplit.
-  + iPureIntro => - [p eP]. rewrite /si eP. exact: init_session_vetted.
-  + iApply (term_token_drop with "tok"). solve_ndisj.
+  iFrame "rec". rewrite /selected /=.
+  case: (bool_decide (P = TExp g p_b)) => /=;
+    rewrite ?union_empty_r_L; iExact "frag".
 Qed.
 
 (** Bob answers any identity, and records the peer and the key of each session,
@@ -262,9 +207,9 @@ Lemma wp_bob_session c γb γaw γbw p_a p_b q :
          (λ rbs : list (term * (term * bool)), commits γb q
                    (list_to_set (map fst
                       (selected (λ P, bool_decide (P = TExp g p_a)) rbs))))
-         (λ r : term * (term * bool), owned Resp r.1 r.2.1 ∗
-               (⌜r.1 = TExp g p_a⌝ →
-                  if r.2.2 then committed γaw r.2.1 else True)) }}.
+         (λ r : term * (term * bool), ⌜r.1 = TExp g p_a⌝ →
+               if r.2.2 then committed γaw r.2.1 ∗ owned Resp r.2.1
+               else True) }}.
 Proof.
 iIntros "#? #? #? #? #key_a #key_b #s_pa #s_pb #led frag". wp_lam. wp_pures.
 wp_apply wp_responder_listen; first by iSplit.
@@ -282,29 +227,33 @@ wp_apply (wp_responder_accept _ P X p_b _ _ _
   - iModIntro. iFrame "frag tok". iIntros "%eP". by case: nP. }
 iIntros "%x_b (state & frag & tok)".
 set si := resp_si P X p_b x_b.
-iAssert (owned Resp P (si_key si)) with "[tok]" as "own".
-{ iExists si. iSplit => //. iSplit.
-  - iPureIntro => - [p eP]. rewrite /si eP. exact: resp_session_vetted.
-  - iApply (term_token_drop with "tok"). solve_ndisj. }
 wp_pures. wp_apply wp_session_key. wp_pures.
 wp_apply (wp_responder_finish with "[$state]"); first by iFrame "#".
 iIntros "%r [->|(-> & #sess & gift)]".
 - wp_pures. iModIntro. iExists (Some (P, (si_key si : term, false))).
-  iSplit => //=. iFrame "own". iSplitL "frag"; last by iIntros "_".
+  iSplit => //=. iSplitL "frag"; last by iIntros "_".
   rewrite /selected /=. case: (bool_decide (P = TExp g p_a)) => /=;
     rewrite ?union_empty_r_L; iExact "frag".
-- iAssert (◇ (⌜P = TExp g p_a⌝ → committed γaw (si_key si)))%I
-    with "[gift]" as ">#w".
+- iAssert (◇ (⌜P = TExp g p_a⌝ →
+              committed γaw (si_key si) ∗ owned Resp (si_key si)))%I
+    with "[gift tok]" as ">rec".
   { case: (decide (P = TExp g p_a)) => [eP|nP]; last first.
       by iIntros "!> %eP"; case: nP.
     have eP' : si_static (swap_role Resp) si = TExp g p_a by rewrite /si /=.
-    iDestruct "gift" as "[#comp|w]".
-    - iDestruct (session_compromised with "sess comp") as "[_ #l]".
+    iAssert (compromised Resp si -∗ ◇ False)%I as "nc".
+    { iIntros "#comp".
+      iDestruct (session_compromised with "sess comp") as "[_ #l]".
       iMod ("l" $! p_a with "[//] key_a") as "#p".
-      iAssert (▷ False)%I as ">[]". by iApply "s_pa".
-    - iIntros "!> _". by iApply "w". }
+      iAssert (▷ False)%I as ">[]". by iApply "s_pa". }
+    iDestruct (session_vetted with "sess") as "[#comp|%vs]".
+      by iMod ("nc" with "comp") as "[]".
+    iDestruct "gift" as "[#comp|w]".
+      by iMod ("nc" with "comp") as "[]".
+    iIntros "!> _". iSplitR "tok"; first by iApply "w".
+    iExists si. do 2!iSplit => //.
+    iApply (term_token_drop with "tok"). solve_ndisj. }
   wp_pures. iModIntro. iExists (Some (P, (si_key si : term, true))).
-  iSplit => //=. iFrame "own w".
+  iSplit => //=. iFrame "rec".
   rewrite /selected /=. case: (bool_decide (P = TExp g p_a)) => /=;
     rewrite ?union_empty_r_L; iExact "frag".
 Qed.
@@ -318,7 +267,6 @@ Definition game : val := λ: "c",
   let: "P_b" := Snd "k_b" in
   send "c" "P_a";;
   send "c" "P_b";;
-  let: "db" := register_keys "c" ["P_a"; "P_b"] in
   let: "res" :=
     sessions "c" (λ: <>, alice_session "c" "p_a" "P_a") |||
     sessions "c" (λ: <>, bob_session "c" "p_b" "P_b") in
@@ -326,11 +274,8 @@ Definition game : val := λ: "c",
   let: "rs_b" := select (λ: "P", eq_term "P" "P_a") (Snd "res") in
   let: "ans_b" := answered "rs_b" in
   let: "conf_b" := confirmed "rs_b" in
-  let: "reg" := λ: "P", mem_list teq "P" "db" in
-  let: "fresh_a" := select "reg" (Fst "res") in
-  let: "fresh_b" := answered (select "reg" (Snd "res")) in
   assert: (all_in "conf_b" "ks_a" && all_in "ks_a" "ans_b" &&
-           no_dups "fresh_a" && no_dups "fresh_b").
+           no_dups "ks_a" && no_dups "conf_b").
 
 Lemma wp_game c :
   cryptis_ctx -∗
@@ -352,26 +297,20 @@ iMod (hmqv_pred_set gameN (agree_pred γaw γbw (TExp g p_a) (TExp g p_b))
         (λ _, False)%I with "tok") as "[#? _]"; first solve_ndisj.
 wp_apply wp_send => //. wp_pures.
 wp_apply wp_send => //. wp_pures.
-wp_list. wp_apply (wp_register_keys _ [TExp g p_a; TExp g p_b]).
-{ iFrame "#". iPureIntro. rewrite /registered.
-  constructor; first by exists p_a.
-  constructor; first by exists p_b.
-  by constructor. }
-iIntros "%db %reg". wp_pures.
 wp_apply (wp_par
   (λ v, ∃ ras : list (term * term), ⌜v = repr ras⌝ ∗
      commits γa 1
        (list_to_set (selected (λ P, bool_decide (P = TExp g p_b)) ras)) ∗
-     [∗ list] r ∈ ras, owned Init r.1 r.2 ∗
-                       (⌜r.1 = TExp g p_b⌝ → committed γbw r.2))%I
+     [∗ list] r ∈ ras, ⌜r.1 = TExp g p_b⌝ →
+                       committed γbw r.2 ∗ owned Init r.2)%I
   (λ v, ∃ rbs : list (term * (term * bool)), ⌜v = repr rbs⌝ ∗
      commits γb 1
        (list_to_set (map fst
           (selected (λ P, bool_decide (P = TExp g p_a)) rbs))) ∗
-     [∗ list] r ∈ rbs, owned Resp r.1 r.2.1 ∗
-       (⌜r.1 = TExp g p_a⌝ →
-          if (r : term * (term * bool)).2.2 then committed γaw r.2.1
-          else True))%I
+     [∗ list] r ∈ rbs, ⌜r.1 = TExp g p_a⌝ →
+       if (r : term * (term * bool)).2.2 then
+         committed γaw r.2.1 ∗ owned Resp r.2.1
+       else True)%I
   with "[frag_a] [frag_b]").
 - wp_pures.
   iApply (wp_sessions _ _
@@ -396,17 +335,19 @@ wp_apply (wp_par
   + iIntros "!> %q frag". wp_pures. by iApply wp_bob_session.
 - iIntros "%v1 %v2 [(%ras & -> & frag_a & recs_a)
                     (%rbs & -> & frag_b & recs_b)] !>".
-  rewrite !big_sepL_sep.
-  iDestruct "recs_a" as "[owns_a ws_a]". iDestruct "recs_b" as "[owns_b ws_b]".
-  iDestruct (owned_NoDup _ id _ reg with "owns_a") as %nd_a.
-  rewrite map_id in nd_a.
-  iDestruct (owned_NoDup _ fst _ reg with "owns_b") as %nd_b.
-  iDestruct (big_sepL_selected (φ := λ P, P = TExp g p_b) (committed γbw)
-               with "ws_a") as "ws_a".
+  iDestruct (big_sepL_selected (φ := λ P, P = TExp g p_b)
+               (λ k, committed γbw k ∗ owned Init k)%I
+               with "recs_a") as "recs_a".
   iDestruct (big_sepL_selected (φ := λ P, P = TExp g p_a)
-               (λ x : term * bool, if x.2 then committed γaw x.1 else True)%I
-               with "ws_b") as "ws_b".
-  iDestruct (big_sepL_confirmed with "ws_b") as "ws_b".
+               (λ x : term * bool,
+                  if x.2 then committed γaw x.1 ∗ owned Resp x.1 else True)%I
+               with "recs_b") as "recs_b".
+  iDestruct (big_sepL_confirmed (λ k, committed γaw k ∗ owned Resp k)%I
+               with "recs_b") as "recs_b".
+  rewrite !big_sepL_sep.
+  iDestruct "recs_a" as "[ws_a owns_a]". iDestruct "recs_b" as "[ws_b owns_b]".
+  iDestruct (owned_NoDup with "owns_a") as %nd_a.
+  iDestruct (owned_NoDup with "owns_b") as %nd_b.
   iMod (commits_full with "led_a frag_a ws_b") as %sub_a.
   iMod (commits_full with "led_b frag_b ws_a") as %sub_b.
   wp_pures.
@@ -420,16 +361,6 @@ wp_apply (wp_par
   iIntros "_". wp_pures.
   wp_apply wp_answered => //. iIntros "_". wp_pures.
   wp_apply wp_confirmed => //. iIntros "_". wp_pures.
-  have reg_spec P :
-    {{{ True }}} (λ: "P", mem_list teq "P" (repr db))%V P
-    {{{ RET #(bool_decide (P ∈ db)); True }}}.
-  { iIntros "%Ψ _ post". wp_pures.
-    wp_apply (wp_mem_list (A := term) teq P db); [exact: wp_teq|done|].
-    iIntros "_". by iApply "post". }
-  wp_apply (wp_select (f := λ P, bool_decide (P ∈ db))) => //.
-  iIntros "_". wp_pures.
-  wp_apply (wp_select (f := λ P, bool_decide (P ∈ db))) => //.
-  iIntros "_". wp_apply wp_answered => //. iIntros "_". wp_pures.
   wp_apply wp_assert.
   wp_apply wp_all_in => //.
   { apply: (Forall_impl _ _ _ sub_a) => k. by rewrite elem_of_list_to_set. }

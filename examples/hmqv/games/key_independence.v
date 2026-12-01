@@ -116,7 +116,7 @@ iIntros "%r [->|(%x_b & -> & #sess & tok & _)]"; wp_pures.
   by iApply "post".
 set si := resp_si (TExp g p_a) X_a p_b x_b.
 iAssert (◇ □ (public (si_key si) → ▷ ▷ □ released si))%I as ">#s_k".
-{ iDestruct "sess" as "(_ & _ & [(_ & _ & #l)|(_ & #ok)])".
+{ iDestruct "sess" as "(_ & _ & [(_ & _ & #l)|(_ & #ok & _)])".
   - iMod ("l" $! p_a with "[//] key_a") as "#p".
     by iDestruct ("s_pa" with "p") as ">[]".
   - by iIntros "!> !>". }

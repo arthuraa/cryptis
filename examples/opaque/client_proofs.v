@@ -324,7 +324,8 @@ iAssert (|={⊤}=> ∃ si, ⌜si_key si = SK⌝ ∗ ⌜uid = si_uid si⌝ ∗ �
         iRight. iSplit.
         - iIntros "!> #c".
           by iDestruct (term_meta_agree with "c ncomp") as %?.
-        - iIntros "!> #p". by iApply "ok". }
+        - iSplit; last by iPureIntro; exists uid, α, x_u, p_u, p_s, x_s.
+          iIntros "!> #p". by iApply "ok". }
       iSplitL "res"; first by iRight.
       iRight. iNext; iModIntro. iExists si_s, x_u.
       iSplit; first by [].

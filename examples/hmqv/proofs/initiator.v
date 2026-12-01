@@ -140,7 +140,9 @@ iAssert (|={⊤}=>
     iEval (rewrite e_si) in "rel ok".
     iModIntro. iSplit; last by iRight.
     iSplit; first done. iSplit; first done.
-    iRight. iSplit; last done.
+    iRight. iSplit; last first.
+    { iSplit; first done. iPureIntro.
+      exists p_a, x_a, p_b, x_b. exact: (eq_sym e_si). }
     iIntros "!> #c".
     by iDestruct (term_meta_agree with "c ncomp") as %?. }
 iDestruct "hook" as "[_ hook]".
