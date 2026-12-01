@@ -5,7 +5,6 @@ From iris.algebra Require Import reservation_map.
 From iris.heap_lang Require Import notation proofmode.
 From cryptis Require Import lib.
 From cryptis Require Import role cryptis primitives tactics.
-From cryptis.lib Require Import hmqv.
 
 Set Implicit Arguments.
 Unset Strict Implicit.
@@ -22,14 +21,15 @@ key pair [p_i, P_i = g^p_i]; the public keys stand in for the identities.
   return derive_key (H''(σ))
 
 where σ is the HMQV secret computed from the parties' long-term and ephemeral
-keys (cf. [cryptis.lib.hmqv.hmqv_K]).  The ephemeral private keys are deleted
-right away.  Checking the hashes H(σ, N) and H'(σ, N) proves that the other
-party was also capable of computing σ, hence that the key is authentic.  The
-namespace [N] is a _usage_ tag that allows us to distinguish different uses of
-the protocol, as in ISO-DH.  As in the paper, the parties validate none of the
-keys they receive: the authenticators bind the keys of a session whose peer
-long-term key is honest, whatever long-term key the other party used for its
-own peer (cf. [cryptis.lib.hmqv.hmqv_K_inj']).
+keys by [hmqv_ke] (cf. [cryptis.examples.hmqv.proofs.key.hmqv_K]).  The
+ephemeral private keys are deleted right away.  Checking the hashes H(σ, N) and
+H'(σ, N) proves that the other party was also capable of computing σ, hence
+that the key is authentic.  The namespace [N] is a _usage_ tag that allows us
+to distinguish different uses of the protocol, as in ISO-DH.  As in the paper,
+the parties validate none of the keys they receive: the authenticators bind the
+keys of a session whose peer long-term key is honest, whatever long-term key
+the other party used for its own peer
+(cf. [cryptis.examples.hmqv.proofs.key.hmqv_K_inj']).
 
 *)
 
@@ -38,6 +38,14 @@ Definition hmqvN := nroot.@"hmqv".
 Definition H (c : string) : val := λ: "xs",
   hash (tag (Tag $ hmqvN.@c) (term_of_list "xs")).
 Definition g := (TInt 0).
+
+(* OPAQUE computes its key with it too. *)
+Definition hmqv_ke N (t_a t_b : string) : val :=
+  λ: "p_a" "x_a" "P_a" "X_a" "P_b" "X_b",
+  let: "m_a" := hash (tag (Tag $ N.@t_a) (term_of_list ["X_a"; "P_b"])) in
+  let: "m_b" := hash (tag (Tag $ N.@t_b) (term_of_list ["X_b"; "P_a"])) in
+  let: "Y" := tgmul "X_b" (texp "P_b" "m_b") in
+  texp "Y" (tadd "x_a" (tmul "m_a" "p_a")).
 
 Definition mk_lt_key : val := λ: <>,
   let: "p" := mk_nonce #() in

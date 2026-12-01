@@ -5,7 +5,7 @@ From iris.algebra Require Import agree auth csum gset gmap excl frac.
 From iris.algebra Require Import numbers.
 From iris.heap_lang Require Import notation proofmode adequacy.
 From iris.heap_lang.lib Require Import par.
-From cryptis Require Import lib cryptis primitives tactics role.
+From cryptis Require Import lib cryptis primitives tactics role adequacy.
 From cryptis.lib Require Import dh.
 From cryptis.examples Require Import challenge_response tls13.
 From cryptis.examples Require Import nsl_dh.
@@ -217,8 +217,7 @@ iIntros "#contra". iSpecialize ("s_psk'" with "contra").
 by iDestruct "s_psk'" as ">[]".
 Qed.
 
-Definition game : val := λ: <>,
-  let: "c"   := init_network #() in
+Definition game : val := λ: "c",
   let: "skI1" := mk_aenc_key #() in
   let: "skI2" := mk_sign_key #() in
   let: "skR1" := mk_aenc_key #() in
@@ -229,23 +228,23 @@ Definition game : val := λ: <>,
   let: "m" := recv "c" in
   SOME (~ eq_term "m" "sk").
 
-Lemma wp_game :
+Lemma wp_game c :
   cryptis_ctx ∗
+  channel c ∗
   nsl_dh_ctx ∗
   nsl_dh_token ⊤ ∗
   seal_pred_token SIGN ⊤ ∗
   seal_pred_token SENC ⊤ ∗
   hash_pred_token (⊤ ∖ ↑nsl_dhN) -∗
-  WP game #() {{ v, ⌜v = NONEV ∨ v = SOMEV #true⌝ }}.
+  WP game c {{ v, ⌜v = NONEV ∨ v = SOMEV #true⌝ }}.
 Proof.
-iIntros "(#ctx & #nsl_ctx & nsl_tok & sign_tok & senc_tok & hash_tok)".
+iIntros "(#ctx & #cP & #nsl_ctx & nsl_tok & sign_tok & senc_tok & hash_tok)".
 rewrite /game; wp_pures.
 iMod (nsl_dh_pred_set nslN (λ _ _, True)%I (λ _, False)%I with "nsl_tok")
   as "(#nsl_pred & nsl_tok)"; first solve_ndisj.
 iMod (cr_alloc crN trivP with "sign_tok") as "(#cr_ctx & sign_tok)"; first solve_ndisj.
 iMod (tls_ctx_alloc tlsN with "senc_tok sign_tok hash_tok")
   as "(#tls_ctx & senc_tok & sign_tok & hash_tok)"; try solve_ndisj.
-wp_apply wp_init_network => //. iIntros "%c #cP". wp_pures.
 wp_apply wp_mk_aenc_key => //. iIntros "%skI1 #? s_skI1 _".
 iMod (secret_public with "s_skI1") as "#?". wp_pures.
 wp_apply wp_mk_sign_key => //. iIntros "%skI2 #? s_skI2 _".
@@ -280,14 +279,13 @@ Definition F : gFunctors :=
   #[heapΣ; spawnΣ; cryptisΣ; nsl_dhΣ].
 
 Lemma composite_secure σ₁ σ₂ (v : val) ts :
-  rtc erased_step ([game #()], σ₁) (Val v :: ts, σ₂) →
+  rtc erased_step ([run_network game], σ₁) (Val v :: ts, σ₂) →
   v = NONEV ∨ v = SOMEV #true.
 Proof.
 have ? : heapGpreS F by apply _.
 apply (adequate_result NotStuck _ _ (λ v _, v = NONEV ∨ v = SOMEV #true)).
-apply: heap_adequacy.
-iIntros (?) "?".
-iMod (cryptisGS_alloc _) as (?) "(#ctx & aenc_tok & sign_tok & senc_tok & hash_tok)".
+apply: cryptis_adequacy.
+iIntros (? ? c) "#ctx #cP (aenc_tok & sign_tok & senc_tok & hash_tok)".
 iMod (nsl_dhGS_alloc with "aenc_tok hash_tok")
   as (?) "(#nsl_ctx & nsl_tok & _ & hash_tok)".
 

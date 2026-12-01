@@ -3,10 +3,10 @@ From mathcomp Require Import ssreflect.
 From iris.heap_lang Require Import notation proofmode adequacy.
 From iris.heap_lang.lib Require Import assert ticket_lock.
 From cryptis Require Import lib cryptis primitives tactics role adequacy.
-From cryptis.lib Require Import hmqv.
+From cryptis.examples.hmqv.proofs Require Import key.
 From cryptis.examples Require Import alist.
-From cryptis.examples.opaque Require Import impl shared client_proofs.
-From cryptis.examples.opaque Require Import server_proofs.
+From cryptis.examples.opaque Require Import impl.
+From cryptis.examples.opaque.proofs Require Import base client server.
 From cryptis.examples.opaque.games Require Import base.
 From cryptis.primitives Require Import attacker.
 

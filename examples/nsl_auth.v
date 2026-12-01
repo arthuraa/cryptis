@@ -4,7 +4,7 @@ From iris.algebra Require Import agree auth csum gset gmap excl frac.
 From iris.algebra Require Import reservation_map.
 From iris.heap_lang Require Import notation proofmode adequacy.
 From iris.heap_lang.lib Require Import par.
-From cryptis Require Import lib term cryptis primitives tactics.
+From cryptis Require Import lib term cryptis primitives tactics adequacy.
 From cryptis Require Import role.
 From cryptis.primitives Require Import attacker.
 
@@ -250,8 +250,7 @@ iIntros "!> #s_skI". iDestruct "inv_m3" as "[p_nR|[#inv_m3 _]]".
   by move=> /Spec.aenc_pkey_inj -> /Spec.of_list_inj [->].
 Qed.
 
-Definition game : val := λ: <>,
-  let: "c"  := init_network #() in
+Definition game : val := λ: "c",
   let: "skI" := mk_aenc_key #() in
   let: "skR" := mk_aenc_key #() in
   let: "pkI" := pkey "skI" in
@@ -270,14 +269,14 @@ Definition game : val := λ: <>,
     SOME (eq_term !"lI" !"lR")
   else SOME #true.
 
-Lemma wp_game :
+Lemma wp_game c :
   cryptis_ctx -∗
+  channel c -∗
   seal_pred_token AENC ⊤ -∗
-  WP game #() {{ v, ⌜v = NONEV ∨ v = SOMEV #true⌝ }}.
+  WP game c {{ v, ⌜v = NONEV ∨ v = SOMEV #true⌝ }}.
 Proof.
-iIntros "#ctx seal_tok"; rewrite /game; wp_pures.
-wp_apply wp_init_network => //. iIntros "%c #cP".
-wp_pures; wp_bind (mk_aenc_key _).
+iIntros "#ctx #cP seal_tok"; rewrite /game; wp_pures.
+wp_bind (mk_aenc_key _).
 iApply (wp_mk_aenc_key with "[]"); eauto.
 iIntros "%skI #m_skI s_skI tokenI". wp_pures.
 wp_apply (wp_mk_aenc_key with "[]"); eauto.
@@ -355,13 +354,12 @@ Definition F : gFunctors :=
   #[heapΣ; spawnΣ; cryptisΣ].
 
 Lemma nsl_secure σ₁ σ₂ (v : val) ts :
-  rtc erased_step ([game nroot #()], σ₁) (Val v :: ts, σ₂) →
+  rtc erased_step ([run_network (game nroot)], σ₁) (Val v :: ts, σ₂) →
   v = NONEV ∨ v = SOMEV #true.
 Proof.
 have ? : heapGpreS F by apply _.
 apply (adequate_result NotStuck _ _ (λ v _, v = NONEV ∨ v = SOMEV #true)).
-apply: heap_adequacy.
-iIntros (?) "?".
-iMod (cryptisGS_alloc _) as (?) "(#ctx & seal_tok & key_tok & ?)".
-iApply (wp_game with "ctx [seal_tok]") => //.
+apply: cryptis_adequacy.
+iIntros (? ? c) "#ctx #cP (seal_tok & _)".
+by iApply (wp_game with "ctx cP seal_tok").
 Qed.

@@ -6,6 +6,7 @@ From iris.heap_lang Require Import notation proofmode.
 From Stdlib Require Import ZArith Lia Field.
 From cryptis Require Import lib term cryptis primitives tactics.
 From cryptis.lib Require Import dh list_sort poly poly_gcd poly_restrict frac.
+From cryptis.examples.hmqv Require Import impl.
 
 Set Implicit Arguments.
 Unset Strict Implicit.
@@ -1187,13 +1188,6 @@ iDestruct "S" as "[?|?]".
 - iDestruct "M2" as "[?|?]"; first by iRight; iSplit.
   iDestruct "E" as "[?|?]"; [iLeft|iRight]; by iSplit.
 Qed.
-
-Definition hmqv_ke N (t_a t_b : string) : val :=
-  λ: "p_a" "x_a" "P_a" "X_a" "P_b" "X_b",
-  let: "m_a" := hash (tag (Tag $ N.@t_a) (term_of_list ["X_a"; "P_b"])) in
-  let: "m_b" := hash (tag (Tag $ N.@t_b) (term_of_list ["X_b"; "P_a"])) in
-  let: "Y" := tgmul "X_b" (texp "P_b" "m_b") in
-  texp "Y" (tadd "x_a" (tmul "m_a" "p_a")).
 
 Lemma wp_hmqv_ke N t_a t_b (p_a x_a P_a X_a P_b X_b : term) Ψ :
   Ψ (repr (hmqv_K N t_a t_b p_a x_a P_a X_a P_b X_b)) ⊢
