@@ -62,6 +62,13 @@ Unset Printing Implicit Defensive.
       identity, this means that the key binds who participated in the key
       exchange, an authentication guarantee.
 
+    - [hmqv_K_neq_vetted_unit]: a party whose peer long-term key is vetted
+      cannot share its key with a party of the other role that used the
+      identity for its peer's long-term key, if the latter's ephemeral private
+      key is not its long-term one and does not occur in a denominator of the
+      logarithm of the share it received.  This holds for any public share
+      while the ephemeral private key is secret ([public_den_ephemeral]).
+
     - [hmqv_K_inj]: two keys of the same role, under the same conditions,
       have the same private keys and the same claimed peer long-term key, but
       not necessarily the same peer ephemeral: a rogue long-term key
@@ -101,6 +108,157 @@ Unset Printing Implicit Defensive.
     deleted right away.
 
 *)
+
+(** ** Prime linear polynomials *)
+
+Section LinPrime.
+
+Context {T : Type} `{EqDecision T, Lexico T}
+  `{!StrictOrder (@lexico T _), !TrichotomyT (@lexico T _)}.
+
+Local Abbreviation poly := (Poly.poly T).
+
+Add Ring lin_poly_ring : (Poly.poly_ring_theory (T := T)).
+
+Implicit Types (x y : T) (p q s : poly).
+
+#[local] Lemma var_vpow x : Poly.var x = Poly.mono (Poly.vpow x 1).
+Proof.
+rewrite Poly.varE; congr Poly.mono.
+apply: MSet.count_inj => y; rewrite PolyGcd.count_vpow MSet.count_singleton.
+by case: bool_decide.
+Qed.
+
+#[local] Lemma deg_var_ne y x : y ≠ x → Poly.deg y (Poly.var x) = 0.
+Proof. by move=> ne; rewrite PolyGcd.deg_var bool_decide_eq_false_2. Qed.
+
+(** A polynomial of degree at most one in [x], whose coefficient of [x] is one,
+    is prime: if it divides a product but not one factor, it divides the
+    other. *)
+#[local] Lemma lin_dvd_mul x s a b :
+  Poly.deg x s ≤ 1 → Poly.coeffx x 1 s = Poly.one →
+  PolyGcd.dvd s (a * b)%P → ¬ PolyGcd.dvd s b → PolyGcd.dvd s a.
+Proof.
+move=> ds cs sab nsb.
+have ns : s ≠ Poly.zero.
+  by move=> es; apply: Poly.one_neq0; rewrite -cs es PolyGcd.coeffx_zero.
+apply: (PolyGcd.euclid s b a); last by rewrite (comm Poly.mul b a).
+move=> u [v Ev] ub.
+have nu : u ≠ Poly.zero.
+  by move=> eu; apply: ns; rewrite Ev eu (left_absorb Poly.zero Poly.mul).
+have nv : v ≠ Poly.zero.
+  by move=> ev; apply: ns; rewrite Ev ev (right_absorb Poly.zero Poly.mul).
+have D : Poly.deg x u + Poly.deg x v ≤ 1 by rewrite -PolyGcd.deg_mul // -Ev.
+have unit w : Poly.deg x w = 0 → PolyGcd.dvd w s → PolyGcd.dvd w Poly.one.
+  by move=> dw ws; rewrite -cs; apply: PolyGcd.dvd_coeffx.
+case: (Nat.eq_dec (Poly.deg x u) 0) => du; first by apply: unit => //; exists v.
+have dv : Poly.deg x v = 0 by lia.
+have vs : PolyGcd.dvd v s by exists u; rewrite Ev; ring.
+case: (PolyGcd.unit_pm1 _ (unit v dv vs)) => ev.
+- by case: nsb; rewrite Ev ev (right_id Poly.one Poly.mul).
+- case: nsb; case: ub => w Ew; exists (- w)%P; rewrite Ev ev Ew; ring.
+Qed.
+
+#[local] Lemma ndvd_deg y s q :
+  Poly.deg y s ≠ 0 → Poly.deg y q = 0 → q ≠ Poly.zero → ¬ PolyGcd.dvd s q.
+Proof. by move=> ds dq nq /(PolyGcd.dvd_deg y _ _ nq); lia. Qed.
+
+#[local] Lemma coeffx_lin0 m A C :
+  Poly.deg m A = 0 → Poly.coeffx m 0 (A + C * Poly.var m)%P = A.
+Proof.
+move=> dA; rewrite PolyGcd.coeffx_add (PolyGcd.coeffx0_free _ _ dA).
+rewrite var_vpow PolyGcd.coeffx_shift.
+by rewrite bool_decide_eq_false_2 ?(right_id Poly.zero Poly.add) //; lia.
+Qed.
+
+#[local] Lemma coeffx_lin1 m A C :
+  Poly.deg m A = 0 → Poly.deg m C = 0 →
+  Poly.coeffx m 1 (A + C * Poly.var m)%P = C.
+Proof.
+move=> dA dC; rewrite PolyGcd.coeffx_add PolyGcd.coeffx_above; last by lia.
+rewrite var_vpow PolyGcd.coeffx_shift bool_decide_eq_true_2 /=; last by lia.
+by rewrite (left_id Poly.zero Poly.add) (PolyGcd.coeffx0_free _ _ dC).
+Qed.
+
+(** The exponent [a + b ⋅ c] of a key, in its atoms. *)
+#[local] Lemma lin_free y a b c :
+  y ≠ a → y ≠ b → y ≠ c →
+  Poly.deg y (Poly.var a + Poly.var b * Poly.var c)%P = 0.
+Proof.
+move=> ya yb yc.
+pose proof (PolyGcd.deg_add_le y (Poly.var a) (Poly.var b * Poly.var c)%P)
+  as h; move: h.
+by rewrite deg_var_ne // PolyGcd.deg_mul0 ?deg_var_ne //; lia.
+Qed.
+
+#[local] Lemma lin_head x b c :
+  x ≠ b → x ≠ c →
+  Poly.deg x (Poly.var x + Poly.var b * Poly.var c)%P ≤ 1 ∧
+  Poly.coeffx x 1 (Poly.var x + Poly.var b * Poly.var c)%P = Poly.one.
+Proof.
+move=> xb xc; have d0 : Poly.deg x (Poly.var b * Poly.var c)%P = 0.
+  by apply: PolyGcd.deg_mul0; apply: deg_var_ne.
+split.
+- pose proof (PolyGcd.deg_add_le x (Poly.var x) (Poly.var b * Poly.var c)%P)
+    as h; move: h.
+  rewrite d0 PolyGcd.deg_var bool_decide_eq_true_2 //; lia.
+- rewrite PolyGcd.coeffx_add.
+  rewrite (PolyGcd.coeffx_above x 1 (Poly.var b * Poly.var c)%P);
+    last by rewrite d0; lia.
+  rewrite var_vpow PolyGcd.coeffx_vpow bool_decide_eq_true_2 //.
+  exact: (right_id Poly.zero Poly.add).
+Qed.
+
+#[local] Lemma lin_mid_neq0 x a c :
+  x ≠ a → x ≠ c →
+  Poly.deg x (Poly.var a + Poly.var x * Poly.var c)%P ≠ 0 ∧
+  (Poly.var a + Poly.var x * Poly.var c)%P ≠ Poly.zero.
+Proof.
+move=> xa xc.
+have e : Poly.coeffx x 1 (Poly.var a + Poly.var x * Poly.var c)%P =
+         Poly.var c.
+  rewrite (comm Poly.mul (Poly.var x) (Poly.var c)) coeffx_lin1 //;
+    exact: deg_var_ne.
+split.
+- move=> d; apply: (PolyGcd.var_neq0 c); rewrite -e.
+  apply: PolyGcd.coeffx_above; lia.
+- move=> z; apply: (PolyGcd.var_neq0 c).
+  by rewrite -e z PolyGcd.coeffx_zero.
+Qed.
+
+(** If [s2] is prime and [x] is absent from [D], the equation
+    [(A / B + vb ⋅ m) ⋅ s1 = N / D ⋅ s2] between fractions in lowest terms is
+    impossible when [m] is absent from [A / B], [vb] and [s2], and [s2] has an
+    atom [w] that [s1] and [vb] lack. *)
+#[local] Lemma lin_core (A B Nn D s1 s2 vb : poly) x w m :
+  Poly.deg x s2 ≤ 1 → Poly.coeffx x 1 s2 = Poly.one →
+  Poly.deg w s2 ≠ 0 → Poly.deg m s2 = 0 →
+  Poly.deg x D = 0 → D ≠ Poly.zero →
+  s1 ≠ Poly.zero → Poly.deg w s1 = 0 →
+  vb ≠ Poly.zero → Poly.deg w vb = 0 → Poly.deg m vb = 0 →
+  Poly.deg m A = 0 → Poly.deg m B = 0 →
+  (∀ u, PolyGcd.dvd u A → PolyGcd.dvd u B → PolyGcd.dvd u Poly.one) →
+  ((A + vb * B * Poly.var m) * s1 * D = Nn * s2 * B)%P → False.
+Proof.
+move=> dx cx dw dm dD nD ns1 ds1 nvb dvb dmvb dA dB cop E.
+have ndx : Poly.deg x s2 ≠ 0.
+  by move=> e; apply: Poly.one_neq0; rewrite -cx PolyGcd.coeffx_above //; lia.
+have s2F : PolyGcd.dvd s2 (A + vb * B * Poly.var m)%P.
+  have h : PolyGcd.dvd s2 ((A + vb * B * Poly.var m) * s1 * D)%P.
+    by rewrite E; exists (Nn * B)%P; ring.
+  have h1 := lin_dvd_mul dx cx h (ndvd_deg ndx dD nD).
+  exact: lin_dvd_mul dx cx h1 (ndvd_deg dw ds1 ns1).
+have dmC : Poly.deg m (vb * B)%P = 0 by apply: PolyGcd.deg_mul0.
+have sA : PolyGcd.dvd s2 A.
+  by have := PolyGcd.dvd_coeffx m 0 _ _ dm s2F; rewrite coeffx_lin0.
+have sB : PolyGcd.dvd s2 B.
+  have := PolyGcd.dvd_coeffx m 1 _ _ dm s2F; rewrite coeffx_lin1 // => h.
+  apply: (lin_dvd_mul dx cx _ (ndvd_deg dw dvb nvb)).
+  by rewrite (comm Poly.mul B vb).
+exact: (ndvd_deg dw (PolyGcd.deg_one w) Poly.one_neq0) (cop _ sA sB).
+Qed.
+
+End LinPrime.
 
 Section HMQV.
 
@@ -765,6 +923,88 @@ case: (decide (m_a = m_a')) => eA; case: (decide (m_b = m_b')) => eB.
 Qed.
 
 
+(** A party whose peer long-term key is vetted cannot share its key with a
+    party of the other role that used the identity for its peer's long-term
+    key, unless the latter's ephemeral private key is its long-term one or
+    occurs in a denominator of the logarithm of the share [Y_a] it received:
+    the identity leaves the latter's key [Y_a^(x_b' + m⋅p_b')], whose prime
+    exponent the former's key cannot absorb. *)
+Lemma hmqv_K_neq_vetted_unit t_a t_b (p_a x_a p_b p_b' x_b' : nonce) X_b Y_a :
+  negb (is_dh g) → t_a ≠ t_b → x_b' ≠ p_b' →
+  TNonce x_b' ∉ Poly.vars (Frac.den (to_frac (log g Y_a))) →
+  hmqv_K t_a t_b p_a x_a (TExp g p_a) (TExp g x_a) (TExp g p_b) X_b
+  ≠ hmqv_K t_b t_a p_b' x_b' (TExp g p_b') (TExp g x_b') TGOne Y_a.
+Proof.
+move=> gD tab nxp hY.
+rewrite /hmqv_K /hmqv_Y /hmqv_s => eK.
+move/(f_equal (λ u, to_frac (log g u))): eK.
+rewrite !log_TExp !log_TGMul !log_TExp log_TGOne (log_atom g gD).
+rewrite bool_decide_eq_true_2 //.
+rewrite !(to_frac_TMul, to_frac_TSum) to_frac_TOne to_frac_TZero.
+set lX := to_frac (log g X_b).
+set lY := to_frac (log g Y_a) in hY *.
+set M := hmqv_m t_b X_b (TExp g p_a).
+set M1 := hmqv_m t_a (TExp g x_a) (TExp g p_b).
+set M2 := hmqv_m t_b (TExp g x_b') TGOne.
+set M' := hmqv_m t_a Y_a (TExp g p_b').
+have NM t X P : negb (is_mod (hmqv_m t X P)) := hmqv_m_Nmod t X P.
+rewrite !(to_frac_Nmod M) ?NM // !(to_frac_Nmod M1) ?NM //.
+rewrite !(to_frac_Nmod M2) ?NM // !(to_frac_Nmod M') ?NM //.
+rewrite !(to_frac_Nmod (TNonce _)) //.
+move=> E0.
+set A := Frac.num lX. set B := Frac.den lX.
+set Nn := Frac.num lY. set D := Frac.den lY in hY.
+have eX : lX = Frac.div A B by rewrite -Frac.make_div Frac.make_num_den.
+have eY : lY = Frac.div Nn D by rewrite -Frac.make_div Frac.make_num_den.
+have nB : Frac.of_poly B ≠ Frac.zero.
+  move=> /(f_equal Frac.num); rewrite Frac.num_of_poly Frac.num_zero.
+  exact: Frac.den_neq0.
+have nD : Frac.of_poly D ≠ Frac.zero.
+  move=> /(f_equal Frac.num); rewrite Frac.num_of_poly Frac.num_zero.
+  exact: Frac.den_neq0.
+have E : ((A + Poly.var (TNonce p_b) * B * Poly.var M) *
+          (Poly.var (TNonce x_a) + Poly.var M1 * Poly.var (TNonce p_a)) * D =
+          Nn * (Poly.var (TNonce x_b') + Poly.var M2 * Poly.var (TNonce p_b')) *
+          B)%P.
+  apply: Frac.of_poly_inj.
+  rewrite !(Frac.of_poly_mul, Frac.of_poly_add) -!Frac.varE.
+  rewrite eX eY in E0.
+  have E1 := f_equal (λ f, Frac.mul (Frac.mul f (Frac.of_poly B))
+                                    (Frac.of_poly D)) E0.
+  simpl in E1.
+  by apply: (eq_trans _ (eq_trans E1 _)); field.
+have hNH (n : nonce) t X P : TNonce n ≠ hmqv_m t X P by rewrite /hmqv_m.
+have hHN (n : nonce) t X P : hmqv_m t X P ≠ TNonce n by rewrite /hmqv_m.
+have hMM2 : M ≠ M2.
+  move=> /hmqv_m_inj [_ [_ e]].
+  exact: TExp_neq_unit (Ndh_neq_unit gD) (atom_frac_neq0 (t := TNonce p_a) I) e.
+have hM2M1 : M2 ≠ M1 by move=> /hmqv_m_inj [e _]; exact: tab (eq_sym e).
+have hxp : TNonce x_b' ≠ TNonce p_b' by move=> [e]; exact: nxp e.
+have [dx cx] := lin_head (hNH x_b' t_b (TExp g x_b') TGOne) hxp.
+have [dw _] := lin_mid_neq0 (hHN x_b' t_b (TExp g x_b') TGOne)
+                 (hHN p_b' t_b (TExp g x_b') TGOne).
+pose proof (lin_free (hHN x_b' t_b X_b (TExp g p_a)) hMM2
+             (hHN p_b' t_b X_b (TExp g p_a))) as dm.
+have dD : Poly.deg (TNonce x_b') D = 0 := PolyGcd.over_vars D _ hY.
+have [_ ns1] := lin_mid_neq0 (hHN x_a t_a (TExp g x_a) (TExp g p_b))
+                  (hHN p_a t_a (TExp g x_a) (TExp g p_b)).
+pose proof (lin_free (hHN x_a t_b (TExp g x_b') TGOne) hM2M1
+              (hHN p_a t_b (TExp g x_b') TGOne)) as ds1.
+pose proof (deg_var_ne (hHN p_b t_b (TExp g x_b') TGOne)) as dvb.
+pose proof (deg_var_ne (hHN p_b t_b X_b (TExp g p_a))) as dmvb.
+have hMX : M ∉ atoms (log g X_b).
+  exact: log_small (tsize_hmqv_m_lt t_b X_b (TExp g p_a)).
+have dA : Poly.deg M A = 0.
+  apply: PolyGcd.over_vars => h; apply: hMX.
+  by rewrite /atoms /Frac.vars elem_of_app; left.
+have dB : Poly.deg M B = 0.
+  apply: PolyGcd.over_vars => h; apply: hMX.
+  by rewrite /atoms /Frac.vars elem_of_app; right.
+exact: (lin_core dx cx dw dm dD (Frac.den_neq0 lY) ns1 ds1
+          (PolyGcd.var_neq0 (TNonce p_b)) dvb dmvb dA dB
+          (Frac.num_den_coprime lX) E).
+Qed.
+
 (** ** Monomials of the key's logarithm
 
     The logarithm of the key at [g] is [(α + p_b⋅m_b)⋅σ] for a well-formed
@@ -1120,6 +1360,22 @@ Definition ephemeral (x : nonce) : iProp :=
 #[global] Instance ephemeral_persistent (x : nonce) :
   Persistent (ephemeral x).
 Proof. apply _. Qed.
+
+(** A public term cannot have an ephemeral private key in a denominator of its
+    logarithms. *)
+Lemma public_den_ephemeral (x : nonce) b Y :
+  ephemeral x -∗ public Y -∗
+  ◇ ⌜TNonce x ∉ Poly.vars (Frac.den (to_frac (log b Y)))⌝.
+Proof.
+iIntros "[_ #s_x] #p_Y".
+case: (decide (TNonce x ∈ Poly.vars (Frac.den (to_frac (log b Y)))))
+  => [xD|nxD]; last by iModIntro.
+iDestruct (public_public_dh with "p_Y") as "[_ #dh]".
+iDestruct ("dh" $! b) as "[den _]".
+iPoseProof (big_sepL_elem_of with "den") as "p_x"; first exact: xD.
+iDestruct ("s_x" with "p_x") as "f".
+by iMod "f".
+Qed.
 
 (** With an honest peer share, the ephemeral-ephemeral factor binds the key to
     the two ephemeral private keys. *)

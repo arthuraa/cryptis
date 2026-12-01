@@ -116,15 +116,17 @@ iIntros "%r [->|(%x_b & -> & #sess & tok & _)]"; wp_pures.
   by iApply "post".
 set si := resp_si (TExp g p_a) X_a p_b x_b.
 iAssert (◇ □ (public (si_key si) → ▷ ▷ □ released si))%I as ">#s_k".
-{ iDestruct "sess" as "(_ & _ & [(_ & _ & #l)|(_ & #ok)])".
-  - iMod ("l" $! p_a with "[//] key_a") as "#p".
-    by iDestruct ("s_pa" with "p") as ">[]".
+{ iDestruct "sess" as "(_ & #G)".
+  iDestruct ("G" $! p_a with "[//] key_a")
+    as "(_ & [(_ & _ & #l)|(_ & #ok)])".
+  - iMod "l" as "#p". by iDestruct ("s_pa" with "p") as ">[]".
   - by iIntros "!> !>". }
 iPoseProof (term_token_drop (↑gameN) with "tok") as "tok"; first solve_ndisj.
 wp_apply (wp_check_key_secrecy with "[tok]"); first by iFrame "∗#".
 iIntros "tok". iMod (term_meta_set gameN () with "tok") as "#rel" => //.
 iAssert (public (si_key si)) as "#p_k".
-{ iApply (session_release with "sess"). by iIntros "!> !>". }
+{ iApply (session_release _ Resp si p_a with "[//] key_a sess").
+  by iIntros "!> !>". }
 wp_pures. wp_apply wp_send => //. wp_pures. by iApply "post".
 Qed.
 

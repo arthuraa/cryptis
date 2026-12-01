@@ -114,14 +114,21 @@ iDestruct "inv" as "[s_pa s_pb]".
 iAssert (|={⊤ ∖ ↑gameN}=> secret p_a ∗ secret p_b ∗
                           □ (public (si_key si) → ▷ ▷ False))%I
   with "[s_pa s_pb]" as ">(s_pa & s_pb & #s_sk)".
-{ iAssert (◇ □ (¬ compromised rl si))%I as "#>#nc".
+{ have eI : si_static (swap_role Init) si = TExp g p_b by [].
+  have eR : si_static (swap_role Resp) si = TExp g p_a by [].
+  iAssert (◇ □ (public (si_key si) → ▷ ▷ False))%I as "#>#ok".
   { case: rl.
-    - by iApply (secret_session with "[%] key_b s_pb sess").
-    - by iApply (secret_session with "[%] key_a s_pa sess"). }
-  iPoseProof (session_ok with "sess nc") as "#ok".
-  iFrame. iIntros "!> !> #p_k".
-  iDestruct ("ok" with "p_k") as "f". iNext. iNext.
-  by iDestruct "f" as "#[]". }
+    - iMod (secret_session _ Init si p_b with "[//] key_b s_pb sess")
+        as "#nc".
+      iPoseProof (session_ok _ Init si p_b with "[//] key_b sess nc") as "#ok".
+      iIntros "!> !> #p_k". iDestruct ("ok" with "p_k") as "f".
+      iNext. iNext. by iDestruct "f" as "#[]".
+    - iMod (secret_session _ Resp si p_a with "[//] key_a s_pa sess")
+        as "#nc".
+      iPoseProof (session_ok _ Resp si p_a with "[//] key_a sess nc") as "#ok".
+      iIntros "!> !> #p_k". iDestruct ("ok" with "p_k") as "f".
+      iNext. iNext. by iDestruct "f" as "#[]". }
+  by iFrame. }
 iModIntro. iSplitR "post c1".
 { iExists false; iFrame. }
 wp_pures. wp_apply wp_wait_for_compromise; eauto.

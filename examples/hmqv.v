@@ -15,8 +15,8 @@ B --> A: g^b; H(σ, N)
 A --> B: H'(σ, N)
 
 σ is the HMQV element, H and H' its two tagged hashes (the authenticators).
-Each party aborts if its peer's long-term key or σ is the group identity.
-Ephemeral private keys are deleted right away.
+As in the paper, the parties validate no keys.  Ephemeral private keys are
+deleted right away.
 
 Key: derive_key (H''(σ))
 

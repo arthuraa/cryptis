@@ -7,6 +7,7 @@ From cryptis Require Import lib.
 From cryptis.lib Require Import gmeta nown saved_prop.
 From cryptis Require Import cryptis primitives tactics role.
 From cryptis.lib Require Import dh hmqv.
+From cryptis.lib Require Import poly frac.
 From cryptis.examples.hmqv Require Import impl.
 
 Set Implicit Arguments.
@@ -23,7 +24,8 @@ Unset Printing Implicit Defensive.
       public keys.
 
     - [session_of rl si]: the session [si] was computed by a party with role
-      [rl], either [Init] or [Resp].
+      [rl], either [Init] or [Resp], and neither its peer's long-term key nor
+      its HMQV element is the identity.
 
     - [session_of_key_share]: a session created by a party determines, by its
       key, that party's ephemeral share, so the party's token on the share
@@ -40,10 +42,11 @@ Unset Printing Implicit Defensive.
       out a forged authenticator.
 
     - [session ρ rl si]: the confidentiality of the key of [si] from the point
-      of view of [rl].  Releasing the session publishes its key.  If [si] is
-      compromised, its key is public and the peer's long-term private key
-      leaked, if the peer's long-term key is honest.  Otherwise [si] is never
-      compromised, and its key is public only if released.  Ephemeral private
+      of view of [rl], when the peer's long-term key is honest.  Releasing the
+      session publishes its key.  If [si] is compromised, its key is public
+      and the peer's long-term private key leaked.  Otherwise [si] is never
+      compromised, and its key is public only if released.  Nothing is
+      promised for other peer keys, such as the identity.  Ephemeral private
       keys are deleted right away, so they never leak.
 
 *)
@@ -59,7 +62,7 @@ Lemma tags' : "resp"%string ≠ "init"%string. Proof. by []. Qed.
 Lemma TExp_g_inj (p p' : nonce) : TExp g p = TExp g p' → p = p'.
 Proof. by move/(TExp_injr (Ndh_neq_unit gD)) => - [] ->. Qed.
 
-#[local] Lemma TExp_g_neq_one (p : nonce) : TExp g p ≠ one.
+Lemma TExp_g_neq_one (p : nonce) : TExp g p ≠ TGOne.
 Proof.
 exact: TExp_neq_unit (Ndh_neq_unit gD) (atom_frac_neq0 (t := TNonce p) I).
 Qed.
@@ -95,15 +98,15 @@ Lemma init_resp_si (p_a x_a p_b x_b : nonce) :
   = resp_si (TExp g p_a) (TExp g x_a) p_b x_b.
 Proof. by rewrite /init_si /resp_si hmqv_K_sym. Qed.
 
-(* A role accepts a session only if neither the peer's long-term key nor the
-   HMQV element is the identity. *)
+(* The sessions whose key binds them: neither the peer's long-term key nor the
+   HMQV element is the identity, as with a vetted peer. *)
 Definition init_session si : Prop :=
   ∃ p_a x_a P_b X_b, si = init_si p_a x_a P_b X_b ∧
-    P_b ≠ one ∧ si_secret si ≠ one.
+    P_b ≠ TGOne ∧ si_secret si ≠ TGOne.
 
 Definition resp_session si : Prop :=
   ∃ P_a X_a p_b x_b, si = resp_si P_a X_a p_b x_b ∧
-    P_a ≠ one ∧ si_secret si ≠ one.
+    P_a ≠ TGOne ∧ si_secret si ≠ TGOne.
 
 Definition session_of rl si : Prop :=
   if rl is Init then init_session si else resp_session si.
@@ -333,10 +336,11 @@ Qed.
 
 (** The protocol keeps the [hmqvN] part of the token of an ephemeral's share;
     the rest goes to the caller. *)
-Lemma wp_mk_ephemeral (Ψ : val → iProp) :
+Lemma wp_mk_ephemeral (p : nonce) (Ψ : val → iProp) :
   cryptis_ctx -∗
+  minted p -∗
   (∀ x : nonce,
-      ephemeral x -∗ public (TExp g x) -∗
+      ⌜x ≠ p⌝ -∗ ephemeral x -∗ public (TExp g x) -∗
       term_token (TExp g x) (↑hmqvN.@"ready") -∗
       term_token (TExp g x) (↑hmqvN.@"usage") -∗
       term_token (TExp g x) (↑hmqvN.@"compromised") -∗
@@ -344,17 +348,20 @@ Lemma wp_mk_ephemeral (Ψ : val → iProp) :
       Ψ (TNonce x)) -∗
   WP mk_nonce #() {{ Ψ }}.
 Proof.
-iIntros "#ctx post".
+iIntros "#ctx #m_p post".
 iAssert (public g) as "#p_g"; first by rewrite public_TInt.
-wp_apply (wp_mk_nonce_freshN ∅ (λ _, False)%I dh_key_share
+wp_apply (wp_mk_nonce_freshN {[TNonce p]} (λ _, False)%I dh_key_share
             (λ x, {[TExp g x]})) => //.
-- by iIntros "% %contra".
+- by iIntros "%t %tp"; move/elem_of_singleton: tp => ->.
 - iIntros "%x"; rewrite big_sepS_singleton; iModIntro; iSplit.
   + iIntros "#?"; by iApply all_minted_TExp; iSplit => //; iApply minted_TInt.
   + rewrite (minted_TExp (t2 := x)) //; last by apply: atom_frac_neq0.
     by iIntros "[_ ?]".
-iIntros "%x _ #m_x #s_x #pred_x _ tok".
+iIntros "%x %fresh #m_x #s_x #pred_x _ tok".
 rewrite big_sepS_singleton.
+have nxp : x ≠ p.
+  move=> e; apply: (fresh (TNonce p)); first by set_solver.
+  by rewrite e.
 have Nm_x : negb (is_mod (TNonce x)) by [].
 iAssert (ephemeral x) as "#eph".
 { iSplit; first by iSplit. iIntros "!>". iSplit.
@@ -369,7 +376,7 @@ iDestruct (term_token_difference _ (↑hmqvN.@"usage") with "tok_N")
   as "[tok_usage tok_N]"; first solve_ndisj.
 iDestruct (term_token_difference _ (↑hmqvN.@"compromised") with "tok_N")
   as "[tok_comp _]"; first solve_ndisj.
-iApply ("post" with "eph [] tok_ready tok_usage tok_comp tok").
+iApply ("post" with "[//] eph [] tok_ready tok_usage tok_comp tok").
 by iApply (public_dh_share gD Nm_x with "p_g m_x pred_x").
 Qed.
 
@@ -393,18 +400,15 @@ Proof. apply _. Qed.
   Timeless (compromised rl si).
 Proof. apply _. Qed.
 
-(** The private key behind [P], if [P] is honest, leaked. *)
-Definition leaked P : iProp :=
-  ∀ p : nonce, ⌜P = TExp g p⌝ → hmqv_key p → ◇ public p.
-
-(* The second later comes from finding the release condition through the
-   usage of the session. *)
+(* The guarantees hold when the peer's long-term key is honest, with private
+   key [p].  The second later comes from finding the release condition through
+   the usage of the session. *)
 Definition session ρ rl si : iProp :=
   minted (si_key si) ∗
-  □ (▷ □ ρ si → public (si_key si)) ∗
-  (compromised rl si ∗ public (si_key si) ∗
-     □ leaked (si_static (swap_role rl) si) ∨
-   □ (¬ compromised rl si) ∗ □ (public (si_key si) → ▷ ▷ □ ρ si)).
+  □ ∀ p : nonce, ⌜si_static (swap_role rl) si = TExp g p⌝ → hmqv_key p →
+    □ (▷ □ ρ si → public (si_key si)) ∗
+    (compromised rl si ∗ public (si_key si) ∗ ◇ public p ∨
+     □ (¬ compromised rl si) ∗ □ (public (si_key si) → ▷ ▷ □ ρ si)).
 
 #[global] Instance session_persistent ρ rl si : Persistent (session ρ rl si).
 Proof. apply _. Qed.
@@ -412,26 +416,40 @@ Proof. apply _. Qed.
 Lemma session_minted ρ rl si : session ρ rl si -∗ minted (si_key si).
 Proof. by iIntros "[? _]". Qed.
 
-Lemma session_release ρ rl si :
-  session ρ rl si -∗ □ (▷ □ ρ si → public (si_key si)).
-Proof. by iIntros "(_ & ? & _)". Qed.
+Lemma session_release ρ rl si (p : nonce) :
+  ⌜si_static (swap_role rl) si = TExp g p⌝ -∗
+  hmqv_key p -∗
+  session ρ rl si -∗
+  □ (▷ □ ρ si → public (si_key si)).
+Proof.
+iIntros "%e #key (_ & #G)".
+by iDestruct ("G" $! p with "[//] key") as "[$ _]".
+Qed.
 
-Lemma session_ok ρ rl si :
+Lemma session_ok ρ rl si (p : nonce) :
+  ⌜si_static (swap_role rl) si = TExp g p⌝ -∗
+  hmqv_key p -∗
   session ρ rl si -∗
   ¬ compromised rl si -∗
   □ (public (si_key si) → ▷ ▷ □ ρ si).
 Proof.
-iIntros "(_ & _ & [(#c & _)|(_ & #ok)]) nc"; last done.
+iIntros "%e #key (_ & #G) nc".
+iDestruct ("G" $! p with "[//] key") as "(_ & [(#c & _)|(_ & #ok)])";
+  last done.
 by iDestruct ("nc" with "c") as "[]".
 Qed.
 
-Lemma session_compromised ρ rl si :
+Lemma session_compromised ρ rl si (p : nonce) :
+  ⌜si_static (swap_role rl) si = TExp g p⌝ -∗
+  hmqv_key p -∗
   session ρ rl si -∗
   compromised rl si -∗
-  public (si_key si) ∗ □ leaked (si_static (swap_role rl) si).
+  public (si_key si) ∗ ◇ public p.
 Proof.
-iIntros "(_ & _ & [(_ & #p & #l)|(#nc & _)]) #c"; first by iSplit.
-by iDestruct ("nc" with "c") as "[]".
+iIntros "%e #key (_ & #G) #c".
+iDestruct ("G" $! p with "[//] key") as "(_ & [(_ & #k & #l)|(#nc & _)])".
+- by iSplit.
+- by iDestruct ("nc" with "c") as "[]".
 Qed.
 
 (** A secret peer key rules out compromise, whatever happens to the role's own
@@ -443,28 +461,37 @@ Lemma secret_session ρ rl si (p : nonce) :
   session ρ rl si -∗
   ◇ □ (¬ compromised rl si).
 Proof.
-iIntros "%e #key s (_ & _ & [(_ & _ & #l)|(#nc & _)])"; last by iIntros "!> !>".
-iMod ("l" $! p with "[//] key") as "#p".
-by iDestruct (secret_not_public with "s p") as ">[]".
+iIntros "%e #key s (_ & #G)".
+iDestruct ("G" $! p with "[//] key") as "(_ & [(_ & _ & #l)|(#nc & _)])";
+  last by iIntros "!> !>".
+iMod "l" as "#l".
+by iDestruct (secret_not_public with "s l") as ">[]".
 Qed.
+
+(** What a party knows about its ephemeral private key [x] and the share [X]
+    that it received: [x] is not its long-term private key [p], and does not
+    occur in a denominator of the logarithm of [X]. *)
+Definition apart (p x : nonce) X : Prop :=
+  x ≠ p ∧ TNonce x ∉ Poly.vars (Frac.den (to_frac (log g X))).
 
 (** Message predicates for the authenticators of the initiator and the
     responder. *)
 
 (* Either role may run the exchange with whatever long-term key it uses for its
-   peer; since that key is not the identity, the authenticator binds it all the
-   same (cf. [hmqv_K_inj']). *)
+   peer.  If that key is not the identity, the authenticator binds it all the
+   same (cf. [hmqv_K_inj']); if it is, no party with a vetted peer key shares
+   the sender's key (cf. [hmqv_K_neq_vetted_unit]). *)
 Definition m2_pred t : iProp :=
   ∃ P_a X_a (p_b x_b : nonce) N,
     let si := resp_si P_a X_a p_b x_b in
-    ⌜t = Spec.of_list [si_secret si; Tag N]⌝ ∗ ⌜P_a ≠ one⌝ ∗
+    ⌜t = Spec.of_list [si_secret si; Tag N]⌝ ∗ ⌜apart p_b x_b X_a⌝ ∗
     hmqv_key p_b ∗ ephemeral x_b ∗ usage (TExp g x_b) N ∗
     hmqv_ready N si Init.
 
 Definition m3_pred t : iProp :=
   ∃ (p_a x_a : nonce) P_b X_b N,
     let si := init_si p_a x_a P_b X_b in
-    ⌜t = Spec.of_list [si_secret si; Tag N]⌝ ∗ ⌜P_b ≠ one⌝ ∗
+    ⌜t = Spec.of_list [si_secret si; Tag N]⌝ ∗ ⌜apart p_a x_a X_b⌝ ∗
     hmqv_key p_a ∗ ephemeral x_a ∗ hmqv_ready N si Resp.
 
 (** The key hash: released sessions publish their key through it. *)
