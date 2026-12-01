@@ -103,10 +103,9 @@ iAssert (|={⊤}=>
       as "#comp"; first done.
     iAssert (public (si_key si)) as "#p_k"; first by iApply public_si_key.
     iModIntro. iSplit; last by iLeft.
-    iSplit; first done.
-    iIntros "!> %p_b %e #key_b". rewrite /si /= in e. subst P_b.
-    iSplit; first by iIntros "!> _".
+    iSplit; first done. iSplit; first by iIntros "!> _".
     iLeft. iSplit; first done. iSplit; first done.
+    iIntros "!> %p_b %e #key_b". rewrite /si /= in e. subst P_b.
     iDestruct (@public_hmqv_K_forged _ _ _ hmqvN g "init" "resp" p_a x_a p_b
                  (TExp g p_a) X_a X_b gD tags
                  with "key_a key_xa key_b p_σ") as "[#p|[_ #x]]".
@@ -117,19 +116,25 @@ iAssert (|={⊤}=>
     move: e' => /Spec.of_list_inj [] eσ /Tag_inj eN.
     subst N'.
     case: (decide (P_b ≠ TGOne ∧ P_a' ≠ TGOne)) => [[nP nPa']|bad]; last first.
-    (* One of the claimed keys is the identity: the session binds nothing,
-       but then [P_b] is not honest. *)
-    { iMod (term_meta_set (hmqvN.@"compromised") true with "tok_comp")
+    (* One of the claimed keys is the identity: then [P_b] is not vetted,
+       and the key is public. *)
+    { have nv : ¬ vetted P_b.
+        move=> [p eP]; subst P_b.
+        have ePa : P_a' = TGOne.
+          case: (decide (P_a' = TGOne)) => // nPa'; case: bad; split => //.
+          exact: TExp_g_neq_one.
+        subst P_a'; case: ap_b => nxb den_b.
+        exact: (hmqv_K_neq_vetted_unit gD tags nxb den_b) eσ.
+      iAssert (public (si_key si)) as "#p_k".
+      { iApply (public_unvetted Init with "Hkey m_k"); iPureIntro.
+        by exists p_a, x_a, P_b, X_b. }
+      iMod (term_meta_set (hmqvN.@"compromised") true with "tok_comp")
         as "#comp"; first done.
       iModIntro. iSplit; last by iLeft.
-      iSplit; first done.
-      iIntros "!> %p %e #key"; iExFalso; iPureIntro.
-      move: e; rewrite /si /= => eP; subst P_b.
-      have ePa : P_a' = TGOne.
-        case: (decide (P_a' = TGOne)) => // nPa'; case: bad; split => //.
-        exact: TExp_g_neq_one.
-      subst P_a'; case: ap_b => nxb den_b.
-      exact: (hmqv_K_neq_vetted_unit gD tags nxb den_b) eσ. }
+      iSplit; first done. iSplit; first by iIntros "!> _".
+      iLeft. iSplit; first done. iSplit; first done.
+      iIntros "!> %p %e"; iExFalso; iPureIntro.
+      by apply: nv; exists p. }
     have [ePb [eXb [ePa eXa]]] := hmqv_K_inj' gD tags nP nPa' nσ eσ.
     subst P_a' X_a' P_b X_b.
     have e_si : resp_si (TExp g p_a) (TExp g x_a) p_b x_b = si.
@@ -144,10 +149,7 @@ iAssert (|={⊤}=>
       by rewrite e_si.
     iEval (rewrite e_si) in "rel ok".
     iModIntro. iSplit; last by iRight.
-    iSplit; first done.
-    iIntros "!> %p %e #key".
-    move: e; rewrite /si /= => /TExp_g_inj ?; subst p.
-    iSplit; first done.
+    iSplit; first done. iSplit; first done.
     iRight. iSplit; last done.
     iIntros "!> #c".
     by iDestruct (term_meta_agree with "c ncomp") as %?. }

@@ -39,14 +39,14 @@ Unset Printing Implicit Defensive.
       [hmqvGS_alloc]).
 
     - [compromised rl si]: when the role [rl] completed [si], it could not rule
-      out a forged authenticator.
+      out a forged authenticator, or the peer's long-term key was not vetted
+      (e.g. the identity).
 
     - [session ρ rl si]: the confidentiality of the key of [si] from the point
-      of view of [rl], when the peer's long-term key is honest.  Releasing the
-      session publishes its key.  If [si] is compromised, its key is public
-      and the peer's long-term private key leaked.  Otherwise [si] is never
-      compromised, and its key is public only if released.  Nothing is
-      promised for other peer keys, such as the identity.  Ephemeral private
+      of view of [rl].  Releasing the session publishes its key.  If [si] is
+      compromised, its key is public and the peer's long-term private key
+      leaked, if the peer's long-term key is honest.  Otherwise [si] is never
+      compromised, and its key is public only if released.  Ephemeral private
       keys are deleted right away, so they never leak.
 
 *)
@@ -388,7 +388,8 @@ Definition usage X N : iProp :=
 Definition si_static rl :=
   if rl is Init then si_init else si_resp.
 
-(** When [rl] completed [si], it could not rule out a forged authenticator. *)
+(** When [rl] completed [si], it could not rule out a forged authenticator, or
+    the peer's long-term key was not vetted. *)
 Definition compromised rl si : iProp :=
   term_meta (si_share_of rl si) (hmqvN.@"compromised") true.
 
@@ -400,15 +401,18 @@ Proof. apply _. Qed.
   Timeless (compromised rl si).
 Proof. apply _. Qed.
 
-(* The guarantees hold when the peer's long-term key is honest, with private
-   key [p].  The second later comes from finding the release condition through
-   the usage of the session. *)
+(** The private key behind [P], if [P] is honest, leaked. *)
+Definition leaked P : iProp :=
+  ∀ p : nonce, ⌜P = TExp g p⌝ → hmqv_key p → ◇ public p.
+
+(* The second later comes from finding the release condition through the
+   usage of the session. *)
 Definition session ρ rl si : iProp :=
   minted (si_key si) ∗
-  □ ∀ p : nonce, ⌜si_static (swap_role rl) si = TExp g p⌝ → hmqv_key p →
-    □ (▷ □ ρ si → public (si_key si)) ∗
-    (compromised rl si ∗ public (si_key si) ∗ ◇ public p ∨
-     □ (¬ compromised rl si) ∗ □ (public (si_key si) → ▷ ▷ □ ρ si)).
+  □ (▷ □ ρ si → public (si_key si)) ∗
+  (compromised rl si ∗ public (si_key si) ∗
+     □ leaked (si_static (swap_role rl) si) ∨
+   □ (¬ compromised rl si) ∗ □ (public (si_key si) → ▷ ▷ □ ρ si)).
 
 #[global] Instance session_persistent ρ rl si : Persistent (session ρ rl si).
 Proof. apply _. Qed.
@@ -416,40 +420,26 @@ Proof. apply _. Qed.
 Lemma session_minted ρ rl si : session ρ rl si -∗ minted (si_key si).
 Proof. by iIntros "[? _]". Qed.
 
-Lemma session_release ρ rl si (p : nonce) :
-  ⌜si_static (swap_role rl) si = TExp g p⌝ -∗
-  hmqv_key p -∗
-  session ρ rl si -∗
-  □ (▷ □ ρ si → public (si_key si)).
-Proof.
-iIntros "%e #key (_ & #G)".
-by iDestruct ("G" $! p with "[//] key") as "[$ _]".
-Qed.
+Lemma session_release ρ rl si :
+  session ρ rl si -∗ □ (▷ □ ρ si → public (si_key si)).
+Proof. by iIntros "(_ & ? & _)". Qed.
 
-Lemma session_ok ρ rl si (p : nonce) :
-  ⌜si_static (swap_role rl) si = TExp g p⌝ -∗
-  hmqv_key p -∗
+Lemma session_ok ρ rl si :
   session ρ rl si -∗
   ¬ compromised rl si -∗
   □ (public (si_key si) → ▷ ▷ □ ρ si).
 Proof.
-iIntros "%e #key (_ & #G) nc".
-iDestruct ("G" $! p with "[//] key") as "(_ & [(#c & _)|(_ & #ok)])";
-  last done.
+iIntros "(_ & _ & [(#c & _)|(_ & #ok)]) nc"; last done.
 by iDestruct ("nc" with "c") as "[]".
 Qed.
 
-Lemma session_compromised ρ rl si (p : nonce) :
-  ⌜si_static (swap_role rl) si = TExp g p⌝ -∗
-  hmqv_key p -∗
+Lemma session_compromised ρ rl si :
   session ρ rl si -∗
   compromised rl si -∗
-  public (si_key si) ∗ ◇ public p.
+  public (si_key si) ∗ □ leaked (si_static (swap_role rl) si).
 Proof.
-iIntros "%e #key (_ & #G) #c".
-iDestruct ("G" $! p with "[//] key") as "(_ & [(_ & #k & #l)|(#nc & _)])".
-- by iSplit.
-- by iDestruct ("nc" with "c") as "[]".
+iIntros "(_ & _ & [(_ & #p & #l)|(#nc & _)]) #c"; first by iSplit.
+by iDestruct ("nc" with "c") as "[]".
 Qed.
 
 (** A secret peer key rules out compromise, whatever happens to the role's own
@@ -461,11 +451,9 @@ Lemma secret_session ρ rl si (p : nonce) :
   session ρ rl si -∗
   ◇ □ (¬ compromised rl si).
 Proof.
-iIntros "%e #key s (_ & #G)".
-iDestruct ("G" $! p with "[//] key") as "(_ & [(_ & _ & #l)|(#nc & _)])";
-  last by iIntros "!> !>".
-iMod "l" as "#l".
-by iDestruct (secret_not_public with "s l") as ">[]".
+iIntros "%e #key s (_ & _ & [(_ & _ & #l)|(#nc & _)])"; last by iIntros "!> !>".
+iMod ("l" $! p with "[//] key") as "#p".
+by iDestruct (secret_not_public with "s p") as ">[]".
 Qed.
 
 (** What a party knows about its ephemeral private key [x] and the share [X]
@@ -473,6 +461,34 @@ Qed.
     occur in a denominator of the logarithm of [X]. *)
 Definition apart (p x : nonce) X : Prop :=
   x ≠ p ∧ TNonce x ∉ Poly.vars (Frac.den (to_frac (log g X))).
+
+(** A long-term key generated as [g^p]. *)
+Definition vetted P : Prop := ∃ p : nonce, P = TExp g p.
+
+(** A session of role [rl] whose peer long-term key is not vetted. *)
+Definition unvetted_session rl si : Prop :=
+  ∃ (p x : nonce) P X, apart p x X ∧ ¬ vetted P ∧
+    si = if rl is Init then init_si p x P X else resp_si P X p x.
+
+(** Such a session cannot share the key of two honest parties. *)
+#[local] Lemma unvetted_honest rl si (p_a x_a p_b x_b : nonce) :
+  unvetted_session rl si →
+  si_secret si ≠ si_secret (resp_si (TExp g p_a) (TExp g x_a) p_b x_b).
+Proof.
+case: rl => - [p [x [P [X [[nxp den] [nv ->]]]]]] e.
+- case: (decide (P = TGOne)) => [eP|nP].
+  + subst P; exact: (hmqv_K_neq_vetted_unit gD tags' nxp den) (eq_sym e).
+  + rewrite -init_resp_si in e.
+    have [_ [_ eP]] := hmqv_K_inj gD tags (@TExp_g_neq_one p_b) nP
+                         (hmqv_K_neq_unit gD) (eq_sym e).
+    by apply: nv; exists p_b; rewrite eP.
+- case: (decide (P = TGOne)) => [eP|nP].
+  + subst P; rewrite -init_resp_si in e.
+    exact: (hmqv_K_neq_vetted_unit gD tags nxp den) (eq_sym e).
+  + have [_ [_ eP]] := hmqv_K_inj gD tags' (@TExp_g_neq_one p_a) nP
+                         (hmqv_K_neq_unit gD) (eq_sym e).
+    by apply: nv; exists p_a; rewrite eP.
+Qed.
 
 (** Message predicates for the authenticators of the initiator and the
     responder. *)
@@ -494,10 +510,13 @@ Definition m3_pred t : iProp :=
     ⌜t = Spec.of_list [si_secret si; Tag N]⌝ ∗ ⌜apart p_a x_a X_b⌝ ∗
     hmqv_key p_a ∗ ephemeral x_a ∗ hmqv_ready N si Resp.
 
-(** The key hash: released sessions publish their key through it. *)
+(** The key hash: released sessions publish their key through it, and so do
+    sessions whose peer long-term key is not vetted, which promise no
+    confidentiality. *)
 Definition key_pred t : iProp :=
-  ∃ si N φ ρ, ⌜t = Spec.of_list [si_secret si]⌝ ∗ ⌜resp_session si⌝ ∗
-    usage (si_resp_share si) N ∗ hmqv_pred N φ ρ ∗ □ ρ si.
+  (∃ si N φ ρ, ⌜t = Spec.of_list [si_secret si]⌝ ∗ ⌜resp_session si⌝ ∗
+     usage (si_resp_share si) N ∗ hmqv_pred N φ ρ ∗ □ ρ si) ∨
+  ⌜∃ rl si, t = Spec.of_list [si_secret si] ∧ unvetted_session rl si⌝.
 
 Definition hmqv_ctx : iProp :=
   hash_pred (hmqvN.@"m2") m2_pred ∗
@@ -517,6 +536,19 @@ iMod (hash_pred_set (hmqvN.@"m3") m3_pred with "token")
 iMod (hash_pred_set (hmqvN.@"key") key_pred with "token")
   as "[? token]"; try solve_ndisj. iFrame.
 iApply (hash_pred_token_drop with "token"). solve_ndisj.
+Qed.
+
+(** The key of a session with an unvetted peer long-term key is public. *)
+Lemma public_unvetted rl si :
+  hash_pred (hmqvN.@"key") key_pred -∗
+  minted (si_key si) -∗
+  ⌜unvetted_session rl si⌝ -∗
+  public (si_key si).
+Proof.
+iIntros "#Hpred #m_k %u". rewrite /si_key public_senc_key.
+iApply (public_THashIS with "Hpred [] []").
+- by iEval (rewrite /si_key minted_senc minted_hash_result) in "m_k".
+- iNext; iModIntro; iRight; iPureIntro. by exists rl, si.
 Qed.
 
 (** Both ephemerals are honest, so only release can publish the key. *)
@@ -540,7 +572,7 @@ iSplit; iModIntro.
 - iIntros "#rel". rewrite /si_key public_senc_key.
   iApply (public_THashIS with "Hpred [] []").
   + by iEval (rewrite /si_key minted_senc minted_hash_result) in "m_k".
-  + iNext; iModIntro; iExists si, N, φ, ρ. by do !iSplit => //.
+  + iNext; iModIntro; iLeft; iExists si, N, φ, ρ. by do !iSplit => //.
 - iIntros "#p_k".
   iEval (rewrite /si_key public_senc_key) in "p_k".
   iDestruct (public_THashE with "Hpred p_k") as "[p_t | [_ #rel]]".
@@ -552,8 +584,10 @@ iSplit; iModIntro.
     * iDestruct ("s_xb" with "p") as "f". iNext. by iDestruct "f" as "[]".
     * iDestruct ("s_xa" with "p") as "f". iNext. by iDestruct "f" as "[]".
   + iNext.
-    iDestruct "rel" as "(%si' & %N' & %φ' & %ρ' & %e & %ss' & #use' & #N_φ'
-                         & #r)".
+    iDestruct "rel" as "[(%si' & %N' & %φ' & %ρ' & %e & %ss' & #use' & #N_φ'
+                          & #r)|%u]"; last first.
+    { case: u => rl [si' [/Spec.of_list_inj [e] u]].
+      exfalso; exact: (unvetted_honest u) (eq_sym e). }
     have ek : si_key si = si_key si' by rewrite /si_key e.
     have esi := resp_si_inj_vetted ss' ek.
     subst si'.

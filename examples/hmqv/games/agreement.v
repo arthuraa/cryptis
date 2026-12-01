@@ -48,7 +48,7 @@ Implicit Types (k P : term) (ks db : list term) (q : Qp).
 Definition gameN := nroot.@"game".
 
 (** The store only holds honestly generated keys. *)
-Definition registered db : Prop := Forall (λ P, ∃ p : nonce, P = TExp g p) db.
+Definition registered db : Prop := Forall vetted db.
 
 Definition register_keys : val := rec: "loop" "c" "db" :=
   let: "cmd" := recv "c" in
@@ -126,11 +126,11 @@ Definition agree_pred γaw γbw P_a P_b si rl : iProp :=
 (* A key of a session of role [rl] with peer [P], owned through the session's
    share.  The key binds the session if [P] is honestly generated. *)
 Definition owned rl P k : iProp := ∃ si,
-  ⌜k = si_key si⌝ ∗ ⌜(∃ p : nonce, P = TExp g p) → session_of rl si⌝ ∗
+  ⌜k = si_key si⌝ ∗ ⌜vetted P → session_of rl si⌝ ∗
   term_token (si_share_of rl si) (↑gameN).
 
 Lemma owned_excl rl P1 P2 k :
-  (∃ p : nonce, P1 = TExp g p) → (∃ p : nonce, P2 = TExp g p) →
+  vetted P1 → vetted P2 →
   owned rl P1 k -∗ owned rl P2 k -∗ False.
 Proof.
 move=> v1 v2.
@@ -145,7 +145,7 @@ Lemma big_sepL_registered rl {B} (key : B → term) db (rs : list (term * B)) :
   registered db →
   ([∗ list] r ∈ rs, owned rl r.1 (key r.2)) -∗
   [∗ list] k ∈ map key (selected (λ P, bool_decide (P ∈ db)) rs),
-    ∃ P, ⌜∃ p : nonce, P = TExp g p⌝ ∗ owned rl P k.
+    ∃ P, ⌜vetted P⌝ ∗ owned rl P k.
 Proof.
 move=> reg; rewrite /selected; elim: rs => [|[P x] rs IH] /=; first by iIntros.
 iIntros "[o os]". case: (bool_decide_reflect (P ∈ db)) => [Pdb|_] /=.
@@ -161,7 +161,7 @@ Lemma owned_NoDup rl {B} (key : B → term) db (rs : list (term * B)) :
   ⌜NoDup (map key (selected (λ P, bool_decide (P ∈ db)) rs))⌝.
 Proof.
 iIntros "%reg owns".
-iApply (excl_NoDup (λ k, ∃ P, ⌜∃ p : nonce, P = TExp g p⌝ ∗ owned rl P k)%I).
+iApply (excl_NoDup (λ k, ∃ P, ⌜vetted P⌝ ∗ owned rl P k)%I).
 - iIntros "!> %k (%P1 & %v1 & o1) (%P2 & %v2 & o2)".
   iApply (owned_excl _ _ v1 v2 with "o1 o2").
 - by iApply big_sepL_registered.
@@ -221,9 +221,9 @@ wp_apply (wp_initiator _ _ _ _ _ _
       by iIntros "!> %eP"; case: nP.
     have eP' : si_static (swap_role Init) si = TExp g p_b by rewrite /si /=.
     iDestruct "gift" as "[#comp|w]".
-    - iDestruct (session_compromised with "[//] key_b sess comp")
-        as "[_ #p]".
-      iMod "p" as "#p". iAssert (▷ False)%I as ">[]". by iApply "s_pb".
+    - iDestruct (session_compromised with "sess comp") as "[_ #l]".
+      iMod ("l" $! p_b with "[//] key_b") as "#p".
+      iAssert (▷ False)%I as ">[]". by iApply "s_pb".
     - iIntros "!> _". by iApply "w". }
   wp_pures. iModIntro. iExists (Some (P, si_key si : term)). iSplit => //=.
   iFrame "w". iSplitL "frag".
@@ -299,9 +299,9 @@ iIntros "%r [->|(-> & #sess & gift)]".
       by iIntros "!> %eP"; case: nP.
     have eP' : si_static (swap_role Resp) si = TExp g p_a by rewrite /si /=.
     iDestruct "gift" as "[#comp|w]".
-    - iDestruct (session_compromised with "[//] key_a sess comp")
-        as "[_ #p]".
-      iMod "p" as "#p". iAssert (▷ False)%I as ">[]". by iApply "s_pa".
+    - iDestruct (session_compromised with "sess comp") as "[_ #l]".
+      iMod ("l" $! p_a with "[//] key_a") as "#p".
+      iAssert (▷ False)%I as ">[]". by iApply "s_pa".
     - iIntros "!> _". by iApply "w". }
   wp_pures. iModIntro. iExists (Some (P, (si_key si : term, true))).
   iSplit => //=. iFrame "own w".

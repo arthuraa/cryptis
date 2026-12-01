@@ -38,9 +38,9 @@ Lemma kci_key_secrecy rl si (p : nonce) :
   hmqv_key p -∗
   □ (public (si_key si) → ▷ ▷ ◇ public p).
 Proof.
-iIntros "#[_ sess] %e_p #key !> #p_k".
-iDestruct ("sess" $! p with "[//] key") as "(_ & [(_ & _ & #l)|(_ & #ok)])".
-- by iNext; iNext.
+iIntros "#sess %e_p #key !> #p_k".
+iDestruct "sess" as "(_ & _ & [(_ & _ & #l)|(_ & #ok)])".
+- iNext. iNext. by iApply ("l" $! p with "[//] key").
 - iDestruct ("ok" with "p_k") as "f". iNext. iNext.
   by iDestruct "f" as "#[]".
 Qed.
