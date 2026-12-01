@@ -45,7 +45,7 @@ Qed.
 
 (** What the responder keeps between its two messages. *)
 Definition resp_state N X_a p_b x_b : iProp :=
-  ⌜apart p_b x_b X_a⌝ ∗ ephemeral x_b ∗ usage (TExp g x_b) N ∗
+  ⌜apart g p_b x_b X_a⌝ ∗ ephemeral x_b ∗ usage (TExp g x_b) N ∗
   term_token (TExp g x_b) (↑hmqvN.@"ready") ∗
   term_token (TExp g x_b) (↑hmqvN.@"compromised").
 
@@ -70,7 +70,7 @@ wp_lam. wp_pures.
 wp_apply (wp_mk_ephemeral p_b with "ctx m_pb").
 iIntros "%x_b %nxb #eph_xb #p_Xb tok_ready tok_use tok_comp tok_Xb".
 iMod (public_den_ephemeral x_b g X_a with "eph_xb p_Xa") as %den_b.
-have ap_b : apart p_b x_b X_a by split.
+have ap_b : apart g p_b x_b X_a by split.
 iPoseProof "eph_xb" as "[#key_xb _]".
 iPoseProof "key_xb" as "[#m_xb _]".
 set X_b := TExp g x_b.
@@ -123,15 +123,7 @@ wp_lam. wp_pures. wp_apply wp_recv => //. iIntros "%A_a #p_Aa".
 wp_pures. wp_list. wp_apply wp_H.
 wp_eq_term e; last by protocol_failure.
 subst A_a.
-(* If σ is the identity, it is public, and so is the authenticator. *)
-iAssert (public (Spec.of_list [σ; Tag N])
-         ∨ ⌜σ ≠ TGOne⌝ ∗ ▷ □ m3_pred (Spec.of_list [σ; Tag N]))%I as "#auth".
-{ case: (decide (σ = TGOne)) => [eσ1|nσ].
-  - iLeft. rewrite public_of_list /= eσ1 public_Tag.
-    iSplit; first by iApply public_TGOne. by iSplit.
-  - iDestruct (public_THashE with "Hm3 p_Aa") as "[#p | [_ #m]]".
-    + by iLeft.
-    + iRight. by iSplit. }
+iDestruct (public_THashE with "Hm3 p_Aa") as "#auth".
 wp_pures.
 (* A valid [A_a] was either forged, so the key is public, or produced by an
    honest initiator, which vouches for its keys and hands over the escrowed
@@ -139,7 +131,7 @@ wp_pures.
 iAssert (|={⊤}=>
            session ρ Resp si ∗ (compromised Resp si ∨ ▷ φ si Resp))%I
   with "[tok_ready tok_comp]" as ">[#sess res]".
-{ iDestruct "auth" as "[#p_t | (%nσ & #auth)]".
+{ iDestruct "auth" as "[#p_t | [_ #auth]]".
   - iEval (rewrite public_of_list /=) in "p_t".
     iDestruct "p_t" as "[#p_σ _]".
     iMod (term_meta_set (hmqvN.@"compromised") true with "tok_comp")
@@ -158,16 +150,13 @@ iAssert (|={⊤}=>
                           #key_a & #eph_xa & #ready_a)".
     move: e' => /Spec.of_list_inj [] eσ /Tag_inj eN.
     subst N'.
-    case: (decide (P_a ≠ TGOne ∧ P_b' ≠ TGOne)) => [[nPa nPb']|bad]; last first.
-    (* One of the claimed keys is the identity: then [P_a] is not vetted,
-       and the key is public. *)
+    case: (decide (P_a = TExp g p_a)) => [eP|nP]; last first.
+    (* [P_a] is not the initiator's long-term key, so it is not vetted, and
+       the key is public. *)
     { have nv : ¬ vetted P_a.
         move=> [p eP]; subst P_a.
-        have ePb : P_b' = TGOne.
-          case: (decide (P_b' = TGOne)) => // nPb'; case: bad; split => //.
-          exact: TExp_g_neq_one.
-        subst P_b'; case: ap_a => nxa den_a.
-        exact: (hmqv_K_neq_vetted_unit gD tags' nxa den_a) eσ.
+        have [ep _] := hmqv_K_inj' gD tags' (or_intror ap_a) eσ.
+        by apply: nP; rewrite ep.
       iAssert (public (si_key si)) as "#p_k".
       { iApply (public_unvetted Resp with "Hkey m_k"); iPureIntro.
         by exists p_b, x_b, P_a, X_a. }
@@ -178,8 +167,9 @@ iAssert (|={⊤}=>
       iLeft. iSplit; first done. iSplit; first done.
       iIntros "!> %p %e"; iExFalso; iPureIntro.
       by apply: nv; exists p. }
-    have [ePa [eXa [ePb eXb]]] := hmqv_K_inj' gD tags' nPa nPb' nσ eσ.
-    subst P_b' X_b' P_a X_a.
+    subst P_a.
+    have [_ [eXa [ePb eXb]]] := hmqv_K_inj' gD tags' (or_intror ap_a) eσ.
+    subst P_b' X_b' X_a.
     have e_si : init_si p_a x_a (TExp g p_b) (TExp g x_b) = si.
       by rewrite /si init_resp_si.
     iMod (term_meta_set (hmqvN.@"compromised") false with "tok_comp")

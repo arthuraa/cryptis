@@ -53,29 +53,27 @@ Unset Printing Implicit Defensive.
     - [hmqv_K_sym]: [hmqv_K] produces the same key for the two parties.  This
       property allows them to agree on a shared session key.
 
-    - [hmqv_K_inj']: the session key [K] of an initiator and that of a
-      responder determine which long-term and ephemeral keys were used.  The
-      long-term keys that the parties accepted for their peers need not be
-      vetted, but neither they nor [K] may be the group identity; a vetted
-      long-term key is not, and neither is a key computed with it
-      ([hmqv_K_neq_unit]).  If the agents' long-term keys represent their
+    - [hmqv_K_inj']: if a party's peer long-term key is vetted, its session
+      key [K] and that of a party of the other role determine which long-term
+      and ephemeral keys were used.  The other party may have accepted any
+      long-term key for its peer, as long as that key is not the group
+      identity or the other party's ephemeral private key is [apart]: it is
+      not its long-term one and does not occur in a denominator of the
+      logarithm of the share it received.  The latter holds for any public
+      share while the ephemeral private key is secret
+      ([public_den_ephemeral]).  If the agents' long-term keys represent their
       identity, this means that the key binds who participated in the key
       exchange, an authentication guarantee.
 
-    - [hmqv_K_neq_vetted_unit]: a party whose peer long-term key is vetted
-      cannot share its key with a party of the other role that used the
-      identity for its peer's long-term key, if the latter's ephemeral private
-      key is not its long-term one and does not occur in a denominator of the
-      logarithm of the share it received.  This holds for any public share
-      while the ephemeral private key is secret ([public_den_ephemeral]).
-
-    - [hmqv_K_inj]: two keys of the same role, under the same conditions,
-      have the same private keys and the same claimed peer long-term key, but
-      not necessarily the same peer ephemeral: a rogue long-term key
-      [(X_b ⋅ X_b'⁻¹)^(1/(m_b' - m_b))] makes two peer ephemerals give the
-      same key for one ephemeral private key.  Thus, if ephemeral keys are used
-      only once, the key determines the session.  [hmqv_K_inj_vetted]: a vetted
-      peer long-term key also binds the peer ephemeral.
+    - [hmqv_K_inj]: two keys of the same role, if neither they nor the claimed
+      peer long-term keys are the group identity (as with a vetted long-term
+      key, [hmqv_K_neq_unit]), have the same private keys and the same claimed
+      peer long-term key, but not necessarily the same peer ephemeral: a rogue
+      long-term key [(X_b ⋅ X_b'⁻¹)^(1/(m_b' - m_b))] makes two peer
+      ephemerals give the same key for one ephemeral private key.  Thus, if
+      ephemeral keys are used only once, the key determines the session.
+      [hmqv_K_inj_vetted]: a vetted peer long-term key also binds the peer
+      ephemeral.
 
     - [hmqv_K_unit]: if the session key is the group identity, then so is the
       base [hmqv_Y] that the party exponentiated, whatever (unvetted) peer keys
@@ -873,7 +871,10 @@ case: hh => [[eh nA]|[eh nB]]; subst h.
   exact: not_eq_sym (tags _ _ _ _).
 Qed.
 
-Lemma hmqv_K_inj' t_a t_b (p_a x_a p_b x_b : nonce) P_b X_b Q_a Y_a :
+(** The binding when neither the claimed long-term keys nor the key are the
+    identity. *)
+#[local] Lemma hmqv_K_inj_cross t_a t_b (p_a x_a p_b x_b : nonce)
+    P_b X_b Q_a Y_a :
   negb (is_dh g) → t_a ≠ t_b →
   P_b ≠ TGOne → Q_a ≠ TGOne →
   hmqv_K t_a t_b p_a x_a (TExp g p_a) (TExp g x_a) P_b X_b ≠ TGOne →
@@ -923,19 +924,24 @@ case: (decide (m_a = m_a')) => eA; case: (decide (m_b = m_b')) => eB.
 Qed.
 
 
+(** The ephemeral private key [x] of a party with long-term private key [p]
+    that received the share [X] is apart when it is not [p] and does not occur
+    in a denominator of the logarithm of [X]. *)
+Definition apart (p x : nonce) X : Prop :=
+  x ≠ p ∧ TNonce x ∉ Poly.vars (Frac.den (to_frac (log g X))).
+
 (** A party whose peer long-term key is vetted cannot share its key with a
     party of the other role that used the identity for its peer's long-term
-    key, unless the latter's ephemeral private key is its long-term one or
-    occurs in a denominator of the logarithm of the share [Y_a] it received:
-    the identity leaves the latter's key [Y_a^(x_b' + m⋅p_b')], whose prime
-    exponent the former's key cannot absorb. *)
-Lemma hmqv_K_neq_vetted_unit t_a t_b (p_a x_a p_b p_b' x_b' : nonce) X_b Y_a :
-  negb (is_dh g) → t_a ≠ t_b → x_b' ≠ p_b' →
-  TNonce x_b' ∉ Poly.vars (Frac.den (to_frac (log g Y_a))) →
+    key, if the latter's ephemeral private key is apart: the identity leaves
+    the latter's key [Y_a^(x_b' + m⋅p_b')], whose prime exponent the former's
+    key cannot absorb. *)
+#[local] Lemma hmqv_K_neq_vetted_unit t_a t_b (p_a x_a p_b p_b' x_b' : nonce)
+    X_b Y_a :
+  negb (is_dh g) → t_a ≠ t_b → apart p_b' x_b' Y_a →
   hmqv_K t_a t_b p_a x_a (TExp g p_a) (TExp g x_a) (TExp g p_b) X_b
   ≠ hmqv_K t_b t_a p_b' x_b' (TExp g p_b') (TExp g x_b') TGOne Y_a.
 Proof.
-move=> gD tab nxp hY.
+move=> gD tab [nxp hY].
 rewrite /hmqv_K /hmqv_Y /hmqv_s => eK.
 move/(f_equal (λ u, to_frac (log g u))): eK.
 rewrite !log_TExp !log_TGMul !log_TExp log_TGOne (log_atom g gD).
@@ -1003,6 +1009,29 @@ have dB : Poly.deg M B = 0.
 exact: (lin_core dx cx dw dm dD (Frac.den_neq0 lY) ns1 ds1
           (PolyGcd.var_neq0 (TNonce p_b)) dvb dmvb dA dB
           (Frac.num_den_coprime lX) E).
+Qed.
+
+(** A party whose peer long-term key is vetted shares its key with a party of
+    the other role only if all their keys match, whatever long-term key the
+    latter accepted for its peer, if that key is not the identity or the
+    latter's ephemeral private key is apart. *)
+Lemma hmqv_K_inj' t_a t_b (p_a x_a p_b p_b' x_b' : nonce) X_b Q_a Y_a :
+  negb (is_dh g) → t_a ≠ t_b →
+  Q_a ≠ TGOne ∨ apart p_b' x_b' Y_a →
+  hmqv_K t_a t_b p_a x_a (TExp g p_a) (TExp g x_a) (TExp g p_b) X_b
+  = hmqv_K t_b t_a p_b' x_b' (TExp g p_b') (TExp g x_b') Q_a Y_a →
+  p_b = p_b' ∧ X_b = TExp g x_b' ∧ Q_a = TExp g p_a ∧ Y_a = TExp g x_a.
+Proof.
+move=> gD tab hQ eK.
+have gN1 := Ndh_neq_unit gD.
+case: (decide (Q_a = TGOne)) => [eQ|nQ].
+- subst Q_a; case: hQ => [nQ|ap]; first by case: nQ.
+  by case: (hmqv_K_neq_vetted_unit gD tab ap eK).
+- have nP : TExp g p_b ≠ TGOne.
+    exact: TExp_neq_unit gN1 (atom_frac_neq0 (t := TNonce p_b) I).
+  have [eP rest] := hmqv_K_inj_cross gD tab nP nQ (hmqv_K_neq_unit gD) eK.
+  split; last exact: rest.
+  by move/(TExp_injr gN1): eP => - [].
 Qed.
 
 (** ** Monomials of the key's logarithm

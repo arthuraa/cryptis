@@ -29,8 +29,7 @@ namespace [N] is a _usage_ tag that allows us to distinguish different uses of
 the protocol, as in ISO-DH.  As in the paper, the parties validate none of the
 keys they receive: the authenticators bind the keys of a session whose peer
 long-term key is honest, whatever long-term key the other party used for its
-own peer (cf. [cryptis.lib.hmqv.hmqv_K_inj'] and
-[cryptis.lib.hmqv.hmqv_K_neq_vetted_unit]).
+own peer (cf. [cryptis.lib.hmqv.hmqv_K_inj']).
 
 *)
 

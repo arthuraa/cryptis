@@ -7,7 +7,6 @@ From cryptis Require Import lib.
 From cryptis.lib Require Import gmeta nown saved_prop.
 From cryptis Require Import cryptis primitives tactics role.
 From cryptis.lib Require Import dh hmqv.
-From cryptis.lib Require Import poly frac.
 From cryptis.examples.hmqv Require Import impl.
 
 Set Implicit Arguments.
@@ -62,7 +61,7 @@ Lemma tags' : "resp"%string ≠ "init"%string. Proof. by []. Qed.
 Lemma TExp_g_inj (p p' : nonce) : TExp g p = TExp g p' → p = p'.
 Proof. by move/(TExp_injr (Ndh_neq_unit gD)) => - [] ->. Qed.
 
-Lemma TExp_g_neq_one (p : nonce) : TExp g p ≠ TGOne.
+#[local] Lemma TExp_g_neq_one (p : nonce) : TExp g p ≠ TGOne.
 Proof.
 exact: TExp_neq_unit (Ndh_neq_unit gD) (atom_frac_neq0 (t := TNonce p) I).
 Qed.
@@ -456,18 +455,12 @@ iMod ("l" $! p with "[//] key") as "#p".
 by iDestruct (secret_not_public with "s p") as ">[]".
 Qed.
 
-(** What a party knows about its ephemeral private key [x] and the share [X]
-    that it received: [x] is not its long-term private key [p], and does not
-    occur in a denominator of the logarithm of [X]. *)
-Definition apart (p x : nonce) X : Prop :=
-  x ≠ p ∧ TNonce x ∉ Poly.vars (Frac.den (to_frac (log g X))).
-
 (** A long-term key generated as [g^p]. *)
 Definition vetted P : Prop := ∃ p : nonce, P = TExp g p.
 
 (** A session of role [rl] whose peer long-term key is not vetted. *)
 Definition unvetted_session rl si : Prop :=
-  ∃ (p x : nonce) P X, apart p x X ∧ ¬ vetted P ∧
+  ∃ (p x : nonce) P X, apart g p x X ∧ ¬ vetted P ∧
     si = if rl is Init then init_si p x P X else resp_si P X p x.
 
 (** Such a session cannot share the key of two honest parties. *)
@@ -475,39 +468,32 @@ Definition unvetted_session rl si : Prop :=
   unvetted_session rl si →
   si_secret si ≠ si_secret (resp_si (TExp g p_a) (TExp g x_a) p_b x_b).
 Proof.
-case: rl => - [p [x [P [X [[nxp den] [nv ->]]]]]] e.
-- case: (decide (P = TGOne)) => [eP|nP].
-  + subst P; exact: (hmqv_K_neq_vetted_unit gD tags' nxp den) (eq_sym e).
-  + rewrite -init_resp_si in e.
-    have [_ [_ eP]] := hmqv_K_inj gD tags (@TExp_g_neq_one p_b) nP
-                         (hmqv_K_neq_unit gD) (eq_sym e).
-    by apply: nv; exists p_b; rewrite eP.
-- case: (decide (P = TGOne)) => [eP|nP].
-  + subst P; rewrite -init_resp_si in e.
-    exact: (hmqv_K_neq_vetted_unit gD tags nxp den) (eq_sym e).
-  + have [_ [_ eP]] := hmqv_K_inj gD tags' (@TExp_g_neq_one p_a) nP
-                         (hmqv_K_neq_unit gD) (eq_sym e).
-    by apply: nv; exists p_a; rewrite eP.
+case: rl => - [p [x [P [X [ap [nv ->]]]]]] e.
+- have [_ [_ [eP _]]] := hmqv_K_inj' gD tags' (or_intror ap) (eq_sym e).
+  by apply: nv; exists p_b.
+- rewrite -init_resp_si in e.
+  have [_ [_ [eP _]]] := hmqv_K_inj' gD tags (or_intror ap) (eq_sym e).
+  by apply: nv; exists p_a.
 Qed.
 
 (** Message predicates for the authenticators of the initiator and the
     responder. *)
 
 (* Either role may run the exchange with whatever long-term key it uses for its
-   peer.  If that key is not the identity, the authenticator binds it all the
-   same (cf. [hmqv_K_inj']); if it is, no party with a vetted peer key shares
-   the sender's key (cf. [hmqv_K_neq_vetted_unit]). *)
+   peer: since the sender's ephemeral is apart, its authenticator binds all
+   the keys for a receiver whose peer long-term key is vetted
+   (cf. [hmqv_K_inj']). *)
 Definition m2_pred t : iProp :=
   ∃ P_a X_a (p_b x_b : nonce) N,
     let si := resp_si P_a X_a p_b x_b in
-    ⌜t = Spec.of_list [si_secret si; Tag N]⌝ ∗ ⌜apart p_b x_b X_a⌝ ∗
+    ⌜t = Spec.of_list [si_secret si; Tag N]⌝ ∗ ⌜apart g p_b x_b X_a⌝ ∗
     hmqv_key p_b ∗ ephemeral x_b ∗ usage (TExp g x_b) N ∗
     hmqv_ready N si Init.
 
 Definition m3_pred t : iProp :=
   ∃ (p_a x_a : nonce) P_b X_b N,
     let si := init_si p_a x_a P_b X_b in
-    ⌜t = Spec.of_list [si_secret si; Tag N]⌝ ∗ ⌜apart p_a x_a X_b⌝ ∗
+    ⌜t = Spec.of_list [si_secret si; Tag N]⌝ ∗ ⌜apart g p_a x_a X_b⌝ ∗
     hmqv_key p_a ∗ ephemeral x_a ∗ hmqv_ready N si Resp.
 
 (** The key hash: released sessions publish their key through it, and so do
