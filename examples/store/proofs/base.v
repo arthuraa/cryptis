@@ -7,7 +7,7 @@ From iris.base_logic.lib Require Import invariants.
 From iris.heap_lang Require Import notation proofmode.
 From iris.heap_lang.lib Require Import ticket_lock.
 From cryptis Require Import lib cryptis primitives tactics role.
-From cryptis.lib Require Import replica.
+From cryptis.examples.store.proofs Require Import replica.
 From cryptis.examples Require Import iso_dh gen_conn conn rpc alist.
 From cryptis.examples.store Require Import db.
 

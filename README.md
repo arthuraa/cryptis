@@ -1,5 +1,7 @@
 # Cryptis: Cryptographic Reasoning in Separation Logic
 
+[![CI](https://github.com/arthuraa/cryptis/actions/workflows/nix-github-actions.yml/badge.svg?event=pull_request)](https://github.com/arthuraa/cryptis/actions/workflows/nix-github-actions.yml)
+
 The material covered in the paper can be found in the following files:
 
 ## Core Library
@@ -7,8 +9,8 @@ The material covered in the paper can be found in the following files:
 In the `cryptis` directory you will find:
 
 - `lib/*, lib`: General additions to Iris, MathComp, and stdpp; polynomials,
-  fractions and finite maps; Diffie–Hellman and HMQV key-exchange and
-  ghost-state helpers; list-manipulation programs for HeapLang.
+  fractions and finite maps; Diffie–Hellman key-exchange and ghost-state
+  helpers; list-manipulation programs for HeapLang.
 - `core/*`, `cryptis`: Core Cryptis components: cryptographic terms and an
   equational presentation of their algebra (`core/term/presentation.v`), the
   `public` predicate, encryption predicates, and term metadata.
@@ -38,10 +40,14 @@ In the `examples` directory you will find our case studies:
   dictionary containing the password, closed when the file leaks; the
   envelope key stays unguessable).
 - `hmqv`: standalone HMQV authenticated key exchange (three-message variant
-  with authenticators, built on `lib/hmqv.v`); its games (secrecy,
-  key-compromise impersonation, injective agreement, key independence) are in
-  `hmqv/games`.  `agreement_lib.v` holds the machinery shared by the agreement
-  games of `hmqv` and `opaque`.
+  with authenticators); its key algebra, in `hmqv/proofs/key.v`, is shared
+  with `opaque`.  Its games (secrecy, key-compromise impersonation, injective
+  agreement, key independence) are in `hmqv/games`.  `agreement_lib.v` holds
+  the machinery shared by the agreement games of `hmqv` and `opaque`.  Both
+  case studies share one layout: `impl.v` holds the HeapLang code, `proofs/`
+  its verification, and `games/` the security games.  Both
+  case studies share one layout: `impl.v` holds the HeapLang code, `proofs/`
+  its verification, and `games/` the security games.
 - `tls13`: TLS 1.3 handshake (partial; `impl.v` + per-component `proofs/`).
 - `challenge_response`, `composite_game`, `permanent`, `counter`: smaller
   single-file examples plus a composite security game.

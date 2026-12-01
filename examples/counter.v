@@ -5,7 +5,7 @@ From iris.algebra Require Import agree auth csum gset gmap excl frac.
 From iris.algebra Require Import numbers.
 From iris.heap_lang Require Import notation proofmode adequacy.
 From iris.heap_lang.lib Require Import par.
-From cryptis Require Import lib term cryptis primitives tactics.
+From cryptis Require Import lib term cryptis primitives tactics adequacy.
 From cryptis.primitives Require Import attacker.
 
 (* This example demonstrates a simple use of digital signatures to guarantee
@@ -174,10 +174,7 @@ Qed.
 (* Security game: ensure that the response that the client gets matches the
 state of the server. *)
 
-Definition game : val := λ: <>,
-  (* Initialize attacker (network) *)
-  let: "c"   := init_network #() in
-
+Definition game : val := λ: "c",
   (* Generate signature keys and publicize verification key *)
   let: "k"   := mk_sign_key #() in
   let: "pk"  := pkey "k" in
@@ -195,15 +192,14 @@ Definition game : val := λ: <>,
   (* Check if client's value agrees with the server state *)
   ("n'" ≤ !"l").
 
-Lemma wp_game :
+Lemma wp_game c :
   cryptis_ctx ∗
+  channel c ∗
   seal_pred_token SIGN ⊤ -∗
-  WP game #() {{ v, ⌜v = #true⌝ }}.
+  WP game c {{ v, ⌜v = #true⌝ }}.
 Proof.
-iIntros "(#ctx & seal_tok)".
+iIntros "(#ctx & #cP & seal_tok)".
 rewrite /game. wp_pures.
-(* Setup attacker *)
-wp_apply wp_init_network => //. iIntros "%c #cP". wp_pures.
 (* Generate server key. Keep the signing key secret. *)
 wp_bind (mk_sign_key _). iApply (wp_mk_sign_key with "[//]") => //.
 iIntros (sk) "#m_sk s_sk token". wp_pures.
@@ -240,13 +236,12 @@ Definition F : gFunctors :=
 
 (* The same result, but without using the Cryptis logic. *)
 Lemma game_secure σ₁ σ₂ (v : val) ts :
-  rtc erased_step ([game #()], σ₁) (Val v :: ts, σ₂) →
+  rtc erased_step ([run_network game], σ₁) (Val v :: ts, σ₂) →
   v = #true.
 Proof.
 have ? : heapGpreS F by apply _.
 apply (adequate_result NotStuck _ _ (λ v _, v = #true)).
-apply: heap_adequacy.
-iIntros (?) "?".
-iMod (cryptisGS_alloc _) as (?) "(#ctx & seal_tok & sign & key_tok & hash_tok)".
-by iApply (wp_game) => //; try by iFrame.
+apply: cryptis_adequacy.
+iIntros (? ? c) "#ctx #cP (_ & sign_tok & _ & _)".
+by iApply (wp_game with "[$]").
 Qed.

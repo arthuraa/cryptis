@@ -15,8 +15,6 @@ cryptis/lib/term_set.v
 cryptis/lib/gen_adequacy.v
 cryptis/lib/adequacy.v
 cryptis/lib/dh.v
-cryptis/lib/hmqv.v
-cryptis/lib/replica.v
 cryptis/lib/gmeta.v
 cryptis/lib/nown.v
 cryptis/lib/saved_prop.v
@@ -104,6 +102,7 @@ examples/alist.v
 
 examples/store.v
 examples/store/impl.v
+examples/store/proofs/replica.v
 examples/store/proofs/base.v
 examples/store/proofs/client.v
 examples/store/proofs/client/store.v
@@ -139,9 +138,10 @@ examples/agreement_lib.v
 ## Opaque verification
 
 examples/opaque/impl.v
-examples/opaque/shared.v
-examples/opaque/client_proofs.v
-examples/opaque/server_proofs.v
+examples/opaque/proofs/base.v
+examples/opaque/proofs/client.v
+examples/opaque/proofs/server.v
+examples/opaque/proofs.v
 examples/opaque/games/base.v
 examples/opaque/games/forward_secrecy.v
 examples/opaque/games/kci.v
@@ -154,6 +154,7 @@ examples/opaque.v
 ## HMQV
 
 examples/hmqv/impl.v
+examples/hmqv/proofs/key.v
 examples/hmqv/proofs/base.v
 examples/hmqv/proofs/initiator.v
 examples/hmqv/proofs/responder.v

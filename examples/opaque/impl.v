@@ -9,7 +9,7 @@ From iris.algebra Require Import max_prefix_list.
 From iris.heap_lang Require Import notation proofmode.
 From iris.heap_lang.lib Require Import lock ticket_lock.
 From cryptis Require Import lib term cryptis primitives tactics.
-From cryptis.lib Require Import hmqv.
+From cryptis.examples.hmqv Require Import impl.
 From cryptis.examples Require Import alist.
 
 Set Implicit Arguments.

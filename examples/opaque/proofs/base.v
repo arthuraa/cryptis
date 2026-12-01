@@ -4,7 +4,8 @@ From iris.heap_lang Require Import notation proofmode.
 From iris.heap_lang.lib Require Import par.
 From iris.algebra Require Import auth gset.
 From cryptis Require Import lib term cryptis primitives tactics role.
-From cryptis.lib Require Import dh hmqv gmeta nown saved_prop.
+From cryptis.lib Require Import dh gmeta nown saved_prop.
+From cryptis.examples.hmqv.proofs Require Import key.
 
 From cryptis.examples Require Import alist iso_dh.
 From cryptis.examples.opaque Require Import impl.
@@ -22,7 +23,7 @@ Unset Printing Implicit Defensive.
     - The hash/encryption predicates used by the protocol.
 
     The HMQV key-exchange formula and its algebra come from
-    [cryptis/lib/hmqv.v].
+    [examples/hmqv/proofs/key.v].
 
     We state authentication as for [examples/hmqv]: each party can send to its
     peer resources that pertain to the newly established session, and the

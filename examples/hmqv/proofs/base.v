@@ -6,7 +6,8 @@ From iris.heap_lang Require Import notation proofmode.
 From cryptis Require Import lib.
 From cryptis.lib Require Import gmeta nown saved_prop.
 From cryptis Require Import cryptis primitives tactics role.
-From cryptis.lib Require Import dh hmqv.
+From cryptis.lib Require Import dh.
+From cryptis.examples.hmqv.proofs Require Import key.
 From cryptis.examples.hmqv Require Import impl.
 
 Set Implicit Arguments.
