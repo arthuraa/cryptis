@@ -26,9 +26,10 @@ keys (cf. [cryptis.lib.hmqv.hmqv_K]).  The ephemeral private keys are deleted
 right away.  Checking the hashes H(σ, N) and H'(σ, N) proves that the other
 party was also capable of computing σ, hence that the key is authentic.  The
 namespace [N] is a _usage_ tag that allows us to distinguish different uses of
-the protocol, as in ISO-DH.  Each party aborts if the long-term key it uses for
-its peer, or σ, is the group identity: σ then binds the peer's keys even if
-that long-term key was not vetted (cf. [cryptis.lib.hmqv.hmqv_K_inj']).
+the protocol, as in ISO-DH.  As in the paper, the parties validate none of the
+keys they receive: the authenticators bind the keys of a session whose peer
+long-term key is honest, whatever long-term key the other party used for its
+own peer (cf. [cryptis.lib.hmqv.hmqv_K_inj']).
 
 *)
 
@@ -37,8 +38,6 @@ Definition hmqvN := nroot.@"hmqv".
 Definition H (c : string) : val := λ: "xs",
   hash (tag (Tag $ hmqvN.@c) (term_of_list "xs")).
 Definition g := (TInt 0).
-(* The identity of the DH group. *)
-Definition one := TGOne.
 
 Definition mk_lt_key : val := λ: <>,
   let: "p" := mk_nonce #() in
@@ -48,7 +47,6 @@ Definition session_key : val := λ: "σ",
   derive_senc_key (H "key" ["σ"]).
 
 Definition initiator : val := λ: "c" "p_a" "P_a" "P_b" "N",
-  guard: (~ eq_term "P_b" one) in
   let: "x_a" := mk_nonce #() in
   let: "X_a" := texp g "x_a" in
   send "c" (term_of_list ["X_a"; "P_a"]);;
@@ -56,7 +54,6 @@ Definition initiator : val := λ: "c" "p_a" "P_a" "P_b" "N",
   list_match: ["X_b"; "A_b"] := "m2" in
   let: "σ" :=
     hmqv_ke hmqvN "init" "resp" "p_a" "x_a" "P_a" "X_a" "P_b" "X_b" in
-  guard: (~ eq_term "σ" one) in
   guard: eq_term "A_b" (H "m2" ["σ"; "N"]) in
   send "c" (H "m3" ["σ"; "N"]);;
   SOME (session_key "σ").
@@ -72,14 +69,12 @@ Definition responder_listen : val := λ: "c",
 (* The responder's key is fixed once it has answered, and the last message only
    confirms it, so a caller may use the key before [responder_finish]. *)
 Definition responder_accept : val := λ: "c" "p_b" "P_b" "X_a" "P_a" "N",
-  guard: (~ eq_term "P_a" one) in
   let: "x_b" := mk_nonce #() in
   let: "X_b" := texp g "x_b" in
   let: "σ" :=
     hmqv_ke hmqvN "resp" "init" "p_b" "x_b" "P_b" "X_b" "P_a" "X_a" in
-  guard: (~ eq_term "σ" one) in
   send "c" (term_of_list ["X_b"; H "m2" ["σ"; "N"]]);;
-  SOME "σ".
+  "σ".
 
 Definition responder_finish : val := λ: "c" "σ" "N",
   let: "A_a" := recv "c" in
@@ -87,6 +82,6 @@ Definition responder_finish : val := λ: "c" "σ" "N",
   SOME (session_key "σ").
 
 Definition responder_confirm : val := λ: "c" "p_b" "P_b" "X_a" "P_a" "N",
-  bind: "σ" := responder_accept "c" "p_b" "P_b" "X_a" "P_a" "N" in
+  let: "σ" := responder_accept "c" "p_b" "P_b" "X_a" "P_a" "N" in
   responder_finish "c" "σ" "N".
 

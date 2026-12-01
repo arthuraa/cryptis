@@ -266,22 +266,6 @@ apply/Forall_forall => - [k b] _. iIntros "%Ψ _ post". wp_lam. wp_pures.
 by iApply "post".
 Qed.
 
-Lemma NoDup_confirmed rs :
-  NoDup (map fst rs) → NoDup (map fst (List.filter snd rs)).
-Proof.
-elim: rs => [|[k b] rs IH] //= /NoDup_cons [k_rs /IH nd].
-case: b => //=. apply: NoDup_cons_2 => // k_conf. apply: k_rs.
-move: k_conf; rewrite !list_elem_of_In !in_map_iff.
-case=> - [k' b'] [/= <- /filter_In [in_rs _]]. by exists (k', b').
-Qed.
-
-Lemma big_sepL_answered (P : term → iProp) (rs : list (term * bool)) :
-  ([∗ list] r ∈ rs, P r.1) -∗ [∗ list] k ∈ map fst rs, P k.
-Proof.
-elim: rs => [|r rs IH] /=; first by iIntros.
-iIntros "[$ ?]". by iApply IH.
-Qed.
-
 Lemma big_sepL_confirmed (P : term → iProp) (rs : list (term * bool)) :
   ([∗ list] r ∈ rs, if (r : term * bool).2 then P r.1 else True) -∗
   [∗ list] k ∈ map fst (List.filter snd rs), P k.

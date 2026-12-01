@@ -25,11 +25,11 @@ Unset Printing Implicit Defensive.
     client does not name its peer, but learns the server's key from its
     envelope.  Once all sessions are over, every result that Bob saw confirmed
     must be one of Alice's, each of Alice's results must be one that Bob
-    recorded, and no list may repeat a result.  So each session that Bob
-    completes with Alice matches one of hers, no two of his match the same
-    one, and the results that Alice has but Bob did not see confirmed come
-    from sessions that Bob did run with her, but whose last message never
-    reached him.
+    recorded, and neither Alice's results nor Bob's confirmed ones may
+    repeat.  So each session that Bob completes with Alice matches one of
+    hers, no two of his match the same one, and the results that Alice has
+    but Bob did not see confirmed come from sessions that Bob did run with
+    her, but whose last message never reached him.
 
 *)
 
@@ -159,7 +159,8 @@ Lemma wp_bob_session c γb γaw γbw lk db alist (pw_a pw_e : term) q :
   commits γb q ∅ -∗
   WP bob_session c lk db
     {{ session_res (λ rs, commits γb q (list_to_set (map fst rs)))
-         (λ x : term * bool, owned Resp x.1 ∗ if x.2 then committed γaw x.1 else True) }}.
+         (λ x : term * bool,
+            if x.2 then committed γaw x.1 ∗ owned Resp x.1 else True) }}.
 Proof.
 iIntros "#? #? #? #? #lock #odb #s_pa #led frag". wp_lam. wp_pures.
 wp_apply (wp_locked_accept lk db c (pw_of pw_a pw_e) alist
@@ -183,18 +184,23 @@ wp_eq_term e; wp_pures; last first.
   wp_apply (wp_server_finish with "[$st]"); first by iFrame "#".
   iIntros "%r _". wp_pures. iModIntro. iExists None. by iFrame. }
 rewrite bool_decide_eq_true_2 //.
-iAssert (owned Resp (si_result si)) with "[tok]" as "own".
-{ iExists si. do 2!iSplit => //.
-  iApply (term_token_drop with "tok"). solve_ndisj. }
 wp_apply (wp_server_finish with "[$st]"); first by iFrame "#".
 iIntros "%r [->|(-> & #sess & gift)]".
 - wp_pures. iModIntro. iExists (Some (si_result si, false)).
   iSplit => //=. rewrite union_empty_r_L. by iFrame.
 - rewrite /pw_of e bool_decide_eq_true_2 //.
-  iAssert (◇ committed γaw (si_result si))%I with "[gift]" as ">#w".
-  { iDestruct "gift" as "[#comp|w]"; last by iModIntro; iApply "w".
+  iAssert (□ (compromised Resp si -∗ ◇ False))%I as "#nc".
+  { iIntros "!> #comp".
     iDestruct (session_compromised with "sess comp") as "[_ [#p|[% _]]]" => //.
     by iDestruct ("s_pa" with "p") as ">[]". }
+  iAssert (◇ committed γaw (si_result si))%I with "[gift]" as ">#w".
+  { iDestruct "gift" as "[#comp|w]"; last by iModIntro; iApply "w".
+    by iMod ("nc" with "comp") as "[]". }
+  iDestruct (session_vetted with "sess") as "[#comp|%vs]".
+    by iMod ("nc" with "comp") as "[]".
+  iAssert (owned Resp (si_result si)) with "[tok]" as "own".
+  { iExists si. do 2!iSplit => //.
+    iApply (term_token_drop with "tok"). solve_ndisj. }
   wp_pures. iModIntro. iExists (Some (si_result si, true)).
   iSplit => //=. rewrite union_empty_r_L. by iFrame.
 Qed.
@@ -214,7 +220,7 @@ Definition game : val := λ: "c",
   let: "ans_b" := answered (Snd "res") in
   let: "conf_b" := confirmed (Snd "res") in
   assert: (all_in "conf_b" "ks_a" && all_in "ks_a" "ans_b" &&
-           no_dups "ks_a" && no_dups "ans_b" && no_dups "conf_b").
+           no_dups "ks_a" && no_dups "conf_b").
 
 Lemma wp_game c :
   cryptis_ctx -∗
@@ -255,8 +261,9 @@ wp_apply (wp_par
   (λ v, ∃ ks, ⌜v = repr ks⌝ ∗ commits γa 1 (list_to_set ks) ∗
               [∗ list] r ∈ ks, owned Init r ∗ committed γbw r)%I
   (λ v, ∃ rs, ⌜v = repr rs⌝ ∗ commits γb 1 (list_to_set (map fst rs)) ∗
-              [∗ list] x ∈ rs, owned Resp x.1 ∗
-                  if (x : term * bool).2 then committed γaw x.1 else True)%I
+              [∗ list] x ∈ rs,
+                if (x : term * bool).2 then committed γaw x.1 ∗ owned Resp x.1
+                else True)%I
   with "[frag_a] [frag_b]").
 - wp_pures.
   iApply (wp_sessions _ _ (λ q ks, commits γa q (list_to_set ks))
@@ -274,12 +281,12 @@ wp_apply (wp_par
   + iIntros "!> %q frag". wp_pures. by iApply wp_bob_session.
 - iIntros "%v1 %v2 [(%ks_a & -> & frag_a & owns_a) (%rs & -> & frag_b & owns_b)]
            !>".
+  iDestruct (big_sepL_confirmed (λ k, committed γaw k ∗ owned Resp k)%I
+               with "owns_b") as "owns_b".
   rewrite !big_sepL_sep.
-  iDestruct "owns_a" as "[owns_a ws_a]". iDestruct "owns_b" as "[owns_b ws_b]".
+  iDestruct "owns_a" as "[owns_a ws_a]". iDestruct "owns_b" as "[ws_b owns_b]".
   iDestruct (owned_NoDup with "owns_a") as %nd_a.
-  iDestruct (big_sepL_answered with "owns_b") as "owns_b".
   iDestruct (owned_NoDup with "owns_b") as %nd_b.
-  iDestruct (big_sepL_confirmed with "ws_b") as "ws_b".
   iMod (commits_full with "led_a frag_a ws_b") as %sub_a.
   iMod (commits_full with "led_b frag_b ws_a") as %sub_b.
   wp_pures. wp_apply wp_answered => //. iIntros "_".
@@ -292,8 +299,7 @@ wp_apply (wp_par
   { apply: (Forall_impl _ _ _ sub_b) => r. by rewrite elem_of_list_to_set. }
   iIntros "_". wp_pures.
   wp_apply wp_no_dups => //. iIntros "_". wp_pures.
-  wp_apply wp_no_dups => //. iIntros "_". wp_pures.
-  by wp_apply wp_no_dups; first exact: NoDup_confirmed.
+  by wp_apply wp_no_dups.
 Qed.
 
 End Game.

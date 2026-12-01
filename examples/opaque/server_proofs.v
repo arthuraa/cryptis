@@ -377,8 +377,11 @@ iAssert (|={⊤}=> session (pw_of uid) ρ Resp si ∗
     iLeft. iSplit; first done. iSplit; first done. by iLeft.
   - iDestruct "auth" as "(%si' & %x_u & %e & %ss' & %eX & #eph_xu & #ready_u)".
     have ss : server_session si by exists uid, α, X_u, p_u, p_s, x_s.
+    have vs' : vetted_server si'.
+      case: ss' eX => [uid' [α' [X' [p_u' [p_s' [x_s' ->]]]]]] /= ->.
+      by exists uid', α', x_u, p_u', p_s', x_s'.
     have ek : si_key si = si_key si' by rewrite {2}/si_key -e.
-    have e_si := server_session_key_inj ss ss' ek.
+    have e_si := server_session_key_inj ss vs' ek.
     have eXu : X_u = TExp g x_u by rewrite -eX -e_si.
     subst X_u.
     iPoseProof (honest_session uid α p_u p_s x_u x_s φ ρ
@@ -394,7 +397,8 @@ iAssert (|={⊤}=> session (pw_of uid) ρ Resp si ∗
     iRight. iSplit.
     + iIntros "!> #c".
       by iDestruct (term_meta_agree with "c ncomp") as %?.
-    + iIntros "!> #p". by iApply "ok". }
+    + iSplit; last by iPureIntro; exists uid, α, x_u, p_u, p_s, x_s.
+      iIntros "!> #p". by iApply "ok". }
 wp_lam. wp_pures.
 iModIntro.
 iApply ("Hhl" $! (Some (si_result si))).

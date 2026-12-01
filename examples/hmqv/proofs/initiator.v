@@ -55,10 +55,8 @@ iIntros "(#chan_c & #ctx & #(Hm2 & Hm3 & Hkey) & #N_φ & #key_a & #p_Pb)".
 iIntros "!> %Ψ hook Hpost".
 iPoseProof "key_a" as "[#m_pa _]".
 iPoseProof (hmqv_key_public with "key_a") as "#p_Pa".
-wp_pures.
-wp_eq_term eP; first by protocol_failure.
-wp_pures. wp_apply (wp_mk_ephemeral with "ctx").
-iIntros "%x_a #eph_xa #p_Xa tok_ready _ tok_comp tok_Xa".
+wp_pures. wp_apply (wp_mk_ephemeral p_a with "ctx m_pa").
+iIntros "%x_a %nxa #eph_xa #p_Xa tok_ready _ tok_comp tok_Xa".
 iPoseProof "eph_xa" as "[#key_xa #s_xa]".
 iPoseProof "key_xa" as "[#m_xa _]".
 set X_a := TExp g x_a.
@@ -71,17 +69,15 @@ iIntros "%m2 #p_m2".
 wp_list_of_term m2; last by protocol_failure.
 wp_pures. wp_list_match => [X_b A_b -> {m2}|]; last by protocol_failure.
 rewrite public_of_list /=. iDestruct "p_m2" as "(#p_Xb & #p_Ab & _)".
+iMod (public_den_ephemeral x_a g X_b with "eph_xa p_Xb") as %den_a.
+have ap_a : apart g p_a x_a X_b by split.
 wp_pures. wp_apply wp_hmqv_ke. wp_pures.
 pose si := init_si p_a x_a P_b X_b.
 set σ := hmqv_K hmqvN "init" "resp" p_a x_a (TExp g p_a) X_a P_b X_b.
-wp_eq_term nσ; first by protocol_failure.
-wp_pures.
 wp_list. wp_apply wp_H.
 wp_eq_term e'; last by protocol_failure.
 subst A_b.
-iAssert (public (Spec.of_list [σ; Tag N])
-         ∨ ▷ □ m2_pred (Spec.of_list [σ; Tag N]))%I as "#auth".
-  by iDestruct (public_THashE with "Hm2 p_Ab") as "[? | [_ ?]]"; eauto.
+iDestruct (public_THashE with "Hm2 p_Ab") as "#auth".
 wp_pures.
 iAssert (minted σ) as "#m_σ".
 { iApply minted_hmqv_K => //; by iApply public_minted. }
@@ -92,7 +88,7 @@ iAssert (minted (si_key si)) as "#m_k"; first by iApply minted_si_key.
 iAssert (|={⊤}=>
            session ρ Init si ∗ (compromised Init si ∨ ▷ φ si Init))%I
   with "[tok_ready tok_comp]" as ">[#sess res]".
-{ iDestruct "auth" as "[#p_t | #auth]".
+{ iDestruct "auth" as "[#p_t | [_ #auth]]".
   - iEval (rewrite public_of_list /=) in "p_t".
     iDestruct "p_t" as "[#p_σ _]".
     iMod (term_meta_set (hmqvN.@"compromised") true with "tok_comp")
@@ -107,12 +103,30 @@ iAssert (|={⊤}=>
                  with "key_a key_xa key_b p_σ") as "[#p|[_ #x]]".
     + by iModIntro.
     + by iDestruct ("s_xa" with "x") as ">[]".
-  - iDestruct "auth" as "(%P_a' & %X_a' & %p_b & %x_b & %N' & %e' & %nPa' &
-                          #key_b & #eph_xb & #use & #ready)".
+  - iDestruct "auth" as "(%P_a' & %X_a' & %p_b & %x_b & %N' & %e' &
+                          %ap_b & #key_b & #eph_xb & #use & #ready)".
     move: e' => /Spec.of_list_inj [] eσ /Tag_inj eN.
     subst N'.
-    have [ePb [eXb [ePa eXa]]] := hmqv_K_inj' gD tags eP nPa' nσ eσ.
-    subst P_a' X_a' P_b X_b.
+    case: (decide (P_b = TExp g p_b)) => [eP|nP]; last first.
+    (* [P_b] is not the responder's long-term key, so it is not vetted, and
+       the key is public. *)
+    { have nv : ¬ vetted P_b.
+        move=> [p eP]; subst P_b.
+        have [ep _] := hmqv_K_inj' gD tags (or_intror ap_b) eσ.
+        by apply: nP; rewrite ep.
+      iAssert (public (si_key si)) as "#p_k".
+      { iApply (public_unvetted Init with "Hkey m_k"); iPureIntro.
+        by exists p_a, x_a, P_b, X_b. }
+      iMod (term_meta_set (hmqvN.@"compromised") true with "tok_comp")
+        as "#comp"; first done.
+      iModIntro. iSplit; last by iLeft.
+      iSplit; first done. iSplit; first by iIntros "!> _".
+      iLeft. iSplit; first done. iSplit; first done.
+      iIntros "!> %p %e"; iExFalso; iPureIntro.
+      by apply: nv; exists p. }
+    subst P_b.
+    have [_ [eXb [ePa eXa]]] := hmqv_K_inj' gD tags (or_intror ap_b) eσ.
+    subst P_a' X_a' X_b.
     have e_si : resp_si (TExp g p_a) (TExp g x_a) p_b x_b = si.
       by rewrite /si init_resp_si.
     iMod (term_meta_set (hmqvN.@"compromised") false with "tok_comp")
@@ -126,7 +140,9 @@ iAssert (|={⊤}=>
     iEval (rewrite e_si) in "rel ok".
     iModIntro. iSplit; last by iRight.
     iSplit; first done. iSplit; first done.
-    iRight. iSplit; last done.
+    iRight. iSplit; last first.
+    { iSplit; first done. iPureIntro.
+      exists p_a, x_a, p_b, x_b. exact: (eq_sym e_si). }
     iIntros "!> #c".
     by iDestruct (term_meta_agree with "c ncomp") as %?. }
 iDestruct "hook" as "[_ hook]".

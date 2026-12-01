@@ -302,9 +302,8 @@ iAssert (|={⊤}=> ∃ si, ⌜si_key si = SK⌝ ∗ ⌜uid = si_uid si⌝ ∗ �
       have nP (p : nonce) : TExp g p ≠ TGOne.
         exact: TExp_neq_unit (Ndh_neq_unit (t := g) I)
           (atom_frac_neq0 (t := TNonce p) I).
-      have [/TExp_g_inj epb [eXs [/TExp_g_inj epa eXu]]] :=
-        hmqv_K_inj' (g := g) I tags_c (nP _) (nP _)
-          (hmqv_K_neq_unit (g := g) I) eKK.
+      have [epb [eXs [/TExp_g_inj epa eXu]]] :=
+        hmqv_K_inj' (g := g) I tags_c (or_introl (nP _)) eKK.
       subst p_u_s p_s_s uid_s α_s X_u_s.
       iEval (rewrite -eSK) in "mintedSK".
       iMod (freeze_secret with "s_xu") as "#s_xu".
@@ -325,7 +324,8 @@ iAssert (|={⊤}=> ∃ si, ⌜si_key si = SK⌝ ∗ ⌜uid = si_uid si⌝ ∗ �
         iRight. iSplit.
         - iIntros "!> #c".
           by iDestruct (term_meta_agree with "c ncomp") as %?.
-        - iIntros "!> #p". by iApply "ok". }
+        - iSplit; last by iPureIntro; exists uid, α, x_u, p_u, p_s, x_s.
+          iIntros "!> #p". by iApply "ok". }
       iSplitL "res"; first by iRight.
       iRight. iNext; iModIntro. iExists si_s, x_u.
       iSplit; first by [].
