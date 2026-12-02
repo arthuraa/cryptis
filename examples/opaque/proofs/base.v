@@ -473,6 +473,11 @@ iIntros "(_ & _ & [(_ & #p & #pw)|(#nc & _)]) #c"; first by iSplit.
 by iDestruct ("nc" with "c") as "[]".
 Qed.
 
+(** Whether a session is compromised is fixed when it is established. *)
+Lemma session_cases pw ρ rl si :
+  session pw ρ rl si -∗ compromised rl si ∨ □ ¬ compromised rl si.
+Proof. by iIntros "(_ & _ & [(#c & _)|(#nc & _)])"; [iLeft|iRight]. Qed.
+
 Lemma session_vetted pw ρ rl si :
   session pw ρ rl si -∗ compromised rl si ∨ ⌜vetted_server si⌝.
 Proof.

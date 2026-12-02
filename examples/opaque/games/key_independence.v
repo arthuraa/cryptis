@@ -114,9 +114,12 @@ iIntros "%r [->|(%si & -> & _ & (_ & #p_uid & _) & #sess & tok & _)]";
   wp_pures.
   by iApply "post".
 iAssert (◇ □ (public (si_key si) → ▷ □ released si))%I as ">#s_k".
-{ iDestruct "sess" as "(_ & _ & [(_ & _ & [#p_pw|[% _]])|(_ & #ok & _)])"
-    => //.
-  by iDestruct ("s_pw" with "p_pw") as ">[]". }
+{ iDestruct (session_cases with "sess") as "[#c|#nc]".
+  - iDestruct (session_compromised with "sess c") as "[_ [#p_pw|[% _]]]"
+      => //.
+    by iDestruct ("s_pw" with "p_pw") as ">[]".
+  - iDestruct (session_ok with "sess nc") as "#ok".
+    iIntros "!> !> #p_k". by iApply "ok". }
 iPoseProof (term_token_drop (↑gameN) with "tok") as "tok"; first solve_ndisj.
 wp_apply (wp_check_key_secrecy with "[tok]"); first by iFrame "∗#".
 iIntros "tok". iMod (term_meta_set gameN () with "tok") as "#rel" => //.

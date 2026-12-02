@@ -40,8 +40,10 @@ Lemma kci_key_secrecy pw si :
   □ (public (si_key si) → ▷ ◇ public pw).
 Proof.
 iIntros "#sess !> #p_k".
-iDestruct "sess" as "(_ & _ & [(_ & _ & [#p_pw|[% _]])|(_ & #ok & _)])" => //.
-iDestruct ("ok" with "p_k") as "f". iNext. by iDestruct "f" as "#[]".
+iDestruct (session_cases with "sess") as "[#c|#nc]".
+- by iDestruct (session_compromised with "sess c") as "[_ [#p_pw|[% _]]]".
+- iDestruct (session_ok with "sess nc") as "#ok".
+  iDestruct ("ok" with "p_k") as "f". iNext. by iDestruct "f" as "#[]".
 Qed.
 
 Definition kci_res pw (v : val) : iProp :=
