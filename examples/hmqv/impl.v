@@ -29,7 +29,8 @@ to distinguish different uses of the protocol, as in ISO-DH.  As in the paper,
 the parties validate none of the keys they receive: the authenticators bind the
 keys of a session whose peer long-term key is honest, whatever long-term key
 the other party used for its own peer
-(cf. [cryptis.examples.hmqv.proofs.key.hmqv_K_inj']).
+(cf. [cryptis.examples.hmqv.proofs.key.hmqv_K_apart_neq_1] and
+[cryptis.examples.hmqv.proofs.key.hmqv_K_inj_cross]).
 
 *)
 

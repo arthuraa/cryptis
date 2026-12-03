@@ -113,7 +113,8 @@ iAssert (|={⊤}=>
        the key is public. *)
     { have nv : ¬ vetted P_b.
         move=> [p eP]; subst P_b.
-        have [ep _] := hmqv_K_inj' gD tags (or_intror ap_b) eσ.
+        have nPa := hmqv_K_apart_neq_1 gD tags ap_b eσ.
+        have [ep _] := hmqv_K_inj_cross gD tags nPa eσ.
         by apply: nP; rewrite ep.
       iAssert (public (si_key si)) as "#p_k".
       { iApply (public_unvetted Init with "Hkey m_k"); iPureIntro.
@@ -126,7 +127,8 @@ iAssert (|={⊤}=>
       iIntros "!> %p %e"; iExFalso; iPureIntro.
       by apply: nv; exists p. }
     subst P_b.
-    have [_ [eXb [ePa eXa]]] := hmqv_K_inj' gD tags (or_intror ap_b) eσ.
+    have nPa := hmqv_K_apart_neq_1 gD tags ap_b eσ.
+    have [_ [eXb [ePa eXa]]] := hmqv_K_inj_cross gD tags nPa eσ.
     subst P_a' X_a' X_b.
     have e_si : resp_si (TExp g p_a) (TExp g x_a) p_b x_b = si.
       by rewrite /si init_resp_si.
