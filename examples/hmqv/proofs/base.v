@@ -387,6 +387,11 @@ iIntros "(_ & _ & [(_ & #p & #l)|(#nc & _)]) #c"; first by iSplit.
 by iDestruct ("nc" with "c") as "[]".
 Qed.
 
+(** Whether a session is compromised is fixed when it is established. *)
+Lemma session_cases ρ rl si :
+  session ρ rl si -∗ compromised rl si ∨ □ ¬ compromised rl si.
+Proof. by iIntros "(_ & _ & [(#c & _)|(#nc & _)])"; [iLeft|iRight]. Qed.
+
 Lemma session_vetted ρ rl si :
   session ρ rl si -∗ compromised rl si ∨ ⌜vetted_si si⌝.
 Proof.
@@ -422,10 +427,12 @@ Definition unvetted_session rl si : Prop :=
   si_secret si ≠ si_secret (resp_si (TExp g p_a) (TExp g x_a) p_b x_b).
 Proof.
 case: rl => - [p [x [P [X [ap [nv ->]]]]]] e.
-- have [_ [_ [eP _]]] := hmqv_K_inj' gD tags' (or_intror ap) (eq_sym e).
+- have nP := hmqv_K_apart_neq_1 gD tags' ap (eq_sym e).
+  have [_ [_ [eP _]]] := hmqv_K_inj_cross gD tags' nP (eq_sym e).
   by apply: nv; exists p_b.
 - rewrite -init_resp_si in e.
-  have [_ [_ [eP _]]] := hmqv_K_inj' gD tags (or_intror ap) (eq_sym e).
+  have nP := hmqv_K_apart_neq_1 gD tags ap (eq_sym e).
+  have [_ [_ [eP _]]] := hmqv_K_inj_cross gD tags nP (eq_sym e).
   by apply: nv; exists p_a.
 Qed.
 
@@ -435,7 +442,7 @@ Qed.
 (* Either role may run the exchange with whatever long-term key it uses for its
    peer: since the sender's ephemeral is apart, its authenticator binds all
    the keys for a receiver whose peer long-term key is vetted
-   (cf. [hmqv_K_inj']). *)
+   (cf. [hmqv_K_apart_neq_1] and [hmqv_K_inj_cross]). *)
 Definition m2_pred t : iProp :=
   ∃ P_a X_a (p_b x_b : nonce) N,
     let si := resp_si P_a X_a p_b x_b in
